@@ -6,6 +6,11 @@ reads in the game (its lighting, its cameras, the kit shader) is
 scripts/dev/build_compare.gd's job.
 
     blender assets/blender/8thbuild.blend --background --python tools/blender/render_8thbuild_review.py -- OUT.png [--wire] [--poses | --close | --audit | --idle] [--small]
+    blender ... render_8thbuild_review.py -- OUT.png --clip=getup_face_down[,kick] [--frames=8] [--yaw=90]
+
+--clip renders each named clip as a strip of --frames frames (first to
+last, evenly spaced), side on by default, over a turf plane at z = 0 so a
+foot or knee through the ground shows (2026-12-01 motion pass).
     blender assets/blender/8thbuild.blend --background --python tools/blender/build_8thbuild_mesh.py --python tools/blender/render_8thbuild_review.py -- OUT.png
 
 (the second form regenerates the mesh first without saving, for iterating
@@ -147,6 +152,35 @@ def setup_scene():
 	return scene, cam
 
 
+def add_turf():
+	"""A green plane at z = 0, the turf every clip stands on."""
+	import bmesh
+	me = bpy.data.meshes.new("ReviewTurf")
+	bm = bmesh.new()
+	bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=6.0)
+	bm.to_mesh(me)
+	bm.free()
+	col = me.color_attributes.new("Col", 'FLOAT_COLOR', 'POINT')
+	for c in col.data:
+		c.color = (0.30, 0.48, 0.22, 1.0)
+	ob = bpy.data.objects.new("ReviewTurf", me)
+	bpy.context.scene.collection.objects.link(ob)
+	return ob
+
+
+def clip_shots(names, frames, yaw):
+	"""--clip: each clip first to last, `frames` cells, framed on the clip's
+	whole range so the body moves through a fixed view."""
+	shots = []
+	for name in names:
+		act = bpy.data.actions[name]
+		f0, f1 = (int(x) for x in act.frame_range)
+		for i in range(frames):
+			fr = round(f0 + (f1 - f0) * i / max(1, frames - 1))
+			shots.append(("%s %d" % (name, fr), name, fr, yaw, True))
+	return shots
+
+
 def add_wire():
 	"""A dark wireframe shell over each part (a Wireframe modifier on a
 	linked duplicate), so edge loops show in a Workbench render."""
@@ -281,7 +315,15 @@ def main():
 	objs = [bpy.data.objects[n] for n in PARTS if n in bpy.data.objects]
 	if "--wire" in argv:
 		add_wire()
-	if "--close" in argv:
+	clip_arg = next((a[len("--clip="):] for a in argv if a.startswith("--clip=")), None)
+	columns = 4
+	if clip_arg:
+		add_turf()
+		frames = int(next((a[len("--frames="):] for a in argv if a.startswith("--frames=")), "8"))
+		yaw = float(next((a[len("--yaw="):] for a in argv if a.startswith("--yaw=")), "90"))
+		shots = clip_shots(clip_arg.split(","), frames, yaw)
+		columns = frames
+	elif "--close" in argv:
 		shots = CLOSE
 	elif "--audit" in argv:
 		shots = AUDIT
@@ -297,7 +339,7 @@ def main():
 		shots = TURNAROUND + (POSES if "--poses" in argv else [])
 	cells = render_cells(scene, cam, shots, objs)
 	# --small: half size, for sheets that go into the repo.
-	compose(cells, out_path, 4, 0.5 if "--small" in argv else 1.0)
+	compose(cells, out_path, columns, 0.5 if "--small" in argv else 1.0)
 	print("render_8thbuild_review: wrote", out_path, "(%d cells: %s)" % (len(cells), ", ".join(c[0] for c in cells)))
 
 

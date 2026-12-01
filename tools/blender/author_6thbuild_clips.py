@@ -63,6 +63,33 @@ BASE_ACTION = "idle"         # frame 1 of this is the neutral pose clips settle 
 ## wherever it exists (base_action()).
 BASE_ACTION_KEPT = "idle_base"
 RUN_ACTION = "run_fwd"       # leg/pelvis source for the in-stride clips
+IDLE_ACTION = "idle"         # the standing idle the game blends clips back into
+
+## The 2026-12-01 motion pass (docs/BUILD8_ANIMATION_AUDIT.md), on for the
+## files named here and off for the rest, so Builds 6 and 7 re-author byte
+## for byte as before (and tackle_sweep, which runs on Build 6, can't move)
+## until each is re-authored, re-exported and checked on purpose:
+## * REST keys (a clip's standing start or end) are the file's own idle
+##   pose, the arms-down one the game blends into, not idle_base's A-pose:
+##   from the A-pose the wrists swung ~42 cm in the 0.18 s blend back to
+##   locomotion after every kick, handball and miss.
+## * An arm a key doesn't place hangs as in that idle, not in the A-pose.
+## * Every arm is solved on the ragdoll's elbow hinge (solve_arm's
+##   `hinge`): without it the measured forearms bent up to ~90 degrees off
+##   their hinge (a twisted or backwards elbow), handball's right one the
+##   worst.
+UPGRADED_FILES = ("8thbuild",)
+UPGRADED = False             # set in main() from the open file's name
+ARM_CHAIN = ("shoulder", "upperarm", "lowerarm", "hand")
+
+
+class Rest(dict):
+	"""A key that stands the clip on the idle (see UPGRADED_FILES). Where
+	the pass is off it's the plain spec it was built from, so older files
+	get exactly the key they always had."""
+
+
+REST = Rest()
 
 # Copied from scripts/tuning.gd (ACTION_DURATION, ACTION_CONTACT), seconds.
 ACTION_TIMING = {
@@ -209,9 +236,23 @@ def _arc(a, b):
 HINGE_ROLL_TWIST_MAX = 58.0
 HINGE_SWIVEL_MAX = 20.0
 HINGE_SWIVEL_COST = 0.15
+## The motion pass (UPGRADED_FILES) only. When no swivel inside
+## HINGE_SWIVEL_MAX bends the elbow forward (a pole authored on the wrong
+## side: the kick's balance arm swung back with its elbow pointing forward,
+## the handball's wound-back fist), the search widens to this, all the way
+## round, and a backwards bend costs HINGE_BACKWARDS_WIDE instead of 30, so
+## any forward bend wins: a backwards elbow is the one thing a real arm
+## can't do. Such a pole is authored ~180 degrees off, so nothing short of
+## a half turn finds the forward bend. And each degree the roll or swivel moves from the clip's previous
+## key costs this: fitted one key at a time, the roll jumped up to ~60
+## degrees between keys a few frames apart and spun the upper arm at
+## 30-50 rad/s. Judgement calls, checked with audit_8thbuild_motion.py.
+HINGE_SWIVEL_WIDE = 180.0
+HINGE_BACKWARDS_WIDE = 100.0
+HINGE_CONTINUITY_COST = 0.12
 
 
-def _hinge_fit(rig, ua, la, hd, q0, S, u, v, a, h, T):
+def _hinge_fit(rig, ua, la, hd, q0, S, u, v, a, h, T, prev=None, wide=False):
 	"""The elbow swivel (about the shoulder-to-wrist line `u`, from the
 	authored pole direction `v`) and upper-arm roll that put the forearm on
 	the ragdoll elbow's hinge plane, bending forward. Returns (E, qd): the
@@ -240,16 +281,30 @@ def _hinge_fit(rig, ua, la, hd, q0, S, u, v, a, h, T):
 		hinge_axis = q @ axis_local
 		off = abs(90.0 - math.degrees(hinge_axis.angle(d)))
 		# Forward bend is a right-hand turn about the axis from the rest forearm.
-		backwards = 30.0 if (q @ rest_la).cross(d).dot(hinge_axis) < -0.05 else 0.0
-		return off + backwards + max(0.0, abs(roll) - HINGE_ROLL_TWIST_MAX) 			+ HINGE_SWIVEL_COST * abs(swivel)
+		backwards = back_cost[0] if (q @ rest_la).cross(d).dot(hinge_axis) < -0.05 else 0.0
+		c = off + backwards + max(0.0, abs(roll) - HINGE_ROLL_TWIST_MAX) \
+			+ HINGE_SWIVEL_COST * abs(swivel)
+		if prev is not None:
+			c += HINGE_CONTINUITY_COST * (abs(swivel - prev[0]) + abs(roll - prev[1]))
+		return c
 
-	best = None
-	for swivel in range(-int(HINGE_SWIVEL_MAX), int(HINGE_SWIVEL_MAX) + 1, 5):
-		E, qd = place(swivel)
-		for roll in range(-60, 61, 4):
-			c = cost(E, qd, swivel, roll)
-			if best is None or c < best[0]:
-				best = (c, swivel, roll)
+	def search(limit):
+		best = None
+		for swivel in range(-int(limit), int(limit) + 1, 5):
+			E, qd = place(swivel)
+			for roll in range(-60, 61, 4):
+				c = cost(E, qd, swivel, roll)
+				if best is None or c < best[0]:
+					best = (c, swivel, roll)
+		return best
+
+	back_cost = [30.0]
+	best = search(HINGE_SWIVEL_MAX)
+	if wide and best[0] >= 30.0:
+		# Backwards inside the usual swivel: look all the way round, with
+		# backwards priced out.
+		back_cost[0] = HINGE_BACKWARDS_WIDE
+		best = search(HINGE_SWIVEL_WIDE)
 	_, sw0, ro0 = best
 	for i in range(-5, 6):
 		swivel = sw0 + i * 0.5
@@ -261,10 +316,10 @@ def _hinge_fit(rig, ua, la, hd, q0, S, u, v, a, h, T):
 				best = (c, swivel, roll)
 	_, swivel, roll = best
 	E, qd = place(swivel)
-	return E, Quaternion((E - S).normalized(), math.radians(roll)) @ qd
+	return E, Quaternion((E - S).normalized(), math.radians(roll)) @ qd, (swivel, roll)
 
 
-def solve_arm(rig, basis, side, target, pole, hinge=False):
+def solve_arm(rig, basis, side, target, pole, hinge=False, fit_state=None):
 	"""Two-bone IK for one arm: writes upperarm/lowerarm basis so the wrist
 	(hand bone head) lands on `target` (clamped to reach) with the elbow bent
 	toward `pole` (a direction from the shoulder). Returns the reached wrist
@@ -298,7 +353,12 @@ def solve_arm(rig, basis, side, target, pole, hinge=False):
 
 	q0 = rig.zero_basis_rot(ua, pose)
 	if hinge:
-		E, qd = _hinge_fit(rig, ua, la, hd, q0, S, u, v, a, h, T)
+		# fit_state: the motion pass's per-clip memory of each arm's last
+		# fit (HINGE_CONTINUITY_COST); None keeps the older behaviour.
+		prev = fit_state.get(side) if fit_state is not None else None
+		E, qd, fit = _hinge_fit(rig, ua, la, hd, q0, S, u, v, a, h, T, prev, fit_state is not None)
+		if fit_state is not None:
+			fit_state[side] = fit
 	else:
 		y0 = q0 @ Vector((0, 1, 0))
 		qd = _arc(y0, E - S) @ q0
@@ -440,11 +500,21 @@ def solve_leg(rig, basis, side, leg):
 	return A
 
 
-def build_basis(rig, base, spec):
+def build_basis(rig, base, spec, idle=None, fit_state=None):
 	basis = {}
 	for name in FK_BONES + LEG_CONTROL_BONES:
 		b = base.get(name)
 		basis[name] = (b["loc"].copy(), b["rot"].copy()) if b else (Vector(), Quaternion())
+	if idle is not None:
+		# An arm the key leaves alone hangs as the idle has it (UPGRADED_FILES).
+		for side in ("l", "r"):
+			if ("hand_" + side) in spec:
+				continue
+			for part in ARM_CHAIN:
+				if part == "shoulder" and ("clav" in spec or ("clav_" + side) in spec):
+					continue
+				b = idle[part + "." + side]
+				basis[part + "." + side] = (b["loc"].copy(), b["rot"].copy())
 
 	pel = spec.get("pelvis")
 	if pel is not None:
@@ -477,7 +547,8 @@ def build_basis(rig, base, spec):
 			delta = pose["spine2"].to_quaternion() @ rig.rest_rot["spine2"].inverted()
 			tgt = pose["upperarm." + side].translation + delta @ tgt
 			pole = delta @ pole
-		reached[side] = solve_arm(rig, basis, side, tgt, pole, spec.get("elbow_hinge", False))
+		reached[side] = solve_arm(rig, basis, side, tgt, pole, spec.get("elbow_hinge", UPGRADED),
+			fit_state if UPGRADED else None)
 		w = spec.get("wrist_" + side)
 		if w is not None:
 			basis["hand." + side] = (Vector(), rig.rel_basis("hand." + side, w))
@@ -593,7 +664,7 @@ class Keyer:
 			fc.update()
 
 
-def author_clip(rig, clip, base, fps):
+def author_clip(rig, clip, base, fps, idle=None):
 	length, contact = ACTION_TIMING[clip.name]
 	end_frame = 1 + round(length * fps)
 	arm_obj = rig.obj
@@ -619,14 +690,20 @@ def author_clip(rig, clip, base, fps):
 		return sample_action(rig, legs_src, legs_src.frame_range[0] + f)
 
 	report = []
+	fit_state = {}
 	for t, spec in clip.keys:
 		t = min(t, length)
 		frame = 1 + (end_frame - 1 if t >= length - 1e-6 else t * fps)
 		key_base = base
+		if idle is not None and isinstance(spec, Rest):
+			# A clip in stride hands back to the run, so it ends on the run's
+			# own pose at that instant, arms and all; a standing one on the idle.
+			key_base = legs_sample(t) if legs_src is not None else idle
+			spec = {}
 		if legs_src is not None:
-			key_base = dict(base)
+			key_base = dict(key_base)
 			key_base.update({n: v for n, v in legs_sample(t).items() if n in leg_bones})
-		basis, reached = build_basis(rig, key_base, spec)
+		basis, reached = build_basis(rig, key_base, spec, idle, fit_state)
 		for name in FK_BONES + LEG_CONTROL_BONES:
 			if legs_src is not None and name in leg_bones:
 				continue
@@ -767,7 +844,7 @@ def clip_mark_safe_miss():
 			"elbow_l": P(1.0, 0.2, -0.5), "elbow_r": P(-1.0, 0.2, -0.5),
 			"foot_l": {"pos": P(0, 0.06, 0)}, "foot_r": {"pos": P(0, -0.03, 0)},
 		}),
-		(length, {}),
+		(length, REST),
 	])
 
 
@@ -825,7 +902,7 @@ def clip_mark_running_miss():
 			"hand_l": P(0.30, 0.24, 1.24), "hand_r": P(-0.30, 0.24, 1.24),
 			"elbow_l": P(1.0, 0.4, -0.6), "elbow_r": P(-1.0, 0.4, -0.6),
 		}),
-		(length, {}),
+		(length, REST),
 	], legs_from=RUN_ACTION)
 
 
@@ -1011,7 +1088,7 @@ def clip_kick():
 			"foot_l": {"pos": P(0, 0.12, 0)},
 			"leg_r": {"thigh": 35, "knee": 20, "plantar": 35},
 		}),
-		(length, {}),
+		(length, REST),
 	])
 
 
@@ -1044,7 +1121,7 @@ def clip_handball():
 			"elbow_l": P(1.0, 0.2, -0.6), "elbow_r": P(-0.8, -0.2, -0.6),
 			"foot_l": {"pos": P(0, 0.12, 0)}, "foot_r": {"pos": P(0, -0.04, 0.02), "pitch": 10},
 		}),
-		(length, {}),
+		(length, REST),
 	])
 
 
@@ -1122,7 +1199,7 @@ def clip_hit_out():
 			"elbow_l": P(1.0, 0.2, -0.6), "elbow_r": P(-1.0, 0.2, -0.6),
 			"foot_l": {"pos": P(0, 0.08, 0)}, "foot_r": {"pos": P(0, -0.06, 0)},
 		}),
-		(length, {}),
+		(length, REST),
 	])
 
 
@@ -1197,7 +1274,7 @@ def clip_knocked_back():
 			"spine1": lean(fwd=6), "spine2": lean(fwd=2),
 			"foot_l": {"pos": P(0, -0.04, 0)}, "foot_r": {"pos": P(0, 0.0, 0)},
 		}),
-		(length, {}),
+		(length, REST),
 	])
 
 
@@ -1206,7 +1283,7 @@ def clip_smothered():
 	# The kicker whose kick was blocked: a flinch back off the boot, arms up
 	# in front of the face, half a step back on the kicking (right) foot.
 	return Clip("smothered", [
-		(0.0, {}),
+		(0.0, REST),
 		(contact, {
 			"pelvis": {"pos": P(0, -0.06, -0.04), "rot": lean(fwd=-8)},
 			"spine1": lean(fwd=-6), "spine2": lean(fwd=-2), "head": lean(fwd=10, turn=10),
@@ -1222,7 +1299,7 @@ def clip_smothered():
 			"elbow_l": P(1.0, 0.0, -0.6), "elbow_r": P(-1.0, 0.0, -0.6),
 			"foot_l": {"pos": P(0, 0.04, 0)}, "foot_r": {"pos": P(0, -0.20, 0)},
 		}),
-		(length, {}),
+		(length, REST),
 	])
 
 
@@ -1238,7 +1315,7 @@ def clip_smother_dive():
 	# 0.04 s (92 rad/s at the knee, scenes/dev/anim_audit.tscn), because
 	# Tuning ends the action there; this keeps Tuning's 0.55 s.
 	return Clip("smother_dive", [
-		(0.0, {}),
+		(0.0, REST),
 		(contact * 0.35, {
 			"pelvis": {"pos": P(0, 0.06, -0.14), "rot": lean(fwd=14)},
 			"spine1": lean(fwd=10), "spine2": lean(fwd=4), "head": lean(fwd=-6),
@@ -1300,7 +1377,7 @@ def clip_tackle_sling():
 	# the chest frame (offsets from each shoulder), so they stay round the
 	# carrier's chest as the torso twists and leans.
 	return Clip("tackle_sling", [
-		(0.0, {}),
+		(0.0, REST),
 		# contact: wrapped round the chest, stepping in on the left.
 		(contact, {
 			"pelvis": {"pos": P(0, 0.04, -0.08), "rot": lean(fwd=4, turn=-4)},
@@ -1338,7 +1415,7 @@ def clip_tackle_sling():
 			"elbow_l": P(1.0, -0.2, -0.5), "elbow_r": P(-1.0, -0.2, -0.5),
 			"foot_l": {"pos": P(0, 0.16, 0)}, "foot_r": {"pos": P(0.10, 0.08, 0), "turn": 15},
 		}),
-		(length, {}),
+		(length, REST),
 	])
 
 
@@ -1435,7 +1512,7 @@ def clip_getup_face_down():
 			"hand_l": P(0.042, 0.0, -0.62), "hand_r": P(-0.042, 0.0, -0.62),
 			"elbow_l": P(0.15, -1.0, -0.1), "elbow_r": P(-0.15, -1.0, -0.1),
 		}),
-		(length, GETUP_END),
+		(length, Rest(GETUP_END)),
 	])
 
 
@@ -1495,7 +1572,7 @@ def clip_getup_face_up():
 			"hand_l": P(0.042, 0.0, -0.62), "hand_r": P(-0.042, 0.0, -0.62),
 			"elbow_l": P(0.15, -1.0, -0.1), "elbow_r": P(-0.15, -1.0, -0.1),
 		}),
-		(length, GETUP_END),
+		(length, Rest(GETUP_END)),
 	])
 
 
@@ -1555,8 +1632,16 @@ def main():
 	rig = Rig(arm_obj)
 	base_src = base_action()
 	base = sample_action(rig, base_src, base_src.frame_range[0])
+	global UPGRADED
+	stem = bpy.path.basename(bpy.data.filepath).rsplit(".", 1)[0]
+	UPGRADED = stem in UPGRADED_FILES and IDLE_ACTION in bpy.data.actions 		and "--no-motion-pass" not in argv
+	idle = None
+	if UPGRADED:
+		idle_src = bpy.data.actions[IDLE_ACTION]
+		idle = sample_action(rig, idle_src, idle_src.frame_range[0])
+	print("author_6thbuild_clips: %s, motion pass %s" % (stem, "on" if UPGRADED else "off"))
 	for name in names:
-		author_clip(rig, CLIPS[name](), base, fps)
+		author_clip(rig, CLIPS[name](), base, fps, idle)
 
 	ad.action = saved_action
 	for t in ad.nla_tracks:
