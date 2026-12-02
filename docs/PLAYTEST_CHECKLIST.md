@@ -292,3 +292,14 @@ Pick `8THBUILD`. Compare with `docs/review/8thbuild/turnaround_vs_build8.png`.
 - [ ] **Marking packs:** soft contacts in the air (a standing pack, the heavier player) land on their feet with a nudge; hard ones (running into the pack, high up) still go down. Say if too many or too few fall (`Tuning.PACK_KEEP_FEET_KNOCK`).
 - [ ] **LT shepherd:** arms straight out like a T, elbows straight, standing and moving; feet wider once moving (`docs/review/getup/shepherd_t_build8.png`).
 
+
+## Build 8 motion pass (2026-12-03, docs/BUILD8_ANIMATION_AUDIT.md)
+
+Pick `8THBUILD`. Before/after strips: `docs/review/8thbuild/motion_before.png` and `motion_after.png`.
+
+- [ ] **After a kick, handball, miss or hit-out:** the arms come back down to hang beside the body, with no swing out to the sides as the player returns to standing or running.
+- [ ] **Elbows:** in handballs (the wind-up), kicks (the balance arm swung back), hit-outs and tackles, no elbow ever bends backwards or twists. Say if any arm now looks stiff or the elbow points somewhere odd (the solver may swing the elbow a long way round to keep it bending forward).
+- [ ] **Get-ups:** face down, the knee kneels on the grass (it used to sink into it) and the body no longer bobs as it rises. Face up, the hands push off the top of the turf.
+- [ ] **Kick start:** no little hop as the player steps into the kick.
+- [ ] **Tackles (X grab, held, takedown) and AI falls:** arms look the same as before, but smoother at the end; tackled players' backsides sit on the turf, not in it.
+- [ ] **Model, against `docs/review/8thbuild/front_close_vs_build8.png`:** a slimmer deltoid insertion, a biceps peak, the forearm tapering to the wrist, a thinner armhole trim and a thicker neck. Say whether the guernsey should come out to meet the deltoid as in the reference (it was cut in on 2026-11-25 at your request).

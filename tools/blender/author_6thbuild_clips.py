@@ -78,7 +78,12 @@ IDLE_ACTION = "idle"         # the standing idle the game blends clips back into
 ##   `hinge`): without it the measured forearms bent up to ~90 degrees off
 ##   their hinge (a twisted or backwards elbow), handball's right one the
 ##   worst.
+## * A REST end key less than REST_SETTLE_TIME after the key before it
+##   goes only that share of the way: the misses and the hit-out had
+##   0.07-0.11 s to bring the arms all the way down and snapped them at
+##   31-48 rad/s; the 0.18 s blend-out does the rest.
 UPGRADED_FILES = ("8thbuild",)
+REST_SETTLE_TIME = 0.16      # s; unplaytested feel guess
 UPGRADED = False             # set in main() from the open file's name
 ARM_CHAIN = ("shoulder", "upperarm", "lowerarm", "hand")
 
@@ -250,6 +255,7 @@ HINGE_SWIVEL_COST = 0.15
 HINGE_SWIVEL_WIDE = 180.0
 HINGE_BACKWARDS_WIDE = 100.0
 HINGE_CONTINUITY_COST = 0.12
+HINGE_FULL_BEND = 30.0
 
 
 def _hinge_fit(rig, ua, la, hd, q0, S, u, v, a, h, T, prev=None, wide=False):
@@ -285,6 +291,12 @@ def _hinge_fit(rig, ua, la, hd, q0, S, u, v, a, h, T, prev=None, wide=False):
 		c = off + backwards + max(0.0, abs(roll) - HINGE_ROLL_TWIST_MAX) \
 			+ HINGE_SWIVEL_COST * abs(swivel)
 		if prev is not None:
+			# A near-straight arm has no bend plane to be off: its off-hinge
+			# reading swings with any roll, and the fit spun the upper arm
+			# (71 rad/s in tackled as the arm straightened). Count it in
+			# proportion to the bend, full from HINGE_FULL_BEND.
+			bend = math.degrees((q @ rest_la).angle(d))
+			c -= off * (1.0 - min(1.0, bend / HINGE_FULL_BEND))
 			c += HINGE_CONTINUITY_COST * (abs(swivel - prev[0]) + abs(roll - prev[1]))
 		return c
 
@@ -691,11 +703,13 @@ def author_clip(rig, clip, base, fps, idle=None):
 
 	report = []
 	fit_state = {}
+	prev = None          # (t, basis) of the key before
 	for t, spec in clip.keys:
 		t = min(t, length)
 		frame = 1 + (end_frame - 1 if t >= length - 1e-6 else t * fps)
 		key_base = base
-		if idle is not None and isinstance(spec, Rest):
+		rest = idle is not None and isinstance(spec, Rest)
+		if rest:
 			# A clip in stride hands back to the run, so it ends on the run's
 			# own pose at that instant, arms and all; a standing one on the idle.
 			key_base = legs_sample(t) if legs_src is not None else idle
@@ -704,6 +718,13 @@ def author_clip(rig, clip, base, fps, idle=None):
 			key_base = dict(key_base)
 			key_base.update({n: v for n, v in legs_sample(t).items() if n in leg_bones})
 		basis, reached = build_basis(rig, key_base, spec, idle, fit_state)
+		if rest and prev is not None and t - prev[0] < REST_SETTLE_TIME:
+			# Too little time left to get all the way there: go part way and
+			# let the state machine's blend-out finish it.
+			w = (t - prev[0]) / REST_SETTLE_TIME
+			basis = {n: (prev[1][n][0].lerp(loc, w), prev[1][n][1].slerp(q, w))
+				for n, (loc, q) in basis.items()}
+		prev = (t, basis)
 		for name in FK_BONES + LEG_CONTROL_BONES:
 			if legs_src is not None and name in leg_bones:
 				continue
@@ -1576,6 +1597,267 @@ def clip_getup_face_up():
 	])
 
 
+# ── Ground fit (the motion pass) ───────────────────────────────────────
+## The get-ups were keyed by hand-measured heights, and the deformed mesh
+## went through the turf: Build 8's thigh 307 mm under as the knee came
+## under the body, the boots 148 mm and forearms 138 mm while lying. In the
+## game the foot clamp lifted the whole body by the boots' depth, which hid
+## some of it and made the body bob. ground_fit() reads the real skinned
+## mesh at every key and lifts what's under: the hips for the body, the
+## foot target for a boot, the hand target for an arm or hand; then
+## re-authors, until nothing is more than GROUND_FIT_TOL under. Lifting
+## only to contact keeps a lying body on the turf, not floating.
+GROUND_FIT_CLIPS = ("getup_face_down", "getup_face_up")
+GROUND_FIT_TOL = 0.004       # m under the turf that's left alone
+GROUND_FIT_MARGIN = 0.006    # m above the turf a lifted part ends at
+GROUND_FIT_ROUNDS = 6
+_GROUND_REGIONS = {"pelvis": "body", "spine1": "body", "spine2": "body", "head": "body",
+	"upperleg": "body", "lowerleg": "body", "foot": "boot",
+	"shoulder": "arm", "upperarm": "arm", "lowerarm": "arm", "hand": "arm"}
+
+
+def _ground_lows(arm_obj):
+	"""{region: lowest z} for the posed skinned meshes: "body", "boot.l/r",
+	"arm.l/r", by each vertex's strongest bone."""
+	dg = bpy.context.evaluated_depsgraph_get()
+	out = {}
+	for ob in bpy.data.objects:
+		if ob.type != 'MESH' or not any(m.type == 'ARMATURE' and m.object == arm_obj for m in ob.modifiers):
+			continue
+		names = {g.index: g.name for g in ob.vertex_groups}
+		ev = ob.evaluated_get(dg)
+		me = ev.to_mesh()
+		mw = ob.matrix_world
+		for v, src in zip(me.vertices, ob.data.vertices):
+			g = max(src.groups, key=lambda g: g.weight, default=None)
+			if g is None or g.group not in names:
+				continue
+			bone = names[g.group]
+			part, _, side = bone.partition(".")
+			reg = _GROUND_REGIONS.get(part)
+			if reg is None:
+				continue
+			if "boot" in ob.name.lower():
+				reg = "boot"
+			key = reg if reg == "body" else reg + "." + (side or "l")
+			z = (mw @ v.co).z
+			if z < out.get(key, 1e9):
+				out[key] = z
+		ev.to_mesh_clear()
+	return out
+
+
+def ground_fit(rig, clip, base, fps, idle):
+	"""Authors `clip`, lifting each key's parts out of the turf (see
+	GROUND_FIT_CLIPS). Returns the action."""
+	arm_obj = rig.obj
+	ad = arm_obj.animation_data
+	length, _ = ACTION_TIMING[clip.name]
+	end_frame = 1 + round(length * fps)
+	action = None
+	for rnd in range(GROUND_FIT_ROUNDS):
+		action = author_clip(rig, clip, base, fps, idle)
+		saved = (ad.action, ad.use_nla)
+		ad.use_nla = False
+		ad.action = action
+		ad.action_slot = action.slots[0]
+		moved = 0.0
+		for t, spec in clip.keys:
+			if isinstance(spec, Rest):
+				continue
+			t = min(t, length)
+			f = 1 + (end_frame - 1 if t >= length - 1e-6 else t * fps)
+			bpy.context.scene.frame_set(int(f), subframe=f - int(f))
+			lows = _ground_lows(arm_obj)
+
+			def need(key):
+				z = lows.get(key, 1.0)
+				return GROUND_FIT_MARGIN - z if z < -GROUND_FIT_TOL else 0.0
+			lift = need("body")
+			if lift > 0.0:
+				pel = spec.setdefault("pelvis", {})
+				pel["pos"] = pel.get("pos", Vector()) + P(up=lift)
+				moved = max(moved, lift)
+			for side in ("l", "r"):
+				b = need("boot." + side)
+				foot = spec.get("foot_" + side)
+				if b > 0.0 and foot is not None:
+					foot["pos"] = foot.get("pos", Vector()) + P(up=b)
+					moved = max(moved, b)
+				a = need("arm." + side)
+				hand = spec.get("hand_" + side)
+				if a > 0.0 and hand is not None and spec.get("hands_in") != "chest":
+					spec["hand_" + side] = hand + P(up=a)
+					moved = max(moved, a)
+		ad.action, ad.use_nla = saved
+		print("author_6thbuild_clips: ground fit %s round %d, largest lift %.3f m" % (clip.name, rnd + 1, moved))
+		if moved < 0.003:
+			break
+	_ground_fit_frames(rig, action, end_frame)
+	return action
+
+
+def _ground_fit_frames(rig, action, end_frame, feet=True):
+	"""Between keys the curves still dipped (Build 8's knee 88 mm under as it
+	swung under the body), so every whole frame still under gets a key of
+	its own on the hips (or that foot's target), lifted to contact. Also run
+	on every standing clip of the motion pass, for boots that dig in."""
+	arm_obj = rig.obj
+	ad = arm_obj.animation_data
+	saved = (ad.action, ad.use_nla)
+	ad.use_nla = False
+	ad.action = action
+	ad.action_slot = action.slots[0]
+	cb = action.layers[0].strips[0].channelbag(action.slots[0])
+	fcs = {(fc.data_path, fc.array_index): fc for fc in cb.fcurves}
+
+	def lift(bone, frame, dz):
+		local = rig.rest_rot[bone].inverted() @ P(up=dz)
+		for i in range(3):
+			key = ('pose.bones["%s"].location' % bone, i)
+			if key not in fcs:
+				fcs[key] = cb.fcurves.new(data_path=key[0], index=i)
+			fc = fcs[key]
+			fc.keyframe_points.insert(frame, fc.evaluate(frame) + local[i], options={'FAST'})
+	worst = 0.0
+	for rnd in range(GROUND_FIT_ROUNDS):
+		moved = 0.0
+		for f in range(1, end_frame + 1):
+			bpy.context.scene.frame_set(f)
+			lows = _ground_lows(arm_obj)
+			z = lows.get("body", 1.0)
+			if z < -GROUND_FIT_TOL:
+				lift("pelvis", f, GROUND_FIT_MARGIN - z)
+				moved = max(moved, GROUND_FIT_MARGIN - z)
+			for side in (("l", "r") if feet else ()):
+				zb = lows.get("boot." + side, 1.0)
+				if zb < -GROUND_FIT_TOL:
+					lift("iktarget." + side, f, GROUND_FIT_MARGIN - zb)
+					moved = max(moved, GROUND_FIT_MARGIN - zb)
+		for fc in cb.fcurves:
+			for kp in fc.keyframe_points:
+				kp.interpolation = 'BEZIER'
+				kp.handle_left_type = 'AUTO_CLAMPED'
+				kp.handle_right_type = 'AUTO_CLAMPED'
+			fc.update()
+		worst = max(worst, moved)
+		if moved < 0.003:
+			break
+	ad.action, ad.use_nla = saved
+	print("author_6thbuild_clips: ground fit %s between keys, largest lift %.3f m" % (action.name, worst))
+
+
+# ── Hand-authored clips (the motion pass) ──────────────────────────────
+## tackle_grab/held/takedown and tackled were keyed by hand in Blender, not
+## by this script, and their elbows bent 44-63 degrees off the ragdoll's
+## hinge and 26 the wrong way (audit_8thbuild_motion.py); a tackle hands
+## these poses straight to the ragdoll. rehinge() keeps every frame's wrist
+## where it was and the elbow on the side it was, and re-solves the arm on
+## the hinge with the clip's continuity, keyed on every frame. Then the
+## same ground fit as the standing clips (tackle_grab's boots were 20 mm
+## under the turf).
+HAND_AUTHORED = ("tackle_grab", "tackle_held", "tackle_takedown", "tackled")
+## The hand-keyed original is kept as "<name>_src" (export skips it: not in
+## CLIP_RENAME) and every run starts again from it, so re-running doesn't
+## compound. The re-solved arm is smoothed by REHINGE_SMOOTH passes of a
+## 1-2-1 filter over frames: the hand keys already turned the arms fast
+## where tackled rises (67 rad/s at 0.90 s), and a per-frame fit follows
+## any wobble.
+REHINGE_SMOOTH = 2
+
+
+def _fresh_from_source(name):
+	"""The clip as hand-keyed: its "_src" copy (made on the first run),
+	copied back over the clip."""
+	arm_obj = bpy.data.objects[ARMATURE]
+	src = bpy.data.actions.get(name + "_src")
+	cur = bpy.data.actions[name]
+	if src is None:
+		src = cur.copy()
+		src.name = name + "_src"
+		src.use_fake_user = True
+	for track in list(arm_obj.animation_data.nla_tracks):
+		if any(s.action is cur for s in track.strips):
+			arm_obj.animation_data.nla_tracks.remove(track)
+	bpy.data.actions.remove(cur)
+	action = src.copy()
+	action.name = name
+	action.use_fake_user = True
+	track = arm_obj.animation_data.nla_tracks.new()
+	track.name = name
+	track.strips.new(name, int(action.frame_range[0]), action)
+	track.mute = True
+	return action
+
+
+def _smooth_quats(seq, passes):
+	for _ in range(passes):
+		out = list(seq)
+		for i in range(1, len(seq) - 1):
+			a = seq[i - 1].slerp(seq[i + 1], 0.5)
+			out[i] = seq[i].slerp(a, 0.5)
+		seq = out
+	return seq
+
+
+def rehinge(rig, action, fps):
+	arm_obj = rig.obj
+	cb = action.layers[0].strips[0].channelbag(action.slots[0])
+	f0, f1 = (int(x) for x in action.frame_range)
+	bones = ["upperarm.l", "lowerarm.l", "upperarm.r", "lowerarm.r"]
+	frames = {}
+	fit_state = {}
+	for f in range(f0, f1 + 1):
+		basis = {n: (v["loc"], v["rot"]) for n, v in sample_action(rig, action, f).items()}
+		pose = rig.fk(basis)
+		for side in ("l", "r"):
+			S = pose["upperarm." + side].translation
+			T = pose["hand." + side].translation
+			pole = pose["lowerarm." + side].translation - S
+			solve_arm(rig, basis, side, T, pole, True, fit_state)
+		frames[f] = {n: basis[n][1] for n in bones}
+	order = sorted(frames)
+	for n in bones:
+		seq = []
+		for f in order:
+			q = frames[f][n]
+			if seq and seq[-1].dot(q) < 0.0:
+				q = -q
+			seq.append(q)
+		for f, q in zip(order, _smooth_quats(seq, REHINGE_SMOOTH)):
+			frames[f][n] = q
+	for fc in list(cb.fcurves):
+		if any(fc.data_path == 'pose.bones["%s"].%s' % (n, prop) for n in bones
+				for prop in ("rotation_quaternion", "rotation_euler")):
+			cb.fcurves.remove(fc)
+	for n in bones:
+		pb = arm_obj.pose.bones[n]
+		quat = pb.rotation_mode == 'QUATERNION'
+		path = 'pose.bones["%s"].%s' % (n, "rotation_quaternion" if quat else "rotation_euler")
+		fcs = [cb.fcurves.new(data_path=path, index=i) for i in range(4 if quat else 3)]
+		prev_q = prev_e = None
+		for f, rots in frames.items():
+			q = rots[n]
+			if quat:
+				if prev_q is not None and prev_q.dot(q) < 0.0:
+					q = -q
+				prev_q = q
+				vals = q
+			else:
+				e = q.to_euler(pb.rotation_mode, prev_e) if prev_e is not None else q.to_euler(pb.rotation_mode)
+				prev_e = e
+				vals = e
+			for i, fc in enumerate(fcs):
+				fc.keyframe_points.insert(f, vals[i], options={'FAST'})
+		for fc in fcs:
+			for kp in fc.keyframe_points:
+				kp.interpolation = 'BEZIER'
+				kp.handle_left_type = 'AUTO_CLAMPED'
+				kp.handle_right_type = 'AUTO_CLAMPED'
+			fc.update()
+	print("author_6thbuild_clips: re-hinged %s (%d frames)" % (action.name, f1 - f0 + 1))
+
+
 CLIPS = {
 	"mark_safe": clip_mark_safe,
 	"mark_running": clip_mark_running,
@@ -1607,7 +1889,9 @@ def main():
 	save = "--no-save" not in argv
 	# Clip names only: other scripts chained in the same Blender run take
 	# their own arguments (an output path) from the same list.
-	names = [a for a in argv if a in CLIPS] or list(CLIPS.keys())
+	names = [a for a in argv if a in CLIPS]
+	if not names and not any(a in HAND_AUTHORED for a in argv):
+		names = list(CLIPS.keys())
 
 	arm_obj = bpy.data.objects[ARMATURE]
 	fps = bpy.context.scene.render.fps
@@ -1641,7 +1925,27 @@ def main():
 		idle = sample_action(rig, idle_src, idle_src.frame_range[0])
 	print("author_6thbuild_clips: %s, motion pass %s" % (stem, "on" if UPGRADED else "off"))
 	for name in names:
-		author_clip(rig, CLIPS[name](), base, fps, idle)
+		clip = CLIPS[name]()
+		if UPGRADED and name in GROUND_FIT_CLIPS:
+			ground_fit(rig, clip, base, fps, idle)
+		else:
+			action = author_clip(rig, clip, base, fps, idle)
+			if UPGRADED and clip.legs_from is None:
+				# Standing clips: a boot's toe dug in (the kick's step-in 72
+				# mm, so the game's foot clamp hopped the whole body).
+				length, _ = ACTION_TIMING[name]
+				_ground_fit_frames(rig, action, 1 + round(length * fps))
+
+	filtered = any(a in CLIPS or a in HAND_AUTHORED for a in argv)
+	if UPGRADED:
+		for name in HAND_AUTHORED:
+			if (filtered and name not in argv) or name not in bpy.data.actions:
+				continue
+			action = _fresh_from_source(name)
+			rehinge(rig, action, fps)
+			# tackled's seat lay 6 cm in the turf: its hips come up, but its
+			# feet stay as keyed (lifting them per frame jerked them about).
+			_ground_fit_frames(rig, action, int(action.frame_range[1]), feet=name != "tackled")
 
 	ad.action = saved_action
 	for t in ad.nla_tracks:

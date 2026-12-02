@@ -672,14 +672,19 @@ def build_arms(skin):
 			# ~0.14 m deep, as deep as the deltoid, so side on the arm was
 			# one thick slab from shoulder to elbow; the reference's is
 			# ~0.10 below a deltoid that stands out).
-			(0.125, P(0.058, 0.050, 0.051, 0.050)),       # the deltoid's insertion
+			# 2026-12-01: ~7% slimmer at the insertion, so seen from the front
+			# the deltoid reads as a round cap over a narrower arm; the arm
+			# was one straight tube from the deltoid to the elbow.
+			(0.125, P(0.054, 0.047, 0.048, 0.047)),       # the deltoid's insertion
 			# Biceps in front, the triceps behind: a long, lean upper arm.
 			# Biceps in front and triceps behind, narrower seen from the
 			# front than the deltoid, so the upper arm tapers from it.
 			# Third 2026-11-25 pass: the biceps' front 0.058 (was 0.068),
 			# so side on the arm tapers from the deltoid instead of
 			# swelling again below it.
-			(0.220, P(0.049, 0.047, 0.046, 0.050, ((90, 35, 0.004), (270, 35, 0.005)))),
+			# 2026-12-01: the biceps' peak a little fuller in front (no wider
+			# overall), for the curve the reference's arm has side on.
+			(0.220, P(0.049, 0.047, 0.046, 0.050, ((90, 35, 0.007), (270, 35, 0.005)))),
 			# 2026-11-25: a ring either side of the elbow's pivot ring and
 			# a wider blend (arm_w), so a bend turns over five rings instead
 			# of three: it rounds instead of folding to a point behind.
@@ -688,7 +693,9 @@ def build_arms(skin):
 			# width, a pinch that read as a hinge), and the olecranon is no
 			# fuller than the sides, so a bent elbow rounds instead of
 			# coming to a point behind.
-			(E - 0.044, P(0.040, 0.038, 0.039, 0.041)),
+			# 2026-12-01: the arm narrows into the elbow (was as wide as the
+			# biceps a hand above it).
+			(E - 0.044, P(0.037, 0.035, 0.037, 0.039)),
 			(E - 0.022, P(0.044, 0.042, 0.045, 0.046)),
 			(E, P(0.043, 0.041, 0.040, 0.045)),           # elbow, olecranon behind
 			(E + 0.020, P(0.045, 0.042, 0.044, 0.045)),
@@ -696,7 +703,9 @@ def build_arms(skin):
 			# Forearm: the brachioradialis bulge out-front below the elbow,
 			# then a straight taper to the wrist.
 			(E + 0.090, P(0.055, 0.046, 0.053, 0.045, ((45, 40, 0.006),))),
-			(E + 0.170, P(0.039, 0.035, 0.042, 0.036)),
+			# 2026-12-01: tapers harder from the brachioradialis to the wrist,
+			# so the forearm reads thick at the top and slim at the wrist.
+			(E + 0.170, P(0.036, 0.032, 0.040, 0.034)),
 			# 2026-11-25: a slimmer wrist (~10%) under the thick forearm,
 			# as the reference's; the hand's palm starts at its size.
 			# Third 2026-11-25 pass: ~10% slimmer again ("the wrists are
@@ -939,15 +948,18 @@ def build_neck_and_head(skin, hair):
 		# 2026-11-25 (side on): deeper front to back, the reference's
 		# neck runs from the traps to the jaw as one thick column; side on
 		# it was a thin stalk under an overhanging skull.
-		(1.800, P(0.074, 0.074, 0.068, 0.076)),
+		# 2026-12-01: ~8% wider at the sides from here up: from the front
+		# the neck was a stalk ~70% of the jaw's width; the reference's
+		# runs from the jaw's corners straight down into the traps.
+		(1.800, P(0.080, 0.080, 0.068, 0.076)),
 		# ~12% deeper front to back over the visible part: side on it was
 		# a thin column next to the bigger head (HEAD_SCALE 1.10).
-		(1.850, P(0.072, 0.072, 0.071, 0.082)),
-		(1.890, P(0.066, 0.066, 0.065, 0.085)),
+		(1.850, P(0.079, 0.079, 0.071, 0.082)),
+		(1.890, P(0.073, 0.073, 0.065, 0.085)),
 		# The top rings reach up under the skull at the back (the
 		# occiput), so the back of the neck runs into the head in one curve
 		# instead of stopping on a shelf under it.
-		(1.928, P(0.060, 0.060, 0.057, 0.086)),
+		(1.928, P(0.065, 0.065, 0.057, 0.086)),
 		(1.952, P(0.052, 0.052, 0.046, 0.082)),
 	]
 	ny = COLLAR_Y
@@ -1506,7 +1518,10 @@ def build_guernsey(shirt, skin, arm_trees):
 
 ## Armhole binding: the band's width across the guernsey, its height off
 ## it, and how many points round each armhole.
-ARMHOLE_WIDTH = 0.022
+## 2026-12-01: 12 mm (was 22): the reference's binding is a thin line, and
+## on the sash side (it takes the sash's colour there) 22 mm read as a wide
+## red stripe down the front of the shoulder.
+ARMHOLE_WIDTH = 0.012
 ARMHOLE_LIFT = 0.0035
 ## The armhole (2026-11-25, fourth pass: "the shoulders still look like
 ## they are only just touching, they should be joined and coming out of the

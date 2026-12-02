@@ -318,6 +318,11 @@ change should fit them.
   material. glTF flips V: a projection authored in Blender UVs reads
   upside down in Godot, and a value stored in a second UV's V (Build 8's
   sash distance) arrives as `1 - v`.
+- **Check a clip against the turf on the skinned mesh, at every frame.**
+  Hand-measured heights put Build 8's get-up thigh 31 cm under the turf
+  between keys, and the game's foot clamp hid part of it by lifting the
+  whole body. `author_6thbuild_clips.ground_fit` and
+  `tools/blender/audit_8thbuild_motion.py` measure it.
 - **Rigid gear needs its own weights, not the skin's.** A boot weighted
   like the ankle under it bends like a sock; keep it on the foot up to its
   collar and let the sock above take the bend
