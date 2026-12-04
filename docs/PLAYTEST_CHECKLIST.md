@@ -302,4 +302,4 @@ Pick `8THBUILD`. Before/after strips: `docs/review/8thbuild/motion_before.png` a
 - [ ] **Get-ups:** face down, the knee kneels on the grass (it used to sink into it) and the body no longer bobs as it rises. Face up, the hands push off the top of the turf.
 - [ ] **Kick start:** no little hop as the player steps into the kick.
 - [ ] **Tackles (X grab, held, takedown) and AI falls:** arms look the same as before, but smoother at the end; tackled players' backsides sit on the turf, not in it.
-- [ ] **Model, against `docs/review/8thbuild/front_close_vs_build8.png`:** a slimmer deltoid insertion, a biceps peak, the forearm tapering to the wrist, a thinner armhole trim and a thicker neck. Say whether the guernsey should come out to meet the deltoid as in the reference (it was cut in on 2026-11-25 at your request).
+- [ ] **Model, against `docs/review/8thbuild/front_close_vs_build8.png`:** a slimmer deltoid insertion, a biceps peak, the forearm tapering to the wrist, a thinner armhole trim and a thicker neck. The armhole stays cut in (decided 2026-12-04).

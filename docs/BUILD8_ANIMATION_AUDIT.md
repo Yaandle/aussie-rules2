@@ -73,11 +73,11 @@ What changed in `build_8thbuild_mesh.py`:
   colour and read as a wide red stripe.
 - **Neck:** ~8% wider at the sides from the collar up to the jaw.
 
-**Left as is, your call:** from the front there's still a wedge of skin
-between the guernsey's armhole and the deltoid. The reference's cloth runs
-out to meet the deltoid. That wedge comes from the fourth pass's cut-in
-armhole ("they should be joined and coming out of the upper body"), so
-it's left for you to decide.
+**Kept on purpose:** from the front there's a wedge of skin between the
+guernsey's armhole and the deltoid, where the reference's cloth runs out
+to meet the deltoid. It comes from the fourth pass's cut-in armhole, and
+on 2026-12-04 the user chose to keep it cut in. Don't widen
+`ARMHOLE_EDGE` to match the reference.
 
 **Still can't match:** the skeleton's limb lengths, the flat shading on
 12-segment arms, and the reference renderer's skin shading.
