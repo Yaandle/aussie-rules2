@@ -189,15 +189,21 @@ func _on_disposed(action: Tuning.Action, by: PlayerController) -> void:
 	_shot.aim_err = rad_to_deg(v.normalized().signed_angle_to(to_goal.normalized(), Vector3.UP))
 
 
-## Was this kick the brain's own shot at goal (its target the goal's
-## centre), not a pass? Needs AIBrain.kick_aim_point (2026-11-21); an older
-## brain without it counts every forward kick, so compare like with like.
+## Was this kick the brain's own shot at goal (its target on the goal
+## line, the centre plus the shot's own aim error since 2026-12-05:
+## AIBrain._shot_aim), not a pass? Needs AIBrain.kick_aim_point
+## (2026-11-21); an older brain without it counts every forward kick, so
+## compare like with like.
+## How far off centre along the goal line a shot's aim point can sit.
+const SHOT_AIM_MAX_Z := 30.0
+
+
 func _is_shot(by: PlayerController) -> bool:
 	if not by.brain().has_method("kick_aim_point"):
 		return true
 	var target: Variant = _last_aim.get(by, null)
 	var d := 1.0 if by.team == Tuning.Team.HOME else -1.0
-	return target is Vector3 and absf((target as Vector3).z) < 0.01 		and absf(absf((target as Vector3).x) - absf(_field.goal_line_x(int(d)))) < 0.01
+	return target is Vector3 and absf((target as Vector3).z) < SHOT_AIM_MAX_Z 		and absf(absf((target as Vector3).x) - absf(_field.goal_line_x(int(d)))) < 0.01
 
 
 func _on_scored(team: Tuning.Team, is_goal: bool) -> void:

@@ -2604,6 +2604,20 @@ const AI_AIM_TURN_FRAMES_KICK := 6     # ditto for a kick — longer, an AI kick
 const AI_SHOT_CARRY_PAST := 6.0        # m beyond the goal line a shot is charged to land. Unplaytested feel guess
 const AI_SHOT_HOLD_GAIT := 0.3         # 0..1 gait while a shot squares up and charges (was the full carry gait). Unplaytested feel guess
 const AI_SHOT_TURN_FRAMES := 8         # physics frames squaring up to goal before the stance. Unplaytested feel guess
+# 2026-12-04 audit: every staged AI shot from inside 35 m went through
+# (goal_kick_check.gd), and a carrier deep in a pocket still shot. Each AI
+# shot now carries its own aim error, a normal spread in degrees of
+# BASE + PER_10M per 10 m past FROM, scaled by the kicker's kicking accuracy
+# (SKILL_SCALE.x at 0, .y at 1) and by PRESSURE_SCALE for a snap under
+# pressure; and a shot needs the goal mouth to fill MIN_MOUTH_DEG.
+# Aimed for: 15-25 m nearly always, 35 m about two in three, 45 m about
+# half, at the default 0.8 accuracy. Unplaytested feel guesses.
+const AI_SHOT_AIM_SD_BASE_DEG := 2.5
+const AI_SHOT_AIM_SD_PER_10M_DEG := 2.0
+const AI_SHOT_AIM_SD_FROM := 15.0      # m from goal where the extra spread starts
+const AI_SHOT_AIM_SKILL_SCALE := Vector2(1.6, 0.6)
+const AI_SHOT_AIM_PRESSURE_SCALE := 1.5
+const AI_SHOT_MIN_MOUTH_DEG := 5.0
 
 # A carrying AI bounces at this fraction of BOUNCE_INTERVAL, so it disposes
 # or bounces before ever conceding the 15 m free kick

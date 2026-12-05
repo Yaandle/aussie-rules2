@@ -273,8 +273,7 @@ func _build() -> void:
 	var card_height := content_height + CARD_MARGIN * 2.0
 
 	# Retro windowed-console shell (see retro_window.gd), same sharp,
-	# unrounded card language as settings_screen.gd / pause_screen.gd /
-	# team_list_screen.gd.
+	# unrounded card language as settings_screen.gd / pause_screen.gd.
 	var card_size := Vector2(CARD_WIDTH, card_height)
 	var card_wrapper := Control.new()
 	card_wrapper.custom_minimum_size = card_size

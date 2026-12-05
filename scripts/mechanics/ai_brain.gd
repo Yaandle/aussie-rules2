@@ -129,6 +129,9 @@ var _call_use_kick := false
 ## take. Zero frames means no shot is lining up.
 var _shot_frames := 0
 var _shot_charge_planned := 0.0
+## Where the lined-up shot really goes: the goal's centre moved along the
+## line by this shot's own aim error (_shot_aim).
+var _shot_aim_planned := Vector3.ZERO
 
 
 func update(controller: PlayerController, delta: float) -> void:
@@ -327,7 +330,7 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 		var aim := _shot_point()
 		_move_toward(aim, pos, Tuning.AI_SHOT_HOLD_GAIT)
 		if _shot_frames <= 0:
-			_commit_kick(_shot_charge_planned, aim, Tuning.AI_SHOT_HOLD_GAIT)
+			_commit_kick(_shot_charge_planned, _shot_aim_planned, Tuning.AI_SHOT_HOLD_GAIT)
 		return
 
 	if _kick_committed:
@@ -361,9 +364,11 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	# A runnable, unpressured shot still beats going looking for a pass, if
 	# it's one this player can reach (past full charge it falls short).
 	# Square up to the goal first (_shot_frames), then charge at a jog.
-	if dist <= Tuning.AI_KICK_RANGE and not pressured and shot_charge <= 1.0:
+	var angle_ok := _shot_mouth_deg(pos) >= Tuning.AI_SHOT_MIN_MOUTH_DEG
+	if dist <= Tuning.AI_KICK_RANGE and not pressured and shot_charge <= 1.0 and angle_ok:
 		_shot_frames = Tuning.AI_SHOT_TURN_FRAMES
 		_shot_charge_planned = shot_charge
+		_shot_aim_planned = _shot_aim(controller, pos, false)
 		_move_toward(_shot_point(), pos, Tuning.AI_SHOT_HOLD_GAIT)
 		return
 
@@ -379,8 +384,8 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	# the charge for the distance (it was a 0.4 charge down the carry line,
 	# which dribbled out short from anywhere past ~25 m).
 	if pressured:
-		if dist <= Tuning.AI_KICK_RANGE * 1.4:
-			_commit_kick(minf(shot_charge, 1.0), _shot_point(), carry_gait_scale)
+		if dist <= Tuning.AI_KICK_RANGE * 1.4 and angle_ok:
+			_commit_kick(minf(shot_charge, 1.0), _shot_aim(controller, pos, true), carry_gait_scale)
 		else:
 			_handball_pressed = true
 
@@ -555,6 +560,48 @@ func _goal_line_x() -> float:
 ## Ball Movement setting would have kicked wide of the posts.
 func _shot_point() -> Vector3:
 	return Vector3(_goal_line_x(), 0.0, 0.0)
+
+
+## The angle the goal mouth (between the two goal posts) fills from `pos`,
+## degrees: ~10 from 35 m straight in front, under 4 from deep in a pocket.
+## A shot needs Tuning.AI_SHOT_MIN_MOUTH_DEG of it. The range check alone
+## measures down the ground, so the AI shot from anywhere near the line,
+## the boundary included.
+func _shot_mouth_deg(pos: Vector3) -> float:
+	var half := Tuning.GOAL_POST_SEPARATION * 0.5
+	var a := Vector3(_goal_line_x(), 0.0, -half) - pos
+	var b := Vector3(_goal_line_x(), 0.0, half) - pos
+	a.y = 0.0
+	b.y = 0.0
+	if a.length_squared() < 0.01 or b.length_squared() < 0.01:
+		return 180.0
+	return rad_to_deg(a.angle_to(b))
+
+
+## Where this shot really goes: the goal's centre moved along the line by
+## an aim error that grows with the distance (AI_SHOT_AIM_SD_*), shrinks
+## with the kicker's own kicking accuracy, and grows under pressure. Every
+## AI shot from inside 35 m went through (goal_kick_check.gd, 2026-12-04):
+## the skill spread alone (_apply_kick_accuracy, under 2.5 degrees at the
+## default accuracy) can't miss a 6.4 m goal from there. A kick's accuracy
+## is a skill roll by design (KICK_ACCURACY_MAX_SPREAD_DEG); contests stay
+## physics (RULES_REFERENCE §3).
+func _shot_aim(controller: PlayerController, pos: Vector3, pressured: bool) -> Vector3:
+	var to_goal := _shot_point() - pos
+	to_goal.y = 0.0
+	var dist := to_goal.length()
+	var sd := Tuning.AI_SHOT_AIM_SD_BASE_DEG 		+ Tuning.AI_SHOT_AIM_SD_PER_10M_DEG * maxf(dist - Tuning.AI_SHOT_AIM_SD_FROM, 0.0) / 10.0
+	sd *= lerpf(Tuning.AI_SHOT_AIM_SKILL_SCALE.x, Tuning.AI_SHOT_AIM_SKILL_SCALE.y,
+		clampf(controller.kick_accuracy, 0.0, 1.0))
+	if pressured:
+		sd *= Tuning.AI_SHOT_AIM_PRESSURE_SCALE
+	var err := deg_to_rad(clampf(randfn(0.0, sd), -3.0 * sd, 3.0 * sd))
+	# Where that line crosses the goal line (the aim point stays on it).
+	var dir := to_goal.rotated(Vector3.UP, err)
+	if absf(dir.x) < 0.001:
+		return _shot_point()
+	var along := (_goal_line_x() - pos.x) / dir.x
+	return Vector3(_goal_line_x(), 0.0, pos.z + dir.z * along)
 
 
 ## The charge that carries a shot from `pos` through the goal's centre to

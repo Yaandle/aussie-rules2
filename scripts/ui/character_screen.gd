@@ -150,7 +150,7 @@ const BUTTON_TOP := STAT_TOP + ROW_COUNT * StatRow.HEIGHT + (ROW_COUNT - 1) * RO
 
 ## Retro card shell behind the left column — the same windowed-console
 ## treatment (parchment fill, thick near-black border, hard offset shadow)
-## team_list_screen.gd and the dev animation/ML-experiments viewers already
+## side_select_screen.gd and the dev animation/ML-experiments viewers already
 ## use. Its width includes the selected row's right-hand nudge arrow,
 ## which StatRow draws past its own WIDTH (ARROW_RIGHT_X).
 const CARD_WIDTH := StatRow.WIDTH + StatRow.ARROW_GAP + StatRow.ARROW_SIZE + CARD_PAD * 2.0
@@ -430,8 +430,8 @@ func _build() -> void:
 	header.add_child(UIStyle.label(TITLE, UIStyle.SIZE_TITLE, UIStyle.TEXT_PRIMARY,
 		UIStyle.WEIGHT_HEAVY, UIStyle.TRACK_TITLE))
 
-	# The same short rust-coloured rule team_list_screen.gd prints under its
-	# own title — the one "printed card" flourish, now shared.
+	# A short rust-coloured rule under the title: the one "printed card"
+	# flourish (the removed team list screen had it first).
 	var underline := Panel.new()
 	underline.custom_minimum_size = Vector2(56.0, 4.0)
 	underline.mouse_filter = Control.MOUSE_FILTER_IGNORE

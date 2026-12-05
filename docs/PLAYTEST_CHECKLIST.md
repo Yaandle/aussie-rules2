@@ -303,3 +303,8 @@ Pick `8THBUILD`. Before/after strips: `docs/review/8thbuild/motion_before.png` a
 - [ ] **Kick start:** no little hop as the player steps into the kick.
 - [ ] **Tackles (X grab, held, takedown) and AI falls:** arms look the same as before, but smoother at the end; tackled players' backsides sit on the turf, not in it.
 - [ ] **Model, against `docs/review/8thbuild/front_close_vs_build8.png`:** a slimmer deltoid insertion, a biceps peak, the forearm tapering to the wrist, a thinner armhole trim and a thicker neck. The armhole stays cut in (decided 2026-12-04).
+
+## AI goal kicking misses, pre-PR audit (2026-12-05)
+
+- [ ] **AI set shots:** an AI forward now misses some: almost never from 15-25 m, about one in three from 35 m, about half from 45 m, more under pressure and with a poor kicker. Say if it's now too wasteful or still too accurate (`AI_SHOT_AIM_SD_*` in tuning.gd).
+- [ ] **No pocket shots:** an AI carrier deep in a pocket or near the boundary passes or works the ball in instead of shooting from a tight angle (`AI_SHOT_MIN_MOUTH_DEG`, 5 degrees of goal mouth).

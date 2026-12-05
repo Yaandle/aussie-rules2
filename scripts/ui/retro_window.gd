@@ -4,8 +4,8 @@ extends RefCounted
 ## Shared "windowed retro pixel game console" card shell: a warm parchment
 ## fill, a thick near-black rule, sharp (unrounded) corners, and a solid
 ## offset drop shadow with no blur — a stamped, hard-edged look rather than
-## SoftBrutalist's soft blurred one. Originally local to team_list_screen.gd
-## (see its header for the full rationale); pulled out here so
+## SoftBrutalist's soft blurred one. Originally local to the team list
+## screen (removed 2026-11-26; its rationale is in git history); pulled out here so
 ## settings_screen.gd and pause_screen.gd can use the identical shell
 ## instead of each drifting their own copy.
 ##
