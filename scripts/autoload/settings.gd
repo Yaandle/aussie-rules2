@@ -111,9 +111,10 @@ var player_control_mode: PlayerControlMode = PlayerControlMode.FULL_TEAM:
 		player_control_mode = value as PlayerControlMode
 
 
-## FULL_TEAM automatic switching (pre-Day-5 W3). OFF: control only moves
-## by itself onto a HOME player who gathers the ball. ASSISTED (default):
-## also after your own kick (to whoever is nearest the drop, the old
+## FULL_TEAM automatic switching (pre-Day-5 W3). OFF: control never moves by
+## itself, only when you press switch (2026-12-08; it used to follow every
+## HOME gather and mark, kept at the stoppage hand to the ruckman). ASSISTED
+## (default): onto a HOME player who gathers or marks the ball, and also after your own kick (to whoever is nearest the drop, the old
 ## behaviour) and after an opposition kick (to whoever is best placed for
 ## it, unless you're already contesting it). FULL: as ASSISTED, sooner, and
 ## for an AI teammate's kick too. See FullGame._on_auto_switch_kick.

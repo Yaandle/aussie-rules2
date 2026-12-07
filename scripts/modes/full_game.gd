@@ -964,7 +964,10 @@ func _on_player_marked(_tier: Tuning.Action, legal_mark: bool, player: PlayerCon
 	# where it was. _on_home_gained_possession skips anything outside
 	# Phase.PLAY, and a mark can stop play before that fires, so the marker
 	# is handed control here as well (same guards, minus the phase).
+	# AUTO SWITCH: OFF means the human switches only by pressing the button
+	# (playtest 2026-12-07: "I have it off but it still switches").
 	if _full_team_control() and player.team == Tuning.Team.HOME \
+			and Settings.auto_switch != Settings.AutoSwitch.OFF \
 			and ControlMode.scheme_for(Tuning.Team.HOME) == ControlMode.Scheme.SINGLE_PLAYER:
 		_assign_human_to(player)
 
@@ -1931,7 +1934,7 @@ func _assign_human_to(next: PlayerController) -> void:
 ## to the ball" now, so there is no deliberate off-ball pick to protect.
 ## Only in SINGLE_PLAYER scheme — TEAM_COMMAND has its own selection model.
 func _on_home_gained_possession(_ball_ref: Ball, carrier: PlayerController) -> void:
-	if not _full_team_control():
+	if not _full_team_control() or Settings.auto_switch == Settings.AutoSwitch.OFF:
 		return
 	if ControlMode.scheme_for(Tuning.Team.HOME) != ControlMode.Scheme.SINGLE_PLAYER:
 		return
