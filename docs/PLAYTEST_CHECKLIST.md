@@ -312,3 +312,4 @@ Pick `8THBUILD`. Before/after strips: `docs/review/8thbuild/motion_before.png` a
 ## Showcase pass (2026-12-07)
 
 - [ ] **Fresh install shows Build 8:** move `character_profile.cfg` and `career_profile.cfg` aside, start a match and the CHARACTER screen: players wear Build 8, not the placeholder primitives. Restore your saves afterwards.
+- [ ] **Downed capsule (2026-12-07):** after a tackle, a player lying on the turf no longer has an invisible standing body: the ball bounces off the body that's there, and a leaping marker or a runner's upper body isn't stopped over them. You still can't run through the body at ground level. Say if anyone sinks into a lying player or pops at the get-up's end (`TACKLE_DOWN_CAPSULE_HEIGHT` 0.7, `_DELAY` 0.35 s).

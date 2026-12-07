@@ -568,6 +568,14 @@ var last_kick_curve: StringName = &""
 var _hip_fire_kick := false
 
 
+## The per-player body capsule and whether it's currently the short "downed"
+## one (_update_down_capsule).
+var _body_capsule: CapsuleShape3D = null
+var _stand_height := 1.85
+var _capsule_down := false
+var _down_time := 0.0
+
+
 func _ready() -> void:
 	# PlayerRegistry replaces the old &"players" group as the source for
 	# every proximity/contest query (see SpatialQuery, docs/MECHANICS_AUDIT.md
@@ -625,6 +633,7 @@ func _tick_down(value: float, delta: float) -> float:
 
 func _physics_process(delta: float) -> void:
 	_brain.update(self, delta)
+	_update_down_capsule(delta)
 
 	_gather_cooldown = _tick_down(_gather_cooldown, delta)
 	_stun_timer = _tick_down(_stun_timer, delta)
@@ -2643,6 +2652,37 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 func _cancel_ragdoll() -> void:
 	if is_ragdolled():
 		_ragdoll.cancel()
+
+
+## Shrinks this player's own copy of the body capsule while they lie on the
+## turf (Tuning's TACKLE_DOWN_CAPSULE_*), so the ball, a leaping marker and
+## anyone running past meet the body that's there, not a standing one. Its
+## footprint (radius) is unchanged, so nobody walks through a lying player.
+## Only the height changes, and the shape is a per-instance copy because the
+## scene's resource is shared by every player.
+func _update_down_capsule(delta: float) -> void:
+	var physics := _ragdoll.ragdoll() if _ragdoll != null else null
+	var lying := _ragdoll != null and _ragdoll.is_active() and _ragdoll.is_falling() \
+		and physics != null and physics.is_down()
+	_down_time = _down_time + delta if lying else 0.0
+	# A stand ragdoll (held up on the feet) falls too but never gets its hips
+	# down, so only a body really on the turf counts; the get-up keeps it
+	# short until the ragdoll is over.
+	var down := _down_time >= Tuning.TACKLE_DOWN_CAPSULE_DELAY \
+		or (_capsule_down and _ragdoll != null and _ragdoll.is_active())
+	if down == _capsule_down:
+		return
+	var node := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if node == null or not (node.shape is CapsuleShape3D):
+		return
+	if _body_capsule == null:
+		_body_capsule = (node.shape as CapsuleShape3D).duplicate() as CapsuleShape3D
+		_stand_height = _body_capsule.height
+		node.shape = _body_capsule
+	var h := maxf(Tuning.TACKLE_DOWN_CAPSULE_HEIGHT, _body_capsule.radius * 2.0) if down else _stand_height
+	_body_capsule.height = h
+	node.position.y = h * 0.5
+	_capsule_down = down
 
 
 ## True from a ragdoll tackle connecting until its get-up blend finishes —

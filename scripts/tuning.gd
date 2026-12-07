@@ -1129,6 +1129,13 @@ const TACKLE_RAGDOLL_IMPULSE_SCALE := 1.6       # unplaytested feel guess
 const TACKLE_RAGDOLL_IMPULSE_MAX := 700.0       # N·s
 const TACKLE_RAGDOLL_DRAG_DOWN := 0.25          # unplaytested feel guess
 const TACKLE_RAGDOLL_PUSH_DURATION := 0.12      # s, same as the lab's PUSH
+## A downed player's collision capsule shrinks from the standing 1.85 m to
+## this height (the capsule's own floor is twice its radius, 0.7 m) once
+## they've been falling this long, and grows back when the get-up is over.
+## Before it, others collided with an invisible standing body over someone
+## lying on the turf. Unplaytested feel guess.
+const TACKLE_DOWN_CAPSULE_HEIGHT := 0.7
+const TACKLE_DOWN_CAPSULE_DELAY := 0.35         # s into the fall
 const TACKLE_RAGDOLL_BODY_SHARE := 0.6          # unplaytested feel guess
 const TACKLE_RAGDOLL_CONTACT_SIDE_OFFSET := 0.12  # m from the body centre toward the tackler
 # The tackler: on a hit with b past TACKLER_MIN_B they lose balance too, by
