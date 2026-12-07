@@ -48,6 +48,12 @@ type (tick, how many clips and how long, camera), one row for the old
 per-clip files (pref `clip_files`, off), and EXPORT / CLOSE. No per-moment
 rows and no format row: the clip files, when asked for, are 16:9.
 
+2026-12-07: four more rows under the types, all prefs in `highlights.cfg`: CAMERA FRAMING,
+SLOW MOTION (`slow_motion`, see `keep[].speed` below), VIDEO QUALITY (`quality`: FAST is CRF 20 "veryfast",
+HIGH is CRF 16 "slow", several times the encode time) and BLURRED BACKGROUND (`depth_of_field`: far blur
+on shots within 28 m of the subject; wide shots stay sharp). The last two are written into
+`match_video.json` as `quality` and `depth_of_field`.
+
 A match that wasn't recorded in full has nothing to cut the videos from: the
 window says so and the export saves each clip as its own file instead.
 

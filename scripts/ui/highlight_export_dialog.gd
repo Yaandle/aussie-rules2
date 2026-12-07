@@ -164,6 +164,8 @@ func _rebuild() -> void:
 		_add_entry(_list, {"kind": "type", "type": type})
 	_add_entry(_list, {"kind": "framing"})
 	_add_entry(_list, {"kind": "slow"})
+	_add_entry(_list, {"kind": "quality"})
+	_add_entry(_list, {"kind": "dof"})
 	if has_full_match():
 		_add_entry(_list, {"kind": "clips"})
 	for kind in ["export", "close"]:
@@ -261,6 +263,14 @@ func _refresh() -> void:
 			"slow":
 				_labels[i].text = "%s  SLOW MOTION  goals, behinds, marks, tackles and bumps slow to 0.3x at the key frame (match and highlight videos)" % [
 					"■" if HighlightPrefs.slow_motion() else "□"]
+			"quality":
+				_labels[i].text = "VIDEO QUALITY  ◂ %s ▸   %s" % [
+					String(HighlightTable.QUALITY[HighlightPrefs.quality()].label),
+					"for uploads: a bigger, cleaner file and a slower encode" if HighlightPrefs.quality() == "high"
+						else "the quick encode"]
+			"dof":
+				_labels[i].text = "%s  BLURRED BACKGROUND on close shots (DOF)" % [
+					"■" if HighlightPrefs.depth_of_field() else "□"]
 			"clips":
 				_labels[i].text = "%s  Also save each clip as its own file (old format, for the current video tool)" % [
 					"■" if HighlightPrefs.clip_files() else "□"]
@@ -340,7 +350,9 @@ func _sideways(step: int) -> void:
 					m.erase("camera")
 		"framing":
 			HighlightPrefs.set_framing(_cycled(HighlightTable.FRAMINGS, HighlightPrefs.framing(), step))
-		"clips", "slow":
+		"quality":
+			HighlightPrefs.set_quality(_cycled(HighlightTable.QUALITIES, HighlightPrefs.quality(), step))
+		"clips", "slow", "dof":
 			pass
 		_:
 			var first := _entries.size() - 2
@@ -363,6 +375,10 @@ func _activate(index: int) -> void:
 			HighlightPrefs.set_clip_files(not HighlightPrefs.clip_files())
 		"slow":
 			HighlightPrefs.set_slow_motion(not HighlightPrefs.slow_motion())
+		"dof":
+			HighlightPrefs.set_depth_of_field(not HighlightPrefs.depth_of_field())
+		"quality":
+			HighlightPrefs.set_quality(_cycled(HighlightTable.QUALITIES, HighlightPrefs.quality(), 1))
 		"framing":
 			HighlightPrefs.set_framing(_cycled(HighlightTable.FRAMINGS, HighlightPrefs.framing(), 1))
 		"export":

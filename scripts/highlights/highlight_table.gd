@@ -150,6 +150,24 @@ const FULL_MATCH_CAMERA := "broadcast"
 ## frames.
 const FULL_MATCH_CRF := 20
 const FULL_MATCH_PRESET := "veryfast"
+## Export quality (2026-12-07, HighlightPrefs.quality): FAST is what the
+## full-match video always was; HIGH is for an upload (CRF 16, "slow": a
+## smaller-grained picture and several times the encode time).
+const QUALITIES := ["fast", "high"]
+const QUALITY := {
+	"fast": {"label": "FAST", "crf": FULL_MATCH_CRF, "preset": FULL_MATCH_PRESET},
+	"high": {"label": "HIGH (SLOWER)", "crf": 16, "preset": "slow"},
+}
+const DEFAULT_QUALITY := "fast"
+## Optional far blur on close shots (HighlightPrefs.depth_of_field; Godot's
+## CameraAttributesPractical): the background goes soft from DOF_FAR_START
+## metres behind the subject over DOF_FAR_RANGE, only when the camera is within
+## DOF_MAX_CAMERA_DISTANCE of the subject, so a broadcast wide shot is left
+## sharp. Unplaytested look guesses.
+const DOF_MAX_CAMERA_DISTANCE := 28.0
+const DOF_FAR_START := 6.0
+const DOF_FAR_RANGE := 30.0
+const DOF_AMOUNT := 0.1
 ## Slow motion in the full-match video and highlight.mp4 (2026-12-07,
 ## HighlightPrefs.slow_motion, off by default). Around each of these types'
 ## key frame (the score, the catch, the hit) the video plays at the given

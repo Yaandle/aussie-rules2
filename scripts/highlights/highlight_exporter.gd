@@ -116,8 +116,10 @@ func export_moments(moments: Array[Dictionary], match_info: Dictionary, options 
 			stage.apply(t)
 			if want_land:
 				stage.frame_camera(land.camera, preset, false, t, 1.0 / fps, i == 0)
+				_focus_blur(land.camera)
 			if want_port:
 				stage.frame_camera(port.camera, preset, true, t, 1.0 / fps, i == 0)
+				_focus_blur(port.camera)
 			await RenderingServer.frame_post_draw
 			if want_land:
 				writer_l.add_image(land.viewport.get_texture().get_image(), HighlightTable.EXPORT_JPEG_QUALITY)
@@ -279,6 +281,29 @@ func _ensure_quality(moment: Dictionary) -> void:
 	_visibility.measure_now(moment)
 
 
+## The x264 settings the player picked (HighlightPrefs.quality).
+static func _quality() -> Dictionary:
+	return HighlightTable.QUALITY[HighlightPrefs.quality()]
+
+
+## Far blur for a close shot (HighlightPrefs.depth_of_field): focus the subject
+## and soften everything well behind it; a wide camera is left sharp.
+func _focus_blur(camera: Camera3D) -> void:
+	var on := HighlightPrefs.depth_of_field()
+	var distance := camera.global_position.distance_to(stage.focus_point())
+	if not on or distance > HighlightTable.DOF_MAX_CAMERA_DISTANCE:
+		camera.attributes = null
+		return
+	var attributes := camera.attributes as CameraAttributesPractical
+	if attributes == null:
+		attributes = CameraAttributesPractical.new()
+		attributes.dof_blur_far_enabled = true
+		attributes.dof_blur_far_transition = HighlightTable.DOF_FAR_RANGE
+		attributes.dof_blur_amount = HighlightTable.DOF_AMOUNT
+		camera.attributes = attributes
+	attributes.dof_blur_far_distance = distance + HighlightTable.DOF_FAR_START
+
+
 func _viewport(size: Vector2i) -> Dictionary:
 	var viewport := SubViewport.new()
 	viewport.size = size
@@ -299,7 +324,8 @@ static func _has_ffmpeg() -> bool:
 ## frame (the screen keeps drawing its progress).
 func _ffmpeg(input: String, output: String) -> bool:
 	return await _run_ffmpeg(["-y", "-loglevel", "error", "-i", input,
-		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart", output], output)
+		"-c:v", "libx264", "-preset", _quality()["preset"], "-pix_fmt", "yuv420p", "-crf", str(_quality()["crf"]),
+		"-movflags", "+faststart", output], output)
 
 
 func _run_ffmpeg(args: PackedStringArray, output: String) -> bool:
@@ -409,6 +435,7 @@ func export_full_match(folder: String, plan: MatchCameraPlan = null) -> bool:
 					stretch = s
 				stage.apply(source / clip.fps())
 				stage.frame_camera(view.camera, plan.preset(s), false, float(written) / fps, 1.0 / fps, snap)
+				_focus_blur(view.camera)
 				await RenderingServer.frame_post_draw
 				_sink_add(sink, view.viewport.get_texture().get_image())
 				written += 1
@@ -491,7 +518,7 @@ func _cut_highlight(folder: String, cut: FullMatchCut) -> Dictionary:
 	var ok: bool = await _run_ffmpeg(["-y", "-loglevel", "error", "-i", folder.path_join(MATCH_VIDEO),
 		"-vf", "select='%s',setpts=N/(%d*TB)" % ["+".join(terms), HighlightTable.EXPORT_FPS], "-an",
 		"-r", str(HighlightTable.EXPORT_FPS), "-fps_mode", "cfr",
-		"-c:v", "libx264", "-preset", HighlightTable.FULL_MATCH_PRESET, "-crf", str(HighlightTable.FULL_MATCH_CRF),
+		"-c:v", "libx264", "-preset", _quality()["preset"], "-crf", str(_quality()["crf"]),
 		"-pix_fmt", "yuv420p", "-movflags", "+faststart", out], out)
 	if not ok:
 		return {}
@@ -508,7 +535,7 @@ func _open_sink(ffmpeg: String, path: String, size: Vector2i, fps: int) -> Dicti
 		return {"avi": writer}
 	var pipe := OS.execute_with_pipe(ffmpeg, ["-y", "-loglevel", "error", "-nostats",
 		"-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % [size.x, size.y], "-r", str(fps), "-i", "pipe:0",
-		"-c:v", "libx264", "-preset", HighlightTable.FULL_MATCH_PRESET, "-crf", str(HighlightTable.FULL_MATCH_CRF),
+		"-c:v", "libx264", "-preset", _quality()["preset"], "-crf", str(_quality()["crf"]),
 		"-pix_fmt", "yuv420p", "-movflags", "+faststart", path])
 	if pipe.is_empty():
 		return {}
@@ -579,6 +606,8 @@ func _write_match_video(folder: String, doc: Dictionary, cut: FullMatchCut, part
 			"protected": cut.protected.map(func(v: Vector2i) -> Array: return [v.x, v.y])},
 		"framing": HighlightPrefs.framing(),
 		"slow_motion": HighlightPrefs.slow_motion(),
+		"quality": HighlightPrefs.quality(),
+		"depth_of_field": HighlightPrefs.depth_of_field(),
 		"keep": keep,
 		"markers": markers,
 		"moments": moments,
