@@ -224,6 +224,18 @@ the playtest of all of it.
     raising the limit). The same flood probably slows Full Game loading.
   - Still to try: time the AnimationTrees, distance LOD, small `drive()` and
     idle-life fixes, physics interpolation.
+  - **W1 profile, headless full_game, 2026-12-08** (36 bodies, 60 fps fixed, probes timing each call, so each figure carries a little probe cost; probes removed):
+    process 6.9 ms and physics 8 ms per frame. `PlayerController._physics_process` 6.0-6.6 ms of that (`brain.update` 0.9,
+    `_update_smother` 0.7-1.0, `_update_marking` 0.5-0.7, `move_and_slide` 0.6, `_try_gather` 0.34, `_update_locomotion` 0.2,
+    `animation.drive` 1.1). `PlayerAnimation._process` 1.9 ms, `HighlightRecorder` 0.5, FullGame 0.1, camera 0.03.
+    So ~5 ms of process time is the engine itself (AnimationTrees, skeletons): distance LOD is still the biggest target, and
+    needs a windowed run to judge.
+  - **Tried and dropped:** inlining the `SpatialQuery` scans (no `_plane_distance` call, hoisted `from`, range check before
+    the predicate, an early-exit `opponent_within` for idle life). It saved about 0.3 ms, and it moved the contact_sweep `hold`
+    rows (pop 21.6 to 20.4, bit-different physics from the same maths), so it is out. A cached `_live_ball()` (it called
+    `get_nodes_in_group` several times per player per tick) is sweep-neutral and stays.
+  - Next: a windowed p95 run (the GUI spikes are the real problem) before touching anything else; distance LOD of AnimationTree
+    and the post-mix passes on far players; one shared nearest-opponent scan per frame computed in the registry.
 
 ## Playtest 2026-11-18: next changes (user's notes, in their order)
 

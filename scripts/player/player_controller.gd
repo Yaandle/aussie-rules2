@@ -4640,9 +4640,18 @@ func _hit_out_aim() -> Vector3:
 ## The one ball in the scene, found by group rather than a wired reference —
 ## every mode's Ball adds itself to the "ball" group (see Ball._ready()), so
 ## this needs no per-mode setup the way AIBrain.ball does.
+## The match ball. Cached: this runs several times per player per tick and
+## get_nodes_in_group allocates an array each call (2026-12-08, W1). Looked up
+## again when the cached ball is freed or has left the tree.
+static var _ball_cache: Ball = null
+
+
 func _live_ball() -> Ball:
+	if is_instance_valid(_ball_cache) and _ball_cache.is_inside_tree():
+		return _ball_cache
 	var nodes := get_tree().get_nodes_in_group(&"ball")
-	return nodes[0] as Ball if not nodes.is_empty() else null
+	_ball_cache = nodes[0] as Ball if not nodes.is_empty() else null
+	return _ball_cache
 
 
 # ── Disposal ─────────────────────────────────────────────────────────
