@@ -31,13 +31,19 @@ var video_frames := 0
 ## a goal's last ~0.9 s fell in a dead-time cut, so highlight.mp4 ended before
 ## the celebration). Dead time outside them is cut as before.
 var protected: Array[Vector2i] = []
+## Slow-motion windows (2026-12-07), from slow_moments(): {frame, from, to}
+## in recording frames. Inside a window, HighlightTable.SLOWMO_ZONES around
+## `frame` slow the video down; everything else plays at 1x.
+var slow: Array[Dictionary] = []
 
 
 ## `clip` is the full match (ReplayClip.load_file of match.replay), `doc` its
 ## match.json.
-static func build(clip: ReplayClip, doc: Dictionary, protect: Array[Vector2i] = []) -> FullMatchCut:
+static func build(clip: ReplayClip, doc: Dictionary, protect: Array[Vector2i] = [],
+		slow_windows: Array[Dictionary] = []) -> FullMatchCut:
 	var cut := FullMatchCut.new()
 	cut.protected = protect
+	cut.slow = slow_windows
 	cut.fps = float(doc.get("fps", HighlightTable.RECORD_FPS))
 	for t in doc.get("frame_times", []):
 		cut.times.append(float(t))
@@ -51,13 +57,75 @@ static func build(clip: ReplayClip, doc: Dictionary, protect: Array[Vector2i] = 
 		segments = [{"from": 0, "to": clip.frame_count() - 1, "quarter": 0}]
 	for seg: Dictionary in segments:
 		cut._cut_segment(clip, int(seg.from), int(seg.to), int(seg.get("quarter", 0)))
+	cut._apply_slow()
 	var at := 0
 	for range_ in cut.keep:
 		range_["video_from"] = at
-		range_["video_frames"] = int(floor((float(range_.t_to) - float(range_.t_from)) * cut.fps)) + 1
+		var speed := float(range_.get("speed", 1.0))
+		if range_.has("t_end"):
+			# Not the last piece of its stretch: it runs up to where the next
+			# piece starts, so the join neither repeats nor skips a frame.
+			range_["video_frames"] = maxi(1, ceili((float(range_.t_end) - float(range_.t_from)) / speed * cut.fps - 0.001))
+		else:
+			range_["video_frames"] = int(floor((float(range_.t_to) - float(range_.t_from)) / speed * cut.fps)) + 1
 		at += int(range_.video_frames)
 	cut.video_frames = at
 	return cut
+
+
+## The moments that get slow motion, as windows: `moments` are moments.json
+## rows or Highlights' dictionaries (type, match_frame, match_from, match_to).
+## Only the types in HighlightTable.SLOWMO_TYPES; the zones are clamped to the
+## moment's own stretch, which is protected from the dead-time cut.
+static func slow_moments(moments: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for m: Dictionary in moments:
+		if HighlightTable.SLOWMO_TYPES.has(String(m.get("type", ""))) and m.has("match_from") \
+				and m.has("match_to") and m.has("match_frame"):
+			out.append({"frame": int(m.match_frame), "from": int(m.match_from), "to": int(m.match_to)})
+	return out
+
+
+## Playback speed at recorder time `t`: the slowest zone of any window that
+## covers it (1 = normal).
+func _speed_at(t: float) -> float:
+	var speed := 1.0
+	for w in slow:
+		if t < times[int(w.from)] or t > times[int(w.to)]:
+			continue
+		var key := times[clampi(int(w.frame), 0, times.size() - 1)]
+		for zone: Array in HighlightTable.SLOWMO_ZONES:
+			if t >= key + float(zone[0]) and t < key + float(zone[1]):
+				speed = minf(speed, float(zone[2]))
+	return speed
+
+
+## Splits each kept range wherever the speed changes, so every range plays at
+## one speed (`speed`; a piece with another after it also gets `t_end`, the
+## start of that next piece, and `src_to` so the last of its frames can be
+## blended into it). With no windows nothing changes.
+func _apply_slow() -> void:
+	if slow.is_empty():
+		return
+	var out: Array[Dictionary] = []
+	for r in keep:
+		var a := int(r.from)
+		var b := int(r.to)
+		var start := a
+		var speed := _speed_at(times[a])
+		for i in range(a + 1, b + 2):
+			var s := _speed_at(times[i]) if i <= b else -1.0
+			if i <= b and is_equal_approx(s, speed):
+				continue
+			var piece := {"from": start, "to": i - 1, "t_from": times[start], "t_to": times[i - 1],
+				"quarter": r.quarter, "speed": speed}
+			if i <= b:
+				piece["t_end"] = times[i]
+				piece["src_to"] = i
+			out.append(piece)
+			start = i
+			speed = s
+	keep = out
 
 
 func _cut_segment(clip: ReplayClip, from: int, to: int, quarter: int) -> void:
@@ -159,9 +227,9 @@ static func _clock(clip: ReplayClip, i: int) -> float:
 ## The (fractional) recording frame video frame `j` of keep range `r` shows
 ## (`j` may be fractional too: the Highlights screen plays between frames).
 func source_frame(r: Dictionary, j: float) -> float:
-	var t := float(r.t_from) + j / fps
+	var t := float(r.t_from) + j * float(r.get("speed", 1.0)) / fps
 	var a := int(r.from)
-	var b := int(r.to)
+	var b := int(r.get("src_to", r.to))
 	if t <= times[a]:
 		return float(a)
 	if t >= times[b]:
@@ -180,7 +248,7 @@ func video_frame(frame: int) -> Dictionary:
 		if frame < int(r.from):
 			return {"frame": int(r.video_from), "cut": true}
 		if frame <= int(r.to):
-			var j := int(round((times[frame] - float(r.t_from)) * fps))
+			var j := int(round((times[frame] - float(r.t_from)) * fps / float(r.get("speed", 1.0))))
 			return {"frame": int(r.video_from) + clampi(j, 0, int(r.video_frames) - 1), "cut": false}
 	return {"frame": maxi(0, video_frames - 1), "cut": true}
 

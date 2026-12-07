@@ -256,7 +256,8 @@ func _load_full() -> bool:
 	# The same protected stretches the export uses, so the timeline and
 	# the exported video agree frame for frame.
 	_cut = FullMatchCut.build(_full, doc,
-		FullMatchCut.protect_moments(Highlights.kept(), float(doc.get("fps", HighlightTable.RECORD_FPS))))
+		FullMatchCut.protect_moments(Highlights.kept(), float(doc.get("fps", HighlightTable.RECORD_FPS))),
+		FullMatchCut.slow_moments(Highlights.kept()) if HighlightPrefs.slow_motion() else ([] as Array[Dictionary]))
 	var quarters: Array = []
 	var seen := {}
 	for r in _cut.keep:

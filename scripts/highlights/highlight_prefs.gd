@@ -35,6 +35,9 @@ static var _ffmpeg := ""
 ## The camera for the full match outside every moment's stretch
 ## (MatchCameraPlan): set on the Highlights screen's MATCH view.
 static var _match_camera := ""
+## Slow motion around each key frame (HighlightTable.SLOWMO_*). Off until
+## someone has watched it.
+static var _slow_motion := false
 ## How tight the highlight cameras frame (HighlightTable.FRAMINGS).
 static var _framing := HighlightTable.DEFAULT_FRAMING
 ## 2 since the director (ReplayStage "auto") became every type's default:
@@ -66,6 +69,7 @@ static func _ensure() -> void:
 	_full_video = bool(config.get_value(SECTION, "full_video", true))
 	_clip_files = bool(config.get_value(SECTION, "clip_files", false))
 	_ffmpeg = String(config.get_value(SECTION, "ffmpeg", ""))
+	_slow_motion = bool(config.get_value(SECTION, "slow_motion", false))
 	_match_camera = String(config.get_value(SECTION, "match_camera", ""))
 	if not ReplayStage.CAMERA_PRESETS.has(_match_camera):
 		_match_camera = ""
@@ -89,6 +93,7 @@ static func _save() -> void:
 	config.set_value(SECTION, "full_video", _full_video)
 	config.set_value(SECTION, "clip_files", _clip_files)
 	config.set_value(SECTION, "ffmpeg", _ffmpeg)
+	config.set_value(SECTION, "slow_motion", _slow_motion)
 	config.set_value(SECTION, "match_camera", match_camera())
 	config.set_value(SECTION, "camera_version", CAMERA_VERSION)
 	config.set_value(SECTION, "framing", _framing)
@@ -161,6 +166,17 @@ static func clip_files() -> bool:
 static func set_clip_files(on: bool) -> void:
 	_ensure()
 	_clip_files = on
+	_save()
+
+
+static func slow_motion() -> bool:
+	_ensure()
+	return _slow_motion
+
+
+static func set_slow_motion(on: bool) -> void:
+	_ensure()
+	_slow_motion = on
 	_save()
 
 

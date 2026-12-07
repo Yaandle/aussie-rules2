@@ -356,7 +356,8 @@ func export_full_match(folder: String, plan: MatchCameraPlan = null) -> bool:
 	var moments_doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("moments.json")))
 	var rows: Array = (moments_doc as Dictionary).get("moments", []) if moments_doc is Dictionary else []
 	var cut := FullMatchCut.build(clip, doc,
-		FullMatchCut.protect_moments(rows, float(doc.get("fps", HighlightTable.RECORD_FPS))))
+		FullMatchCut.protect_moments(rows, float(doc.get("fps", HighlightTable.RECORD_FPS))),
+		FullMatchCut.slow_moments(rows) if HighlightPrefs.slow_motion() else ([] as Array[Dictionary]))
 	var ffmpeg := HighlightPaths.ffmpeg()
 	var size := HighlightTable.EXPORT_LANDSCAPE
 	var fps := HighlightTable.EXPORT_FPS
@@ -538,7 +539,8 @@ func _write_match_video(folder: String, doc: Dictionary, cut: FullMatchCut, part
 	var keep: Array = []
 	for r in cut.keep:
 		keep.append({"from": int(r.from), "to": int(r.to), "quarter": int(r.quarter),
-			"video_from": int(r.video_from), "video_frames": int(r.video_frames)})
+			"video_from": int(r.video_from), "video_frames": int(r.video_frames),
+			"speed": float(r.get("speed", 1.0))})
 	var markers: Array = []
 	for ev: Dictionary in doc.get("events", []):
 		var at := cut.video_frame(int(ev.frame))
@@ -576,6 +578,7 @@ func _write_match_video(folder: String, doc: Dictionary, cut: FullMatchCut, part
 			"protect_lead": HighlightTable.MOMENT_PROTECT_LEAD, "protect_tail": HighlightTable.MOMENT_PROTECT_TAIL,
 			"protected": cut.protected.map(func(v: Vector2i) -> Array: return [v.x, v.y])},
 		"framing": HighlightPrefs.framing(),
+		"slow_motion": HighlightPrefs.slow_motion(),
 		"keep": keep,
 		"markers": markers,
 		"moments": moments,

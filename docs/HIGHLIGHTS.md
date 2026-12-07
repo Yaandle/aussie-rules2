@@ -228,8 +228,13 @@ each quarter is an MJPEG `match_qN_16x9.avi` and `video` is null.
 `match_video.json` (`format` "aussie-rules-2-match-video", `version` 1):
 `fps`, `size`, `camera`, `video`, `parts` (`{quarter, file, video_from,
 frames}`, `file` null once joined into `video`), `frames`, `complete`, `recorded_s`, `video_s`, `trim` (the three
-numbers used), `keep` (`{from, to, quarter, video_from, video_frames}`:
-recording frames kept, inclusive, and where they start in the video),
+numbers used), `slow_motion` (whether the export used it), `keep` (`{from, to, quarter, video_from,
+video_frames, speed}`: recording frames kept, inclusive, and where they start in the video; `speed` is
+1 normally, 0.6 or 0.3 in a slow-motion stretch, so a range's video frames are 1/speed times its
+recorded time; added 2026-12-07 with the export window's SLOW MOTION row, off by default. A reader that
+assumed one video frame per recorded frame at 30 fps must use `speed`; the zones are
+`HighlightTable.SLOWMO_ZONES`, around each goal, behind, mark, tackle and bump's key frame, and pieces of
+one stretch are consecutive ranges),
 `markers` (every match.json event plus `video_frame` and `cut`: true when it
 happened in cut time, then `video_frame` is the next kept frame), `moments`
 (`{id, rank, type, label, video_from, video_to, video_frame, event_cut}` for
