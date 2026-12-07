@@ -667,6 +667,8 @@ holds off the line. `contact_sweep` also prints which way each chest went
   the whole of it.
 - The stand ragdoll and the bump-miss stumble (whole-body) still hand back
   upright; only upper-body knocks adopt the lean.
+  **Tried 2026-12-08 and dropped:** `_hand_back_lean()` in `_begin_getup`'s standing branch. contact_sweep `hold` rows moved
+  (one arm pop 21.6 to 31.5, another 16 to 144 with a 101 degree twist), so it made the held-up stand worse, not better.
 - `contact_sweep` in one line ran past x = 500 m with the new rows, where
   `_contain_to_field` squeezes pairs into a heap. New rows go on a second line.
 
