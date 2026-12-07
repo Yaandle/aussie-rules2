@@ -308,6 +308,9 @@ var _card_row: HBoxContainer
 ## second window beside the card row.
 var _camera_preview_container: Control
 var _camera_preview_live: CameraModePreview
+## True while the camera options (zoom, for now) hold the cursor: entered with
+## up from the CAMERA card, so a controller can change the preview's zoom.
+var _cam_adjust := false
 
 ## The shared readout strip (MATCH SETUP / CAMERA PREVIEW — see
 ## _build_readout()'s own header) and the pieces _set_camera_preview_
@@ -402,6 +405,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _busy:
 		return
 
+	# Camera options (2026-12-07 playtest: the preview's zoom couldn't be
+	# changed from a controller): up from the CAMERA card steps into them,
+	# left/right changes the value, down / A / B steps back out. Zoom is the
+	# only one for now; angle and movement will join it as rows here.
+	if _cam_adjust:
+		if event.is_action_pressed(&"move_left") or event.is_action_pressed(&"ui_left"):
+			_step_zoom(-1)
+		elif event.is_action_pressed(&"move_right") or event.is_action_pressed(&"ui_right"):
+			_step_zoom(1)
+		elif event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"confirm") \
+				or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"decline") \
+				or event.is_action_pressed(&"pause") \
+				or event.is_action_pressed(&"move_back") or event.is_action_pressed(&"ui_down") \
+				or event.is_action_pressed(&"move_forward") or event.is_action_pressed(&"ui_up"):
+			_cam_adjust = false
+			_refresh()
+		return
+
 	# Level two: a card is open, so left/right belongs to its value picker
 	# rather than to the row cursor, and cancel closes the picker instead
 	# of leaving the screen.
@@ -459,6 +480,10 @@ func _go_to_start() -> void:
 ## Up, from START MATCH only: back to whichever card sent you there. A
 ## no-op from inside the card row — there's nothing above it to go to.
 func _leave_start() -> void:
+	if _index == CAMERA_CARD_INDEX:
+		_cam_adjust = true
+		_refresh()
+		return
 	if _index != _cards.size():
 		return
 	_index = _last_card_index
@@ -503,6 +528,7 @@ func _cycle(step: int) -> void:
 ## closes any open picker first, since the mouse never opens one (a click
 ## changes the value directly instead, see _on_card_input()).
 func _on_card_hovered(index: int) -> void:
+	_cam_adjust = false
 	_index = index
 	_last_card_index = index
 	_open = false
@@ -1000,7 +1026,7 @@ func _on_zoom_row_focus_changed() -> void:
 
 
 func _update_zoom_arrows_visible() -> void:
-	var show_now := _zoom_row_mouse_over \
+	var show_now := _zoom_row_mouse_over or _cam_adjust \
 		or (is_instance_valid(_zoom_chevron_left) and _zoom_chevron_left.has_focus()) \
 		or (is_instance_valid(_zoom_chevron_right) and _zoom_chevron_right.has_focus())
 	var target_alpha := 1.0 if show_now else 0.0
@@ -1018,6 +1044,12 @@ func _on_zoom_arrow_input(event: InputEvent, step: int) -> void:
 	# for the same "confirm activates a focused control" shape.
 	if not (clicked or event.is_action_pressed(&"confirm")):
 		return
+	_step_zoom(step)
+
+
+## One notch of the preview's zoom (the chevrons, and left / right while the
+## camera options are open), saved and shown at once.
+func _step_zoom(step: int) -> void:
 	Settings.camera_zoom = CameraZoom.stepped(Settings.camera_zoom, step)
 	Settings.save()
 	_sync_camera_preview()
@@ -1228,6 +1260,17 @@ func _build_footer(parent: Control) -> void:
 ## ui_audit.md finding #1) rather than one "Enter / A" string that never
 ## actually swaps with the last-used device.
 func _hints_for_state() -> Dictionary:
+	if _cam_adjust:
+		return {
+			InputManager.Device.KEYBOARD: [
+				{"keys": "← / →", "label": "Zoom"},
+				{"keys": "↓ / Enter / Esc", "label": "Done"},
+			],
+			InputManager.Device.GAMEPAD: [
+				{"keys": "D-Pad ↔", "label": "Zoom"},
+				{"keys": "D-Pad ↓ / A / B", "label": "Done"},
+			],
+		}
 	if _open:
 		return {
 			InputManager.Device.KEYBOARD: [
@@ -1269,7 +1312,7 @@ func _hints_for_state() -> Dictionary:
 				{"keys": "B", "label": "Back to team"},
 			],
 		}
-	return {
+	var sets := {
 		InputManager.Device.KEYBOARD: [
 			{"keys": "← / →", "label": "Choose"},
 			{"keys": "Enter", "label": "Open"},
@@ -1283,6 +1326,10 @@ func _hints_for_state() -> Dictionary:
 			{"keys": "B", "label": "Back to team"},
 		],
 	}
+	if _index == CAMERA_CARD_INDEX:
+		(sets[InputManager.Device.KEYBOARD] as Array).append({"keys": "↑", "label": "Camera zoom"})
+		(sets[InputManager.Device.GAMEPAD] as Array).append({"keys": "D-Pad ↑", "label": "Camera zoom"})
+	return sets
 
 
 # ── Refresh ──────────────────────────────────────────────────────────
@@ -1328,6 +1375,7 @@ func _refresh() -> void:
 	# camera preview when the CAMERA card owns the cursor.
 	_set_camera_preview_active(_index == CAMERA_CARD_INDEX)
 	_sync_camera_preview()
+	_update_zoom_arrows_visible()
 
 
 func _card_style(card: Card, selected: bool, open: bool) -> StyleBoxFlat:
