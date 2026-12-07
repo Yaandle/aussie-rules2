@@ -101,7 +101,7 @@ var levels := {}
 ## attribute by attribute_cap().
 var upgrades_available := 0
 
-var model_id := "procedural"
+var model_id := "8thbuild"
 var skin_color := ""
 var jersey_color := ""
 var shorts_color := ""

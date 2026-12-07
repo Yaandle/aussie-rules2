@@ -308,3 +308,7 @@ Pick `8THBUILD`. Before/after strips: `docs/review/8thbuild/motion_before.png` a
 
 - [ ] **AI set shots:** an AI forward now misses some: almost never from 15-25 m, about one in three from 35 m, about half from 45 m, more under pressure and with a poor kicker. Say if it's now too wasteful or still too accurate (`AI_SHOT_AIM_SD_*` in tuning.gd).
 - [ ] **No pocket shots:** an AI carrier deep in a pocket or near the boundary passes or works the ball in instead of shooting from a tight angle (`AI_SHOT_MIN_MOUTH_DEG`, 5 degrees of goal mouth).
+
+## Showcase pass (2026-12-07)
+
+- [ ] **Fresh install shows Build 8:** move `character_profile.cfg` and `career_profile.cfg` aside, start a match and the CHARACTER screen: players wear Build 8, not the placeholder primitives. Restore your saves afterwards.
