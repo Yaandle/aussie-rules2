@@ -163,6 +163,8 @@ func _rebuild() -> void:
 	for type: String in HighlightTable.TYPE_ORDER:
 		_add_entry(_list, {"kind": "type", "type": type})
 	_add_entry(_list, {"kind": "framing"})
+	if has_full_match():
+		_add_entry(_list, {"kind": "fullmatch"})
 	_add_entry(_list, {"kind": "slow"})
 	_add_entry(_list, {"kind": "quality"})
 	_add_entry(_list, {"kind": "dof"})
@@ -260,6 +262,9 @@ func _refresh() -> void:
 				_labels[i].text = "CAMERA FRAMING  ◂ %s ▸   players at least %d%% of the frame's height" % [
 					String(HighlightTable.FRAMING_LABELS[framing]),
 					roundi(float(HighlightTable.FRAMING_FRACTION[framing]) * 100.0)]
+			"fullmatch":
+				_labels[i].text = "%s  ALSO EXPORT THE FULL MATCH  (off: only the highlights are rendered; the full match is about 10 minutes more)" % [
+					"■" if HighlightPrefs.full_match_video() else "□"]
 			"slow":
 				_labels[i].text = "%s  SLOW MOTION  goals, behinds, marks, tackles and bumps slow to 0.3x at the key frame (match and highlight videos)" % [
 					"■" if HighlightPrefs.slow_motion() else "□"]
@@ -352,7 +357,7 @@ func _sideways(step: int) -> void:
 			HighlightPrefs.set_framing(_cycled(HighlightTable.FRAMINGS, HighlightPrefs.framing(), step))
 		"quality":
 			HighlightPrefs.set_quality(_cycled(HighlightTable.QUALITIES, HighlightPrefs.quality(), step))
-		"clips", "slow", "dof":
+		"clips", "slow", "dof", "fullmatch":
 			pass
 		_:
 			var first := _entries.size() - 2
@@ -373,6 +378,8 @@ func _activate(index: int) -> void:
 				_rebuild()
 		"clips":
 			HighlightPrefs.set_clip_files(not HighlightPrefs.clip_files())
+		"fullmatch":
+			HighlightPrefs.set_full_match_video(not HighlightPrefs.full_match_video())
 		"slow":
 			HighlightPrefs.set_slow_motion(not HighlightPrefs.slow_motion())
 		"dof":

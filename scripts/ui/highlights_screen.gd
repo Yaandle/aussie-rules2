@@ -257,7 +257,8 @@ func _load_full() -> bool:
 	# the exported video agree frame for frame.
 	_cut = FullMatchCut.build(_full, doc,
 		FullMatchCut.protect_moments(Highlights.kept(), float(doc.get("fps", HighlightTable.RECORD_FPS))),
-		FullMatchCut.slow_moments(Highlights.kept()) if HighlightPrefs.slow_motion() else ([] as Array[Dictionary]))
+		FullMatchCut.slow_moments(Highlights.kept()) if HighlightPrefs.slow_motion() else ([] as Array[Dictionary]),
+		not HighlightPrefs.full_match_video())
 	var quarters: Array = []
 	var seen := {}
 	for r in _cut.keep:

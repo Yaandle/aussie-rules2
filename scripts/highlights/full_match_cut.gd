@@ -40,7 +40,7 @@ var slow: Array[Dictionary] = []
 ## `clip` is the full match (ReplayClip.load_file of match.replay), `doc` its
 ## match.json.
 static func build(clip: ReplayClip, doc: Dictionary, protect: Array[Vector2i] = [],
-		slow_windows: Array[Dictionary] = []) -> FullMatchCut:
+		slow_windows: Array[Dictionary] = [], highlights_only := false) -> FullMatchCut:
 	var cut := FullMatchCut.new()
 	cut.protected = protect
 	cut.slow = slow_windows
@@ -57,6 +57,8 @@ static func build(clip: ReplayClip, doc: Dictionary, protect: Array[Vector2i] = 
 		segments = [{"from": 0, "to": clip.frame_count() - 1, "quarter": 0}]
 	for seg: Dictionary in segments:
 		cut._cut_segment(clip, int(seg.from), int(seg.to), int(seg.get("quarter", 0)))
+	if highlights_only:
+		cut._only_protected()
 	cut._apply_slow()
 	var at := 0
 	for range_ in cut.keep:
@@ -125,6 +127,28 @@ func _apply_slow() -> void:
 			out.append(piece)
 			start = i
 			speed = s
+	keep = out
+
+
+## Highlights-only (2026-12-08): trim every kept range to the protected
+## stretches (each moment plus its lead and tail), so only those get rendered.
+func _only_protected() -> void:
+	var spans := protected.duplicate()
+	spans.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x)
+	var out: Array[Dictionary] = []
+	for r in keep:
+		var last := -1
+		for s: Vector2i in spans:
+			var a := maxi(int(r.from), maxi(s.x, last + 1))
+			var b := mini(int(r.to), s.y)
+			if b < a:
+				continue
+			if not out.is_empty() and int(out[-1].quarter) == int(r.quarter) and int(out[-1].to) + 1 == a:
+				out[-1].to = b
+				out[-1].t_to = times[b]
+			else:
+				out.append({"from": a, "to": b, "t_from": times[a], "t_to": times[b], "quarter": r.quarter})
+			last = b
 	keep = out
 
 

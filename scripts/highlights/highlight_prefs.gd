@@ -38,6 +38,9 @@ static var _match_camera := ""
 ## Slow motion around each key frame (HighlightTable.SLOWMO_*). Off until
 ## someone has watched it.
 static var _slow_motion := false
+## Also render the whole match (dead time cut), not just the highlights
+## (2026-12-08: a full match is ~10 minutes of rendering nobody asked for).
+static var _full_match_video := false
 ## x264 quality (HighlightTable.QUALITIES) and far blur on close shots.
 static var _quality := HighlightTable.DEFAULT_QUALITY
 static var _depth_of_field := false
@@ -73,6 +76,7 @@ static func _ensure() -> void:
 	_clip_files = bool(config.get_value(SECTION, "clip_files", false))
 	_ffmpeg = String(config.get_value(SECTION, "ffmpeg", ""))
 	_slow_motion = bool(config.get_value(SECTION, "slow_motion", false))
+	_full_match_video = bool(config.get_value(SECTION, "full_match_video", false))
 	_depth_of_field = bool(config.get_value(SECTION, "depth_of_field", false))
 	_quality = String(config.get_value(SECTION, "quality", HighlightTable.DEFAULT_QUALITY))
 	if not HighlightTable.QUALITIES.has(_quality):
@@ -101,6 +105,7 @@ static func _save() -> void:
 	config.set_value(SECTION, "clip_files", _clip_files)
 	config.set_value(SECTION, "ffmpeg", _ffmpeg)
 	config.set_value(SECTION, "slow_motion", _slow_motion)
+	config.set_value(SECTION, "full_match_video", _full_match_video)
 	config.set_value(SECTION, "depth_of_field", _depth_of_field)
 	config.set_value(SECTION, "quality", _quality)
 	config.set_value(SECTION, "match_camera", match_camera())
@@ -175,6 +180,17 @@ static func clip_files() -> bool:
 static func set_clip_files(on: bool) -> void:
 	_ensure()
 	_clip_files = on
+	_save()
+
+
+static func full_match_video() -> bool:
+	_ensure()
+	return _full_match_video
+
+
+static func set_full_match_video(on: bool) -> void:
+	_ensure()
+	_full_match_video = on
 	_save()
 
 

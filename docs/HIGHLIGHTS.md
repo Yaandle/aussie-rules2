@@ -213,6 +213,8 @@ better-ranked moment wins.
 
 ## Full-match video
 
+**Highlights only by default (2026-12-08).** Unless the export window's ALSO EXPORT THE FULL MATCH row is on (pref `full_match_video`, off by default), `FullMatchCut.build(..., highlights_only)` trims the kept ranges to the protected moment stretches, so only those are rendered (about 40-50% of the dead-time-cut frames on three old matches, and far less than a full render). `highlight.mp4` is cut from that as before; `match_video.json` has `highlights_only: true` and its MATCH timeline covers just those stretches.
+
 With the export window's FULL MATCH VIDEO row on (pref `full_video`, on by
 default) an export also renders the whole recording, 16:9 1920x1080 at
 30 fps from `HighlightTable.FULL_MATCH_CAMERA` (broadcast, following the

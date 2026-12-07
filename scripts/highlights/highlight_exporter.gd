@@ -383,7 +383,8 @@ func export_full_match(folder: String, plan: MatchCameraPlan = null) -> bool:
 	var rows: Array = (moments_doc as Dictionary).get("moments", []) if moments_doc is Dictionary else []
 	var cut := FullMatchCut.build(clip, doc,
 		FullMatchCut.protect_moments(rows, float(doc.get("fps", HighlightTable.RECORD_FPS))),
-		FullMatchCut.slow_moments(rows) if HighlightPrefs.slow_motion() else ([] as Array[Dictionary]))
+		FullMatchCut.slow_moments(rows) if HighlightPrefs.slow_motion() else ([] as Array[Dictionary]),
+		not HighlightPrefs.full_match_video())
 	var ffmpeg := HighlightPaths.ffmpeg()
 	var size := HighlightTable.EXPORT_LANDSCAPE
 	var fps := HighlightTable.EXPORT_FPS
@@ -605,6 +606,7 @@ func _write_match_video(folder: String, doc: Dictionary, cut: FullMatchCut, part
 			"protect_lead": HighlightTable.MOMENT_PROTECT_LEAD, "protect_tail": HighlightTable.MOMENT_PROTECT_TAIL,
 			"protected": cut.protected.map(func(v: Vector2i) -> Array: return [v.x, v.y])},
 		"framing": HighlightPrefs.framing(),
+		"highlights_only": not HighlightPrefs.full_match_video(),
 		"slow_motion": HighlightPrefs.slow_motion(),
 		"quality": HighlightPrefs.quality(),
 		"depth_of_field": HighlightPrefs.depth_of_field(),
