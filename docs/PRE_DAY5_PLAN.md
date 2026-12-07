@@ -307,3 +307,5 @@ clashes with the slide tackle). Item 5 is now RB: smother a kicker, or
 intercept an opponent's handball in flight (steal by reach and timing).
 Item 10 (LT shepherd stance) is built. Left: item 4, the Contest Slide
 tackler.
+
+- **W1 distance LOD built 2026-12-08** (`PlayerAnimation._lod_update`, `Tuning.ANIM_LOD_*`, enabled by FullGame only). A free, non-human, non-carrying runner in plain locomotion more than 35 m from the camera has its AnimationTree advanced every 2nd frame (every 4th past 70 m) with the time it missed, and the post-mix passes run only on those frames. Windowed 1080p full game, vsync off, 30 s: off p50 15.3 / p95 22.7-24.2 / p99 29-48 ms; on p50 12.5-13.9 / p95 16.2-19.6 / p99 18-27 ms. Sweeps match with a fixed idle-life seed (see LESSONS).

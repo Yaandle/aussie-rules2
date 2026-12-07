@@ -2936,3 +2936,15 @@ static func action_speed_scale(action: Action) -> float:
 		_:
 			return ACTION_SPEED_SCALE
 
+# ── Animation level of detail (2026-12-08, W1) ─────────────────────
+# A player far from the camera has the AnimationTree and the post-mix passes
+# (lean, idle life, foot clamp...) run on every Nth frame instead of every
+# frame: the pose just holds in between. Only for a free runner in plain
+# locomotion (not the human's, not carrying, not in an action or ragdoll).
+# All three are unplaytested feel guesses, in metres from the camera.
+## Past this, update every 2nd frame.
+const ANIM_LOD_NEAR_DISTANCE := 35.0
+## Past this, every 4th.
+const ANIM_LOD_FAR_DISTANCE := 70.0
+## Master switch, so a playtest can compare.
+const ANIM_LOD_ENABLED := true

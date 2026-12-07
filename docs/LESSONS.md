@@ -394,3 +394,5 @@ change should fit them.
   anything that picks players by where a kick comes down.
   `predicted_landing_position` ignores drag and was ~6 m out on kicks over
   15 m (`scenes/dev/switch_audit.tscn`).
+
+- **contact_sweep's `hold` rows depend on object instance IDs (2026-12-08).** Idle life seeds its phase from `get_instance_id()`, so any change that shifts how many objects exist at load (a new script or autoload, even a refactor) moves those rows with no logic change. To check a change is neutral, set `rng.seed = 12345` in `PlayerAnimation._apply_idle_life` in both the clean tree and yours, run `cs.sh` on each and diff (the LOD change matched this way).

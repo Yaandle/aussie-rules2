@@ -129,6 +129,7 @@ var _switch_marker: SwitchTargetMarker
 
 func _ready() -> void:
 	GameState.mode = GameState.Mode.FULL_GAME
+	PlayerAnimation.lod_enabled = true   # far players animate at a lower rate
 	MatchState.reset()
 
 	_field.scored.connect(_on_scored)
@@ -172,6 +173,10 @@ func _ready() -> void:
 
 	_spawn_teams()
 	_start_match()
+
+
+func _exit_tree() -> void:
+	PlayerAnimation.lod_enabled = false
 
 
 func _physics_process(delta: float) -> void:

@@ -422,6 +422,13 @@ const GROUND_CLAMP_FEET: Array[StringName] = [&"LeftFoot", &"RightFoot"]
 var _rig: Node3D
 var _player: AnimationPlayer
 var _tree: AnimationTree
+## Animation LOD state (see _lod_update). `lod_enabled` is set by FullGame
+## for the match's life only: the dev sweeps and viewers run the full rate,
+## so their tables don't depend on where a camera happens to sit.
+static var lod_enabled := false
+var _lod_manual := false
+var _lod_owed := 0.0
+var _lod_frame := 0
 var _playback: AnimationNodeStateMachinePlayback
 var _blend := Vector2.ZERO
 var _blend_parameter := ""
@@ -697,6 +704,8 @@ func bank_degrees() -> float:
 ## already run for this same frame by the time this fires.
 func _process(delta: float) -> void:
 	var controller := get_parent() as PlayerController
+	if not _lod_update(controller, delta):
+		return
 	if controller != null:
 		controller.sync_reaction_pose()
 	_apply_lean()
@@ -706,6 +715,50 @@ func _process(delta: float) -> void:
 	_apply_stance_pose(delta)
 	_clamp_feet_to_ground()
 	_update_ball_hold()
+
+
+## Animation level of detail (Tuning.ANIM_LOD_*). A far free runner's tree
+## is switched to manual and advanced every 2nd or 4th frame with the time it
+## missed; the post-mix passes run only on those frames too (they sit on top
+## of the tree's pose, and the tree rewrites the bones each time, so running
+## them on a frame the tree skipped would stack the lean). Returns whether
+## this frame should run the passes. With no camera (headless sweeps, the
+## viewer before a camera exists) nobody is far, so nothing changes there.
+func _lod_update(controller: PlayerController, delta: float) -> bool:
+	var step := _lod_step(controller)
+	if step <= 1:
+		if _lod_manual:
+			_lod_manual = false
+			_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+			_lod_owed = 0.0
+			_lod_frame = 0
+		return true
+	if not _lod_manual:
+		_lod_manual = true
+		_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_lod_owed += delta
+	_lod_frame += 1
+	if _lod_frame < step:
+		return false
+	_lod_frame = 0
+	_tree.advance(_lod_owed)
+	_lod_owed = 0.0
+	return true
+
+
+## 1 for full rate, else how many frames between updates.
+func _lod_step(controller: PlayerController) -> int:
+	if not lod_enabled or not Tuning.ANIM_LOD_ENABLED or controller == null or _tree == null or not _tree.active 			or ragdoll_active or controller.is_ragdolled() or controller.is_carrying() 			or controller.brain() is HumanBrain or current_state() != LOCOMOTION_STATE:
+		return 1
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return 1
+	var d := camera.global_position.distance_to(controller.global_position)
+	if d > Tuning.ANIM_LOD_FAR_DISTANCE:
+		return 4
+	if d > Tuning.ANIM_LOD_NEAR_DISTANCE:
+		return 2
+	return 1
 
 
 ## Tips the Spine by _lean_deg about the body's own left-right axis and
