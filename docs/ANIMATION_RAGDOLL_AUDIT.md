@@ -661,6 +661,10 @@ holds off the line. `contact_sweep` also prints which way each chest went
   14 rad/s, lags 73° and snaps at 65 rad/s (16 before this pass; friction,
   the chest lever and the lean hand-back were each ruled out). The follow
   should carry the body's own yaw rate.
+  **Tried 2026-12-07 and dropped:** the follow's goal spin plus the body's own yaw rate, and the spin cap
+  raised by it (above 6 and 12 rad/s). The worst row got worse (contact_sweep contested mark from 45°: pop
+  61 to 64 at 12; 54 at 6 but a 270° row went 16 to 23), and every glancing-bump row moved. Not the cause, or not
+  the whole of it.
 - The stand ragdoll and the bump-miss stumble (whole-body) still hand back
   upright; only upper-body knocks adopt the lean.
 - `contact_sweep` in one line ran past x = 500 m with the new rows, where
