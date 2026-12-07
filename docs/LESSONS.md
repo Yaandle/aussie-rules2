@@ -226,7 +226,7 @@ change should fit them.
 - **`RetroWindow.card()` doesn't grow with its content.** The wrapper is a
   plain Control sized only by `minimum`. Inside a ScrollContainer that gives
   a scroll range of ~0; set the wrapper's minimum height from
-  `inner.get_combined_minimum_size()` after filling it (team_list_screen.gd).
+  `inner.get_combined_minimum_size()` after filling it (side_select_screen.gd).
 - **`ConfigFile.get_value(section, key, null)` errors when the key is
   missing.** A null default means "required". Probe optional or
   new-version keys with `has_section_key()` first (career_profile.gd's
@@ -245,7 +245,25 @@ change should fit them.
   `_brain` defaults to `HumanBrain`, so a bot needs a brain before its
   first physics frame or it runs off the shared input.
 
+- **Check a hand-modelled mesh's normals before blaming its weights.**
+  Half of 6thbuild's original forearm and shin faces pointed inward, so
+  with back faces culled those limbs drew as strips with a hole, which
+  looked like a deformation bug. `bmesh.ops.recalc_face_normals` fixed the
+  body; don't run it on meshes with zero-area faces (6thbuild's shorts):
+  it flips the wrong way there.
+
 ## Verification that works here
+
+- Headless runs use a dummy renderer: `MultiMesh.get_instance_transform()`
+  reads back identity for every instance. Code that needs prop positions
+  without a GPU (CameraOccluders) reads the `instance_transforms` meta the
+  builders (OvalEnvironment, Field) leave on each MultiMeshInstance3D.
+- A Packed*Array read out of a Dictionary is a copy: `(d.arr as
+  PackedFloat32Array).append(x)` appends to nothing. Keep a plain Array in
+  a Dictionary that's built up in place.
+- Highlight camera changes: measure with `highlight_camera_audit.tscn` (subject
+  px, ball in frame, inside/blocked scenery, in-shot jumps, goal seen) before
+  and after, on several real exports, and look at `--frames` stills.
 
 - The Godot binary is
   `D:\Downloads\Godot_v4.6-stable_win64.exe\Godot_v4.6-stable_win64_console.exe`
@@ -298,7 +316,20 @@ change should fit them.
   before's ten surfaces cost 48 draws a player; one surface with per-face
   slots and instance shader parameters costs 5, and 36 players share one
   material. glTF flips V: a projection authored in Blender UVs reads
-  upside down in Godot.
+  upside down in Godot, and a value stored in a second UV's V (Build 8's
+  sash distance) arrives as `1 - v`.
+- **Check a clip against the turf on the skinned mesh, at every frame.**
+  Hand-measured heights put Build 8's get-up thigh 31 cm under the turf
+  between keys, and the game's foot clamp hid part of it by lifting the
+  whole body. `author_6thbuild_clips.ground_fit` and
+  `tools/blender/audit_8thbuild_motion.py` measure it.
+- **Rigid gear needs its own weights, not the skin's.** A boot weighted
+  like the ankle under it bends like a sock; keep it on the foot up to its
+  collar and let the sock above take the bend
+  (`tools/blender/audit_8thbuild_anim.py` measures strain per region).
+- **Pattern lines on a lofted mesh go in the shader**, not the faces:
+  store a planar distance per vertex and threshold it (Build 8's sash).
+  Faces cut along a diagonal come out jagged.
 - **Windowed review renders:** `scenes/dev/build_compare.tscn` (in-game
   look, takes a `res://` .glb for a before/after) and
   `scenes/dev/model_cost.tscn` (render cost, v-sync off).
@@ -354,3 +385,12 @@ change should fit them.
 - Nobody in this project's history has had a live GUI session during an
   agent run. Anything about feel, framing or camera needs the user's eyes:
   say so rather than claiming it.
+- Movement is camera-relative (HumanBrain), so any camera that turns by
+  itself curls the player's run as it turns. The chase rig's automatic view
+  holds the steering frame while the move stick is steady
+  (`BroadcastCamera.steer_forward`); keep that if the auto view changes.
+  Measure the chase camera with `scenes/dev/chase_camera_audit.tscn`.
+- Use `Ball.predicted_drop(height)` (drag, the landing shadow's model) for
+  anything that picks players by where a kick comes down.
+  `predicted_landing_position` ignores drag and was ~6 m out on kicks over
+  15 m (`scenes/dev/switch_audit.tscn`).

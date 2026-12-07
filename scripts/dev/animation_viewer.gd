@@ -202,6 +202,27 @@ const MARK_HEIGHT_MAX := 2.7
 const MARK_HEIGHT_DEFAULT := 1.45
 const MARK_RUN_DEFAULT := 0.0
 const MARK_VIEW_DEFAULT := 290.0
+## The pack (playtest 2026-11-24, "when I have multiple opponents they
+## should all jump at the ball like a pack and they all have ragdoll
+## physics"; then "in AFL the players jump forward after moving forward
+## ... players coming and starting from different positions"): with
+## CONTESTED on, each opponent starts PACK_RUN_IN[i] metres out on its own
+## line into the drop (PACK_SLOTS off the kick's line) already running, at
+## the speed that brings it to its slot PACK_SLOT_RADIUS from the drop
+## when it leaps, and keeps running through the leap, so it flies up and
+## forward into the pack. It leaps on the same countdown B's own leap uses
+## (MarkCueModel.cue_press_now), each a PACK_LEAP_STAGGER after the last.
+## Bodies that meet on the way down go to the ragdoll through the real
+## match rule (PlayerController._try_pack_contact); once the ball is
+## decided, any opponent still up spills off the pack the same way, and B
+## does too unless B took the mark. The catch itself is still the real
+## contest (MarkContest), never a roll.
+const PACK_LEAP_STAGGER := 0.04   ## s between one opponent's leap and the next
+const PACK_SLOTS := [90.0, -90.0, 40.0, -40.0, 0.0]   ## deg from the kick's line, + to B's right
+const PACK_SLOT_RADIUS := 1.0     ## m from the drop
+## m each opponent starts out beyond its slot, on the same line.
+const PACK_RUN_IN := [6.0, 7.5, 5.0, 8.0, 6.5]
+
 ## CONTESTED: the opponent stands this far to B's right at the catch —
 ## well inside Tuning.MARK_CONTEST_RANGE, which is what the animation
 ## layer's contested read checks.
@@ -412,6 +433,11 @@ var _mark_view_deg := MARK_VIEW_DEFAULT
 var _mark_contested := false
 var _mark_opponent_count := 1
 var _mark_opponents: Array[PlayerController] = []
+## The pack this delivery (2026-11-24): the opponents in it, and which of
+## them have leapt and which have gone down.
+var _pack: Array[PlayerController] = []
+var _pack_leapt := {}
+var _pack_down := {}
 var _mark_pressed := false
 var _mark_result := ""
 var _mark_catch_spot := Vector3.ZERO
@@ -452,9 +478,16 @@ class ContestBrain extends PlayerBrain:
 	var smother_wanted := false
 	var kick_wanted := false
 	var bounce_wanted := false
+	## MARK DELIVERY's pack: a one-frame leap press (consumed on read).
+	var aggressive_tap := false
 
 	func wish_direction(_controller: PlayerController) -> Vector3:
 		return wish_dir
+
+	func wants_mark_aggressive() -> bool:
+		var tap := aggressive_tap
+		aggressive_tap = false
+		return tap
 
 	func gait() -> float:
 		return gait_value
@@ -1208,9 +1241,31 @@ func _launch_mark_preview(tier: MarkPreviewTier) -> void:
 	# from B's shoulders alternately right and left, all facing the way B
 	# runs: a pack for marking contests on the motor ragdoll.
 	var count := _mark_opponent_count if _mark_contested else 0
+	_pack.clear()
+	_pack_leapt.clear()
+	_pack_down.clear()
+	for body: PlayerController in [_contest_a, _contest_b] + _mark_opponents:
+		if body.is_ragdolled():
+			body.ragdoll_controller().cancel()
 	for i in 1 + _mark_opponents.size():
 		var opponent := _contest_a if i == 0 else _mark_opponents[i - 1]
+		var pack_brain := opponent.brain() as ContestBrain
+		if pack_brain != null:
+			pack_brain.aggressive_tap = false
+			pack_brain.wish_dir = Vector3.ZERO
+			pack_brain.gait_value = 0.0
 		if i < count:
+			_pack.append(opponent)
+			var slot := _pack_slot(i)
+			var out := (slot - _mark_catch_spot).normalized()
+			var run_in: float = PACK_RUN_IN[i % PACK_RUN_IN.size()]
+			var speed := run_in / _pack_leap_time()
+			_place_contest_body(opponent, slot + out * run_in, -out, speed)
+			opponent.visible = true
+			if pack_brain != null:
+				pack_brain.wish_dir = -out
+				pack_brain.gait_value = _gait_for_speed(speed)
+			continue
 			var step := float(i / 2 + 1) * MARK_OPPONENT_OFFSET
 			var side := 1.0 if i % 2 == 0 else -1.0
 			_place_contest_body(opponent, _mark_catch_spot + Vector3.RIGHT * step * side, Vector3.FORWARD, 0.0)
@@ -1312,6 +1367,7 @@ func _step_mark_preview(delta: float) -> void:
 					_mark_pressed = true
 	else:
 		_mark_brain.safe_hold = false
+	_step_pack(ball)
 	if _mark_result == "":
 		_contest_status_label.text = "MARK DELIVERY   B: %s   offset %.2f s" % [
 			Tuning.Action.keys()[b._action], b.mark_timing_offset(ball, Tuning.Action.MARK_SAFE)]
@@ -1323,6 +1379,74 @@ func _step_mark_preview(delta: float) -> void:
 		_mark_active = false
 		_mark_brain.safe_hold = false
 		_mark_brain.wish_dir = Vector3.ZERO
+
+
+## The pack (see PACK_LEAP_STAGGER): step in, leap on the countdown, and
+## go down on body contact in the air or once the ball is decided.
+func _step_pack(ball: Ball) -> void:
+	if _pack.is_empty():
+		return
+	# An opponent out-marked B (the real contest, MarkContest): B's own
+	# mark_caught / mark_missed never fire, so the readout says so here.
+	var holder := ball.holder() as PlayerController
+	if _mark_result == "" and holder != null and _pack.has(holder):
+		_mark_result = "pack mark: opponent %d took it" % (_pack.find(holder) + 1)
+		_contact_result.text = "PACK MARK"
+		_contest_status_label.text = "MARK DELIVERY   " + _mark_result
+	var live := ball.is_airborne() and not ball.is_held
+	for i in _pack.size():
+		var p := _pack[i]
+		var brain := p.brain() as ContestBrain
+		if brain == null or _pack_down.has(p):
+			continue
+		# Run on in to the drop, through the leap; stop once back on the
+		# ground after it.
+		if _pack_leapt.has(p) and float(_pack_leapt[p]) < 0.0 and p.is_on_floor() \
+				and p._action != Tuning.Action.MARK_AGGRESSIVE:
+			brain.wish_dir = Vector3.ZERO
+			brain.gait_value = 0.0
+		if live and not _pack_leapt.has(p) \
+				and MarkCueModel.cue_press_now(p, ball, Tuning.Action.MARK_AGGRESSIVE, _mark_cue_source):
+			_pack_leapt[p] = _mark_timer + PACK_LEAP_STAGGER * float(i)
+		if _pack_leapt.has(p) and float(_pack_leapt[p]) >= 0.0 and _mark_timer >= float(_pack_leapt[p]):
+			brain.aggressive_tap = true
+			_pack_leapt[p] = -1.0   # pressed
+	# Body contact in the air is the match rule (PlayerController.
+	# _try_pack_contact): just note who it has put down.
+	for p: PlayerController in _pack + [_contest_b]:
+		if p.is_ragdolled():
+			_pack_down[p] = true
+	# The ball decided: whoever of the pack is still up spills off it.
+	if _mark_result != "":
+		for p: PlayerController in _pack:
+			if not _pack_down.has(p) and not p.is_on_floor():
+				_pack_fall(p, p.global_position - _mark_catch_spot, _contest_b)
+		if not _mark_result.begins_with("caught") and not _pack_down.has(_contest_b) \
+				and not _contest_b.is_on_floor():
+			_pack_fall(_contest_b, _contest_b.global_position - _mark_catch_spot, _pack[0])
+
+
+## When the pack leaps, seconds after the kick: the ball's flight less the
+## leap's rise to contact (the press the countdown asks for).
+func _pack_leap_time() -> float:
+	return maxf(MARK_DELIVERY_FLIGHT_TIME - Tuning.action_contact_time(Tuning.Action.MARK_AGGRESSIVE), 0.3)
+
+
+## Opponent `i`'s place in the pack: PACK_SLOT_RADIUS from the drop at
+## PACK_SLOTS[i] off the line the kick comes in on.
+func _pack_slot(i: int) -> Vector3:
+	var toward_kick := _mark_source_dir()
+	var a := deg_to_rad(float(PACK_SLOTS[i % PACK_SLOTS.size()]))
+	return _mark_catch_spot + toward_kick.rotated(Vector3.UP, -a) * PACK_SLOT_RADIUS
+
+
+## One body out of the pack. Whoever has taken the mark (B or an opponent)
+## keeps it: they aren't knocked.
+func _pack_fall(p: PlayerController, push: Vector3, by: PlayerController) -> void:
+	if _pack_down.has(p) or p.is_carrying() or (p == _contest_b and _mark_result.begins_with("caught")):
+		return
+	if p.pack_ragdoll(push, by):
+		_pack_down[p] = true
 
 
 ## Contact readout: how far the ball is from B's hands on the leap's contact

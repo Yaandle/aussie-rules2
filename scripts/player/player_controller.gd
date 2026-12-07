@@ -497,6 +497,12 @@ var _turn_burst_timer := 0.0
 var _carried_ball: Ball = null
 var _gather_cooldown := 0.0
 var _carry_distance := 0.0
+## The marking pack's leap tracking (in_marking_leap): 0 grounded, 1 a
+## marking leap or hop launched this frame, 2 off the ground in it.
+var _mark_leap_state := 0
+## Who this player met in the air in a marking leap: they come down on the
+## ragdoll off them once on the way down (_try_pack_contact).
+var _pack_contact: PlayerController = null
 ## Whether run_too_far_called has already fired for the current unbroken
 ## carry — so FullGame gets one call, not one per frame past 15 m. Reset
 ## wherever _carry_distance is (see _track_carry_distance / _complete_gather
@@ -715,6 +721,7 @@ func _physics_process(delta: float) -> void:
 	_try_bump_contact()
 	_try_smother_contact()
 	_try_intercept_contact()
+	_try_pack_contact()
 
 	# The real ground speed sets how fast the legs turn over (PlayerAnimation's
 	# "Stride matching"), not just which clips blend.
@@ -1113,6 +1120,29 @@ func face_toward(point: Vector3) -> void:
 		return
 	_facing_yaw = atan2(-to_point.x, -to_point.z)
 	rotation.y = _facing_yaw
+
+
+## The aim yaw whose launch, with the momentum this body carries into the
+## ball (_launch_from, DISPOSAL_MOMENTUM_TRANSFER), heads flat at `point`
+## at the current charge: the aim leads against a sideways run the way a
+## kicker on the run kicks across the ball. Straight at the point if the
+## run is too fast for the kick to cancel.
+func _aim_yaw_for_point(point: Vector3) -> float:
+	var to_point := point - global_position
+	to_point.y = 0.0
+	if to_point.length_squared() < 0.0001:
+		return _kick_aim_yaw
+	var d := to_point.normalized()
+	var m := Vector3(velocity.x, 0.0, velocity.z) * Tuning.DISPOSAL_MOMENTUM_TRANSFER
+	var elevation := deg_to_rad(lerpf(Tuning.KICK_MIN_ANGLE, Tuning.KICK_MAX_ANGLE, _kick_charge))
+	var s := lerpf(Tuning.KICK_MIN_SPEED, Tuning.KICK_MAX_SPEED, _kick_charge) * kick_power_scale * cos(elevation)
+	# Solve |lambda d - m| = s for the forward root: s a + m = lambda d.
+	var dm := d.dot(m)
+	var disc := dm * dm - m.length_squared() + s * s
+	var aim := d
+	if disc >= 0.0 and s > 0.001:
+		aim = (d * (dm + sqrt(disc)) - m) / s
+	return atan2(-aim.x, -aim.z)
 
 
 ## The kick charge that lands a kick from here `distance` metres away, by
@@ -3076,6 +3106,117 @@ func _bump_ragdoll(by: PlayerController, direction: Vector3) -> bool:
 	})
 
 
+## True while this player is off the ground going for a mark and on the
+## way down: a Y leap, or the Safe mark's hop (_maybe_safe_mark_jump), the
+## two ways a body goes up for a ball. The marking pack's contact test
+## (_try_pack_contact) is between two of these.
+##
+## Tracked by _mark_leap_state rather than the current action: a Y leap's
+## action changes the instant the catch is decided at the top of the jump,
+## so on the way down, where packs meet, few bodies still counted as
+## leaping (a 600 s all-AI match: 22 airborne contests, most with bodies
+## touching at ~0.7 m, 6 falls).
+func in_marking_leap() -> bool:
+	return _mark_leap_state == 2 and not is_ragdolled()
+
+
+## The marking pack (Tuning's "Marking pack"): two bodies off the ground
+## going for a mark that meet in the air (PACK_CONTACT_DISTANCE, flat)
+## remember it (_pack_contact), and each comes down on the ragdoll once
+## it's on the way down, pushed off the other: the ball is contested at the
+## top of the leap, the tumble follows. Whoever has the ball keeps their
+## feet (pack_ragdoll). Measured contact-and-fall on the way down alone
+## almost never fired: contested leapers meet on the way up and drift a few
+## centimetres apart by the top (a 600 s all-AI match: 15 airborne
+## contests touching at ~0.7 m, 1 fall).
+func _try_pack_contact() -> void:
+	# 1 = a marking leap or hop just launched, 2 = off the ground in it,
+	# back to 0 on landing.
+	if _mark_leap_state == 1 and not is_on_floor():
+		_mark_leap_state = 2
+	elif _mark_leap_state == 2 and is_on_floor():
+		_mark_leap_state = 0
+		_pack_contact = null
+	if not Tuning.PACK_RAGDOLL_IN_MATCHES or not in_marking_leap():
+		return
+	if _pack_contact == null:
+		for other: PlayerController in PlayerRegistry.all():
+			if other == self or not is_instance_valid(other) or not other.in_marking_leap():
+				continue
+			var d := other.global_position - global_position
+			d.y = 0.0
+			if d.length() < Tuning.PACK_CONTACT_DISTANCE:
+				_pack_contact = other
+				if other._pack_contact == null:
+					other._pack_contact = self
+				break
+	if _pack_contact != null and velocity.y < 0.0:
+		var partner := _pack_contact
+		_pack_contact = null
+		var away := global_position - partner.global_position if is_instance_valid(partner) else Vector3.ZERO
+		if is_instance_valid(partner) and pack_knock(partner) < Tuning.PACK_KEEP_FEET_KNOCK:
+			pack_jostle(away)
+		else:
+			pack_ragdoll(away, partner if is_instance_valid(partner) else null)
+
+
+## How hard a marking-pack contact knocks this player (m/s-like units),
+## from the physics of the meeting, never a roll (RULES_REFERENCE §3):
+## the speed the two close at along the line between them, this player's
+## share of it by mass (the lighter one takes more), how high off the turf
+## they still are (further to fall, less chance to get a foot down), and
+## how fast they were travelling themselves (balance). Under
+## Tuning.PACK_KEEP_FEET_KNOCK they keep their feet (pack_jostle); over it,
+## down they go (pack_ragdoll). 2026-11-26: "the player does not always need
+## to hit the ground, some might keep their feet, others might fall over".
+func pack_knock(partner: PlayerController) -> float:
+	var line := global_position - partner.global_position
+	line.y = 0.0
+	line = line.normalized() if line.length_squared() > 0.0001 else -global_transform.basis.z
+	var flat_mine := Vector3(velocity.x, 0.0, velocity.z)
+	var flat_theirs := Vector3(partner.velocity.x, 0.0, partner.velocity.z)
+	var closing := maxf((flat_theirs - flat_mine).dot(line), 0.0)
+	var share := partner.body_mass / maxf(body_mass + partner.body_mass, 1.0)
+	var height := maxf(global_position.y, 0.0)
+	return closing * share * 2.0 		+ height * Tuning.PACK_KNOCK_PER_METRE_UP 		+ flat_mine.length() * Tuning.PACK_KNOCK_PER_OWN_SPEED
+
+
+## A soft marking-pack contact: knocked a step off the line along `push`
+## and lands on their feet (the leap or hop clip plays out).
+func pack_jostle(push: Vector3) -> void:
+	var dir := Vector3(push.x, 0.0, push.z)
+	if dir.length_squared() < 0.0001:
+		return
+	dir = dir.normalized()
+	velocity.x += dir.x * Tuning.PACK_JOSTLE_SPEED
+	velocity.z += dir.z * Tuning.PACK_JOSTLE_SPEED
+
+
+## A marking pack's body contact: this player, off the ground in a
+## contest, is knocked out of it along `push` (flat, away from whoever they
+## met) and comes down on the active ragdoll with the velocity they had,
+## the push on top. From _try_pack_contact, and from the animation
+## viewer's MARK DELIVERY pack for the bodies still up once the ball is
+## decided. False if this rig can't ragdoll, is already down, or has the
+## ball: a mark taken is kept.
+func pack_ragdoll(push: Vector3, partner: PlayerController) -> bool:
+	if is_ragdolled() or is_carrying():
+		return false
+	var dir := Vector3(push.x, 0.0, push.z)
+	dir = dir.normalized() if dir.length_squared() > 0.0001 else -global_transform.basis.z
+	return _begin_ragdoll({
+		"strength": Tuning.PACK_RAGDOLL_STRENGTH,
+		"impulse": (dir + Vector3.UP * Tuning.PACK_RAGDOLL_LIFT).normalized()
+			* body_mass * Tuning.PACK_RAGDOLL_PUSH_SPEED,
+		"bone": &"Chest",
+		"contact_offset": -dir * Tuning.TACKLE_RAGDOLL_CONTACT_SIDE_OFFSET,
+		"body_share": Tuning.PACK_RAGDOLL_BODY_SHARE,
+		"partner": partner,
+		"velocity": velocity,
+		"mass_kg": body_mass,
+	})
+
+
 ## The bumper's half of a clean ragdoll bump: on at the collision's common
 ## velocity along the dash and diving after the carrier — the push mostly at
 ## the chest pitches them forward over their feet (Tuning's "Hit stick"). If
@@ -3653,6 +3794,7 @@ func _maybe_safe_mark_jump(ball: Ball) -> void:
 		return
 	_mark_safe_jumped = true
 	_pending_jump_speed = jump_speed
+	_mark_leap_state = 1
 
 
 ## A — Ground Pickup once the ball is loose rather than in flight (design
@@ -3871,6 +4013,7 @@ func _begin_aggressive_mark() -> void:
 	if _brain is HumanBrain:
 		InputManager.rumble(Tuning.RUMBLE_MARK_PRESS)
 	_pending_jump_speed = Tuning.jump_speed(Tuning.MARK_AGGRESSIVE_JUMP_SPEED, jump_scale)
+	_mark_leap_state = 1
 	# Cosmetic, like _complete_mark's: lets the animation layer pick the
 	# contested off-balance landing. The leap is already committed.
 	_animation.note_mark_ball(_live_ball())
@@ -4581,6 +4724,12 @@ func _update_charge(delta: float) -> void:
 ## its old always-body-forward kick, unchanged by any of this.
 func _update_kick_aim(delta: float) -> void:
 	if not (_brain is HumanBrain):
+		# An AI (or drill) brain with a target: aim at it every frame of the
+		# stance. Locked to body facing at stance start, a shot or pass
+		# taken on the run went 9-12 deg off-line (goal_kick_check.gd).
+		var target: Variant = _brain.kick_aim_point()
+		if target is Vector3:
+			_kick_aim_yaw = _aim_yaw_for_point(target)
 		return
 	if _full_side_pad_aim():
 		_update_full_side_aim(delta)

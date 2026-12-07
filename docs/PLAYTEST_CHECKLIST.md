@@ -65,6 +65,8 @@ Full Game, FULL TEAM control. Numbers in `Tuning` (`SWITCH_*`, `AUTO_SWITCH_*`, 
 - [ ] Remap tabs (6AB): LB / RB (or Tab) swaps KEYBOARD and CONTROLLER; it opens on the device you're using. On CONTROLLER, (A) then any button or trigger rebinds; Start cancels. Check a rebind survives a restart.
 - [ ] LB switch on defence (6AB): a quick LB tap without the ball switches to the player nearest it; holding LB and flicking the right stick still bumps and doesn't switch. Never switches while your side has the ball. FULL_TEAM only. `Tuning.DEFENCE_SWITCH_TAP_MAX`.
 - [ ] TEAM in FULL GAME (6AC): TEAM is gone from the main menu. FULL GAME opens a side select (your team, opposition; they can't match), then the TEAM page (A continues, B back), then match setup (B goes back to TEAM). The scoreboard and goal banner show the clubs. Career's own screens unchanged.
+- [ ] Team select squad table (2026-11-26): FULL GAME goes team select -> match setup (no TEAM LIST page; B on match setup returns to team select). SHOW SQUAD (button under the card, click it, or T / RB) shows the 18-player table under the pickers; it follows the YOUR TEAM / OPPOSITION row you were last on and rebuilds when you change club. Down from the button scrolls into it, up from its top comes back. Check the table fits the card and nothing overlaps.
+- [ ] Match setup DEFENSIVE PRESSURE (2026-11-26): with the cursor on that card the board shows the opposition's outlined dots and the marking links; LOOSE/BALANCED/TIGHT visibly moves your dots away from / onto them. Other cards hide them again.
 - [ ] Marking cue size (6T): the X/Y/A badge and ring are about two-thirds their old size. Still readable at FULL SIDE? One dial: `MarkPrompt.CUE_SCALE`.
 
 ## The held-up wrestle and contact direction (2026-11-10, branch `update`)
@@ -217,3 +219,92 @@ Needs a real match (or the generator) and the Highlights screen. See `docs/HIGHL
 - [ ] **LT shepherd stance:** hold LT without the ball: low crouch, arms out, the body keeps facing the same way while you move any direction (no flip), at 4.2 m/s; feet stay on the turf. A tap of LT still spoils a ball in reach. Keyboard has no spoil key yet (remap one to try it).
 - [ ] **Slide sling tackler** (animation viewer CONTESTS > Slide, and a B sling in a match): quick grab-and-throw; he steps into the carrier, his trunk gives on the hit, he plants within ~0.6 m and stands where he tackled (no sliding on flat feet, no running off). The carrier's fall is unchanged. Watch the clip's last 0.3 s: its feet still slide back to stance (authored clip).
 - [ ] **Full Game pregame:** your oval behind the panels; cards show icons with no arrows (chevrons only while a card is open), padlocks over locked cards (YOUR POSITION unlocks on 1 PLAYER); the shape badge beside the board changes with FORMATION / PRESSURE; it hides while the CAMERA card shows its preview.
+
+## Build 8 player model (2026-11-20, docs/BUILD8_MODEL.md)
+
+Pick `8THBUILD` on the CHARACTER screen's MODEL row (it isn't the default).
+
+- [ ] **Look against the reference** (`docs/review/8thbuild/reference_vs_build8.png`): the loose guernsey worn over the shorts, the wide sash, the black collar, socks at mid-calf, the hair and the face, close up and at match distance. Say what's still off.
+- [ ] **Sash colour:** it takes the trim colour (dark on a light guernsey, off-white on a dark one); no team has its own accent colour yet. Say if you want an accent picker on the CHARACTER screen or per-team accents.
+- [ ] **Number on the back:** the sash stops at a plain panel round the number. Say if that reads as a real guernsey, on your kit and the away kit.
+- [ ] **Boots in kicks and falls:** the boot keeps its shape as the foot points and the sock bends above it (no rubbery boot). Say if the kink at the collar shows.
+- [ ] **Smother dive:** the guernsey hem across the seat reads as a hem, not a stray line.
+- [ ] **Loose guernsey in play:** the hem stays over the shorts in sprints, marks, tackles and falls; nothing of the shorts comes through it.
+- [ ] **Diagonal runs and falls:** no skin should show through the shorts' hem when you run on the diagonal (a few-millimetre sliver at the inner hem is possible), in a big tackle takedown or when you're knocked back.
+- [ ] **Turnaround pass (2026-11-21), against `docs/review/8thbuild/turnaround_vs_build8.png`:** the shoulders read as one line (neck, strap, the round deltoid, down the arm) with no join where the arm meets the guernsey; the V-neck, the deep armholes and the longer, boxier hem; slimmer thighs. Say what's still off in front, side and back.
+- [ ] **Shoulders in play:** marks, hit-outs and handballs (arms up and across) don't open a gap or show a black sliver at the armhole's top; the strap stays on the shoulder.
+- [ ] **V-neck in tackles and falls:** with the head thrown back or the body curled, the skin in the V stays under the binding (nothing of the guernsey's inside shows).
+
+## AI goal kicking (2026-11-21, `ai_brain.gd` shots; `scripts/dev/goal_kick_check.gd`)
+
+- [ ] **AI shots in range:** an unpressured AI forward inside ~40 m slows, squares up to goal and kicks; most go through, some are behinds (each player's own kicking accuracy still adds error). Say if it's now too accurate, or the square-up is too slow and gets them caught (`AI_SHOT_TURN_FRAMES` 8, `AI_SHOT_HOLD_GAIT` 0.3).
+- [ ] **AI from 45 m+:** it passes forward or runs on instead of a shot that can't make the distance.
+- [ ] **AI snap under pressure:** a quick kick at the goal's centre with the power for the distance, not a dribbled 40% kick.
+
+## Marking cue in the world, and the marking pack (2026-11-24)
+
+- [ ] **Marking cue:** no button disc over the picture any more. A thin ring in the tier's colour sits on the turf round your player's feet, a second ring closes in across the grass and lands on it at press-now (it goes solid), and the letter (A / X / Y) floats over the head. Say if it reads in a match from the broadcast and chase cameras, and if the letter is big enough (`WORLD_*` in `mark_prompt.gd`). The (A) green ring on green grass is the one to check.
+- [ ] **Animation viewer, CONTESTS > MARK DELIVERY, CONTESTED, Opponents 2-5:** the opponents start 5-8 m out from different sides, run in, and leap up and forward into the pack a beat apart; the best-placed hands take it (B or an opponent: the readout says PACK MARK), and the bodies that met in the air tumble on the ragdoll as they come down; whoever took the mark stays up. Say if the run-ins, the pack or the fall look wrong (`PACK_*` in `animation_viewer.gd` and `tuning.gd`).
+- [ ] **Marking packs in matches:** an AI now leaps (Y) for a contested mark (an opponent near the ball) instead of only holding A (`AI_MARK_PACK_LEAP`). Two bodies that meet in the air going for a mark, yours included, both tumble on the ragdoll as they come down; the one who marked it keeps their feet. About one pack fall every two minutes in an all-AI match. Say if it's too often, too rare, or the AI's leaps cost it too many marks (`PACK_RAGDOLL_IN_MATCHES` turns the falls off).
+
+## Build 6 rework (2026-11-24, docs/BUILD6_REWORK.md)
+
+Pick `6THBUILD` on the CHARACTER screen's MODEL row.
+
+- [ ] **Your design kept:** it should still read as your model (shirt caps, shorts, boots, head, the shoulder flow), with the new hands, face, hair, sash, number and sock bands on top. Say anything that changed more than you wanted.
+- [ ] **Hands:** close up in the idle and in a mark; the wrist join reads as one arm into one hand.
+- [ ] **Idle:** arms hang straight down beside the thighs, standing tall; nothing pokes when the character screen loops it.
+- [ ] **Shoulder cap in play:** the shirt's cap folds out a little behind the shoulder with the arms down; say if it shows at match distance.
+- [ ] **Tackles and falls:** no skin through the shorts; a centimetre of shoulder may show past the cap in a tackle.
+
+## Highlight cameras and the match zoom (2026-11-24, docs/HIGHLIGHTS_AUDIT.md)
+
+- [ ] **Auto camera, goals:** export a match: each goal shows the kick side-on, the flight, then cuts behind the posts with the ball coming through. Say if the cut is too early or late (`POSTS_CUT_DIST`, `POSTS_LEAD_FRAMES` in `replay_stage.gd`) or a high kick is mostly sky.
+- [ ] **Auto camera, marks/tackles/bumps:** low and side-on, players big; nobody standing in front of the contest. Say if it's too tight or too wide (the export window's CAMERA FRAMING row: WIDE/STANDARD/CLOSE/TIGHT).
+- [ ] **No jank:** no jolts inside a shot, no camera inside a tree or a player, no cut that feels random.
+- [ ] **Goal tails:** in highlight.mp4 each goal now runs ~1 s longer after the score (the celebration isn't cut).
+- [ ] **Match zoom:** pregame and pause CAMERA ZOOM go from WIDE 60% (50% min) to TIGHT 250% (300% max) and agree with each other; Enter in the pause menu jumps between the named presets. On Full-Side the far wing no longer shrinks players to dots: say if the far side is now too tight to see team-mates (`CAM_FULL_SIDE_MIN_SUBJECT`).
+- [ ] **3rd person at 300%:** the camera stops 2.2 m behind you (`CAM_CHASE_MIN_ARM`); say if that's too close.
+- [ ] **Ranking by camera (2026-11-25):** on the Highlights page each row shows `CAM nn` after a few seconds and the list re-sorts; the card explains the rank. Say if the order feels wrong (a clear close moment below a distant one), or the re-sort while you're browsing is annoying. Weights are `SIZE_POINTS` etc. in `highlight_visibility.gd`, `RANK_FLOOR` how much the camera can cost a moment.
+
+## Build 8 side-by-side pass (2026-11-25, docs/BUILD8_MODEL.md)
+
+Pick `8THBUILD`. Compare with `docs/review/8thbuild/turnaround_vs_build8.png`.
+
+- [ ] **Hands and face** close up on the CHARACTER screen: real fingers, a nose, lidded eyes, lips, ears.
+- [ ] **Idle:** arms straight down, standing tall; the bigger deltoids don't catch the guernsey's armhole.
+- [ ] **Socks and boots:** sock top below the calf with the band under it; shorter boots with a high collar. Say if the boots now look too short in a kick.
+- [ ] **Smother dive:** one sock vertex can show ~7 mm through the boot for a frame.
+- [ ] **Elbows (arms pass):** in runs, handballs and marks the elbow rounds over, no point or pinch behind it.
+- [ ] **Side on (arms pass):** the arm hangs down the middle of the torso, palm to the thigh; the chest, neck and calves read as deep as the reference's.
+- [ ] **Side on (third pass), against `docs/review/8thbuild/side_close_vs_build8.png`:** the shoulder reads as one piece from neck to deltoid to arm, the neck runs into the head, the guernsey fits like a singlet. Say what's still off.
+- [ ] **Marks and hit-outs:** the top of the shoulder (now partly on the clavicle) stays round with the arms up; no crease under the strap's end.
+- [ ] **Armholes (fourth pass):** the singlet's armhole curves in across the chest and the shoulder outside it is skin that the arm grows out of, front, side and back. In marks and tackles, no guernsey shows through the shoulder's skin and the binding stays on.
+
+- [ ] **3rd-person camera, automatic view (2026-11-25):** don't touch the right stick: the view should swing in behind where you run and toward a kick coming down, never snap or wobble, and not spin round if you jog back toward it for a second. Look around, let go: about a second later it eases back. Hold the stick to the side while it swings: you should keep running straight, not curl. Run past posts, the fence and trees: the camera doesn't jump in for posts or fences; it eases in for big scenery and back out slowly. Numbers are `CAM_AUTO_*` / `CAM_FOCUS_SMOOTH_*` / `CAM_COLLIDE_*` in tuning.gd.
+- [ ] **Auto-switching (2026-11-26):** on an opposition kick, control goes to whoever is nearest where the shadow says it comes down, not someone near the kicker. If you're already running at the drop (stick held), or you switched by hand in the last 2.5 s, it leaves you alone. Try it on ASSISTED and FULL, in 3rd person and broadcast. Tunables: `AUTO_SWITCH_*` in tuning.gd.
+- [ ] **Broadcast flick switching (2026-11-26):** let the right stick go hard: the rebound must not switch you the other way; a deliberate flick still switches. `FLICK_REBOUND_*`.
+- [ ] **Cameras on a switch (2026-11-26):** 3rd person glides to a nearby new player (cuts only past 30 m), and moving the right stick during the swing round takes the camera straight away. The view now waits 1.6 s after your look before it comes back. Broadcast pans smoothly on a switch and leads a kick toward its drop.
+
+## Get-ups, marking packs, LT shepherd (2026-11-26)
+
+- [ ] **Get-ups (Builds 6, 7, 8):** after a tackle or fall, face down the player plants both hands, pushes up, brings a knee through and stands; face up they sit up on their hands, rock onto their feet and stand (`docs/review/getup/getups_build8.png`). No clipping up through the turf. They take ~1 s to get up now (was ~0.5 s): say if that's too long in play.
+- [ ] **Marking packs:** soft contacts in the air (a standing pack, the heavier player) land on their feet with a nudge; hard ones (running into the pack, high up) still go down. Say if too many or too few fall (`Tuning.PACK_KEEP_FEET_KNOCK`).
+- [ ] **LT shepherd:** arms straight out like a T, elbows straight, standing and moving; feet wider once moving (`docs/review/getup/shepherd_t_build8.png`).
+
+
+## Build 8 motion pass (2026-12-03, docs/BUILD8_ANIMATION_AUDIT.md)
+
+Pick `8THBUILD`. Before/after strips: `docs/review/8thbuild/motion_before.png` and `motion_after.png`.
+
+- [ ] **After a kick, handball, miss or hit-out:** the arms come back down to hang beside the body, with no swing out to the sides as the player returns to standing or running.
+- [ ] **Elbows:** in handballs (the wind-up), kicks (the balance arm swung back), hit-outs and tackles, no elbow ever bends backwards or twists. Say if any arm now looks stiff or the elbow points somewhere odd (the solver may swing the elbow a long way round to keep it bending forward).
+- [ ] **Get-ups:** face down, the knee kneels on the grass (it used to sink into it) and the body no longer bobs as it rises. Face up, the hands push off the top of the turf.
+- [ ] **Kick start:** no little hop as the player steps into the kick.
+- [ ] **Tackles (X grab, held, takedown) and AI falls:** arms look the same as before, but smoother at the end; tackled players' backsides sit on the turf, not in it.
+- [ ] **Model, against `docs/review/8thbuild/front_close_vs_build8.png`:** a slimmer deltoid insertion, a biceps peak, the forearm tapering to the wrist, a thinner armhole trim and a thicker neck. The armhole stays cut in (decided 2026-12-04).
+
+## AI goal kicking misses, pre-PR audit (2026-12-05)
+
+- [ ] **AI set shots:** an AI forward now misses some: almost never from 15-25 m, about one in three from 35 m, about half from 45 m, more under pressure and with a poor kicker. Say if it's now too wasteful or still too accurate (`AI_SHOT_AIM_SD_*` in tuning.gd).
+- [ ] **No pocket shots:** an AI carrier deep in a pocket or near the boundary passes or works the ball in instead of shooting from a tight angle (`AI_SHOT_MIN_MOUTH_DEG`, 5 degrees of goal mouth).

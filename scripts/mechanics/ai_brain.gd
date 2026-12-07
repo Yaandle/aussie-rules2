@@ -124,6 +124,15 @@ var _call_receiver: PlayerController = null
 var _call_frames := 0
 var _call_use_kick := false
 
+## A shot at goal squaring up: physics frames left turning onto the goal
+## before the stance (Tuning.AI_SHOT_TURN_FRAMES), and the charge it will
+## take. Zero frames means no shot is lining up.
+var _shot_frames := 0
+var _shot_charge_planned := 0.0
+## Where the lined-up shot really goes: the goal's centre moved along the
+## line by this shot's own aim error (_shot_aim).
+var _shot_aim_planned := Vector3.ZERO
+
 
 func update(controller: PlayerController, delta: float) -> void:
 	_handball_pressed = false
@@ -151,6 +160,7 @@ func update(controller: PlayerController, delta: float) -> void:
 		_call_frames = 0
 		_call_receiver = null
 		_call_use_kick = false
+		_shot_frames = 0
 
 	var pos := controller.global_position
 	var team := controller.team
@@ -228,6 +238,7 @@ func request_handball_to(receiver: PlayerController) -> void:
 	_pass_to(receiver, false)
 	_kick_committed = false
 	_kick_pressed = false
+	_shot_frames = 0
 
 
 ## True while an aimed disposal (a call for the ball, or the brain's own
@@ -314,6 +325,14 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 				_call_use_kick = false
 		return
 
+	if _shot_frames > 0:
+		_shot_frames -= 1
+		var aim := _shot_point()
+		_move_toward(aim, pos, Tuning.AI_SHOT_HOLD_GAIT)
+		if _shot_frames <= 0:
+			_commit_kick(_shot_charge_planned, _shot_aim_planned, Tuning.AI_SHOT_HOLD_GAIT)
+		return
+
 	if _kick_committed:
 		_move_toward(_kick_aim_point, pos, _kick_hold_gait)
 		if _kick_hold_timer > 0.0:
@@ -336,13 +355,21 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	# lateral-biased) aim point — otherwise a strong boundary bias would
 	# inflate this whenever the carrier isn't already over near that wing,
 	# wrongly reading as "too far to shoot" for a player well within range
-	# straight down the middle.
-	var dist := absf(attack_direction * Tuning.FIELD_HALF_LENGTH - pos.x)
+	# straight down the middle. Measured to the goal line itself
+	# (Field.GOAL_LINE_INSET inside the oval's end), not the oval's end.
+	var dist := absf(_goal_line_x() - pos.x)
 	var pressured := _nearest_opponent_distance(controller, pos) < Tuning.AI_PRESSURE_RADIUS
+	var shot_charge := _shot_charge(controller, pos) if dist <= Tuning.AI_KICK_RANGE * 1.4 else 1.5
 
-	# A runnable, unpressured shot still beats going looking for a pass.
-	if dist <= Tuning.AI_KICK_RANGE and not pressured:
-		_commit_kick(0.75, goal_point, carry_gait_scale)
+	# A runnable, unpressured shot still beats going looking for a pass, if
+	# it's one this player can reach (past full charge it falls short).
+	# Square up to the goal first (_shot_frames), then charge at a jog.
+	var angle_ok := _shot_mouth_deg(pos) >= Tuning.AI_SHOT_MIN_MOUTH_DEG
+	if dist <= Tuning.AI_KICK_RANGE and not pressured and shot_charge <= 1.0 and angle_ok:
+		_shot_frames = Tuning.AI_SHOT_TURN_FRAMES
+		_shot_charge_planned = shot_charge
+		_shot_aim_planned = _shot_aim(controller, pos, false)
+		_move_toward(_shot_point(), pos, Tuning.AI_SHOT_HOLD_GAIT)
 		return
 
 	# Otherwise look for the best teammate to give it to (see
@@ -352,10 +379,13 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 		_pass_to(mate, pos.distance_to(mate.global_position) > Tuning.AI_HANDBALL_MAX)
 		return
 
-	# Nothing worth aiming at — the original blind fallback, unchanged.
+	# Nothing worth aiming at — the original blind fallback. Under pressure
+	# in range, a snap at goal: no squaring up, but at the goal's centre with
+	# the charge for the distance (it was a 0.4 charge down the carry line,
+	# which dribbled out short from anywhere past ~25 m).
 	if pressured:
-		if dist <= Tuning.AI_KICK_RANGE * 1.4:
-			_commit_kick(0.4, goal_point, carry_gait_scale)
+		if dist <= Tuning.AI_KICK_RANGE * 1.4 and angle_ok:
+			_commit_kick(minf(shot_charge, 1.0), _shot_aim(controller, pos, true), carry_gait_scale)
 		else:
 			_handball_pressed = true
 
@@ -389,7 +419,7 @@ func _think_loose_ball(controller: PlayerController, pos: Vector3, team: Tuning.
 		if ball.is_airborne() and pos.distance_to(ball.global_position) <= Tuning.MARK_CONTEST_RANGE:
 			if use_mark_cue_model:
 				_think_mark_tier(controller)
-			else:
+			elif not (Tuning.AI_MARK_PACK_LEAP and _think_pack_leap(controller)):
 				_mark_safe_wanted = true
 	else:
 		_move_toward(home_position + _spacing_push(controller, pos), pos, 0.5)
@@ -437,6 +467,25 @@ func _think_mark_tier(controller: PlayerController) -> void:
 		_mark_running_wanted = controller.live_mark_prompt(ball) == Tuning.Action.MARK_RUNNING
 		return
 	_mark_safe_wanted = true
+
+
+## Tuning.AI_MARK_PACK_LEAP: a contested kick (an opponent within
+## MARK_CONTEST_RANGE of the ball) is leapt for on the shipped cue's
+## countdown, _think_mark_tier's contested branch on MARK_CUE_SOURCE rather
+## than the dev-only MLP. True when it has handled this frame (leapt, or
+## is holding off Safe so the leap isn't pre-empted: a Safe hold takes the
+## ball at Safe's wider reach first); false to fall back to Safe.
+func _think_pack_leap(controller: PlayerController) -> bool:
+	if _leap_timer > 0.0:
+		return true
+	if not ball.is_kick_flight() 			or _nearest_opponent_distance_to(controller, ball.global_position) > Tuning.MARK_CONTEST_RANGE:
+		return false
+	if MarkCueModel.cue_press_now(controller, ball, Tuning.Action.MARK_AGGRESSIVE, Tuning.MARK_CUE_SOURCE):
+		_mark_aggressive_wanted = true
+		_leap_timer = Tuning.ACTION_DURATION[Tuning.Action.MARK_AGGRESSIVE]
+		return true
+	var to_ball := ball.global_position - controller.catch_point_position()
+	return to_ball.length() > Tuning.MARK_CATCH_RADIUS * Tuning.MARK_SAFE_REACH_SCALE + Tuning.MARK_ASSIST_RADIUS_BONUS
 
 
 ## Closest distance between the ball and the catch point if both carried on
@@ -499,6 +548,80 @@ func _commit_kick(charge_fraction: float, aim_point: Vector3, hold_gait: float) 
 	_kick_hold_gait = hold_gait
 	_kick_hold_timer = Tuning.KICK_CHARGE_TIME * charge_fraction
 	_kick_pressed = true
+
+
+## The goal line this brain attacks (x).
+func _goal_line_x() -> float:
+	return attack_direction * (Tuning.FIELD_HALF_LENGTH - Field.GOAL_LINE_INSET)
+
+
+## Where a shot at goal aims: the middle of the goal, on the line. Not
+## _goal_point's lateral-biased carry line, which a team on a wing-heavy
+## Ball Movement setting would have kicked wide of the posts.
+func _shot_point() -> Vector3:
+	return Vector3(_goal_line_x(), 0.0, 0.0)
+
+
+## The angle the goal mouth (between the two goal posts) fills from `pos`,
+## degrees: ~10 from 35 m straight in front, under 4 from deep in a pocket.
+## A shot needs Tuning.AI_SHOT_MIN_MOUTH_DEG of it. The range check alone
+## measures down the ground, so the AI shot from anywhere near the line,
+## the boundary included.
+func _shot_mouth_deg(pos: Vector3) -> float:
+	var half := Tuning.GOAL_POST_SEPARATION * 0.5
+	var a := Vector3(_goal_line_x(), 0.0, -half) - pos
+	var b := Vector3(_goal_line_x(), 0.0, half) - pos
+	a.y = 0.0
+	b.y = 0.0
+	if a.length_squared() < 0.01 or b.length_squared() < 0.01:
+		return 180.0
+	return rad_to_deg(a.angle_to(b))
+
+
+## Where this shot really goes: the goal's centre moved along the line by
+## an aim error that grows with the distance (AI_SHOT_AIM_SD_*), shrinks
+## with the kicker's own kicking accuracy, and grows under pressure. Every
+## AI shot from inside 35 m went through (goal_kick_check.gd, 2026-12-04):
+## the skill spread alone (_apply_kick_accuracy, under 2.5 degrees at the
+## default accuracy) can't miss a 6.4 m goal from there. A kick's accuracy
+## is a skill roll by design (KICK_ACCURACY_MAX_SPREAD_DEG); contests stay
+## physics (RULES_REFERENCE §3).
+func _shot_aim(controller: PlayerController, pos: Vector3, pressured: bool) -> Vector3:
+	var to_goal := _shot_point() - pos
+	to_goal.y = 0.0
+	var dist := to_goal.length()
+	var sd := Tuning.AI_SHOT_AIM_SD_BASE_DEG 		+ Tuning.AI_SHOT_AIM_SD_PER_10M_DEG * maxf(dist - Tuning.AI_SHOT_AIM_SD_FROM, 0.0) / 10.0
+	sd *= lerpf(Tuning.AI_SHOT_AIM_SKILL_SCALE.x, Tuning.AI_SHOT_AIM_SKILL_SCALE.y,
+		clampf(controller.kick_accuracy, 0.0, 1.0))
+	if pressured:
+		sd *= Tuning.AI_SHOT_AIM_PRESSURE_SCALE
+	var err := deg_to_rad(clampf(randfn(0.0, sd), -3.0 * sd, 3.0 * sd))
+	# Where that line crosses the goal line (the aim point stays on it).
+	var dir := to_goal.rotated(Vector3.UP, err)
+	if absf(dir.x) < 0.001:
+		return _shot_point()
+	var along := (_goal_line_x() - pos.x) / dir.x
+	return Vector3(_goal_line_x(), 0.0, pos.z + dir.z * along)
+
+
+## The charge that carries a shot from `pos` through the goal's centre to
+## Tuning.AI_SHOT_CARRY_PAST beyond the line, by the controller's own
+## flight model (charge_for_distance). 1.5 means out of reach: even a full
+## charge comes down short of the line plus a metre.
+func _shot_charge(controller: PlayerController, pos: Vector3) -> float:
+	var to_goal := _shot_point() - pos
+	to_goal.y = 0.0
+	var need := to_goal.length() * (1.0 + Tuning.AI_SHOT_CARRY_PAST / maxf(absf(to_goal.x), 1.0))
+	var charge := controller.charge_for_distance(need)
+	if charge >= 0.999 and controller.charge_for_distance(to_goal.length() + 1.0) >= 0.999:
+		return 1.5
+	return charge
+
+
+## PlayerBrain: a committed kick's target (a shot's goal centre, a pass's
+## receiver), which PlayerController steers the aim at through the stance.
+func kick_aim_point() -> Variant:
+	return _kick_aim_point if _kick_committed else null
 
 
 ## The point a carry aims at: the goal line at this player's lateral-biased

@@ -612,10 +612,11 @@ const CAM_DISTANCE := 4.5              # m behind the focus point
 ## "zoom" means the same visual thing in both modes. Exposed first in the
 ## Full Game / Career pregame screens' CAMERA preview (user ask: "basic
 ## ways to adjust the camera settings... just start with zoom in/out").
-## 7 steps either side of the 1.0 (unzoomed) default, same stepped-options
-## shape every other pregame row already cycles through.
-const CAM_ZOOM_MIN := 0.8
-const CAM_ZOOM_MAX := 1.4
+## Widened 0.8-1.4 -> 0.5-3.0 (2026-11-24 highlights audit: "much closer and
+## much further"); the steps and named presets are CameraZoom's, which every
+## screen uses. CAM_ZOOM_STEP is kept for anything still stepping linearly.
+const CAM_ZOOM_MIN := 0.5
+const CAM_ZOOM_MAX := 3.0
 const CAM_ZOOM_STEP := 0.1
 const CAM_ZOOM_DEFAULT := 1.0
 
@@ -733,6 +734,50 @@ const CAM_FULL_SIDE_FOV_FAR := 26.0
 const CAM_FULL_SIDE_ZOOM_NEAR_DIST := 25.0                          # m
 const CAM_FULL_SIDE_ZOOM_FAR_DIST := 180.0                          # m — far corner at full width/length spread
 const CAM_FULL_SIDE_FOLLOW_RATE := 2.2     # slower than CAM_FOLLOW_RATE — a deliberate pan, not a chase
+## Smart framing on Full-Side (2026-11-24): the lens never goes wider than
+## keeps a player this share of the frame's height at the zoom's 1.0 (scaled
+## by the zoom), so the far side never shrinks play to dots, and the cap
+## eases rather than snaps (it's just a narrower target for the same FOV
+## lerp). 0.045 is ~49 px at 1080: about what the near-side lens already gives
+## at mid-wing, double what the far corner did (~25 px). Unplaytested.
+const CAM_FULL_SIDE_MIN_SUBJECT := 0.045
+const CAM_FULL_SIDE_FOV_MIN := 10.0        # deg; the narrowest the cap may go
+## 3rd person: the spring arm never comes closer than this, whatever the zoom
+## (3.0 would put the lens 1.5 m off the player's back). Unplaytested.
+const CAM_CHASE_MIN_ARM := 2.2
+
+## The automatic 3rd-person view (2026-11-25, BroadcastCamera's header):
+## all unplaytested feel guesses.
+const CAM_AUTO_RETURN_DELAY := 1.6         # s after the last look before the automatic view comes back
+const CAM_AUTO_BLEND_TIME := 0.8           # s for it to blend fully back in (smoothstep)
+const CAM_AUTO_MIN_SPEED := 1.5            # m/s; slower than this the view holds still
+const CAM_AUTO_BACKPEDAL_ANGLE := 130.0    # deg; running more than this toward the lens: hold
+const CAM_AUTO_TURN_AROUND_TIME := 1.2     # s of that before the view comes round anyway
+const CAM_AUTO_YAW_OMEGA := 2.0            # rad/s spring stiffness at sprint (higher = swings round faster)
+const CAM_AUTO_YAW_MIN_DAMPING := 3.0      # rad/s; how quickly a swing settles when nothing pulls
+const CAM_AUTO_YAW_MAX_SPEED := 80.0       # deg/s cap on the swing
+const CAM_AUTO_DEAD_ZONE := 4.0            # deg of heading the view ignores
+const CAM_AUTO_PITCH_RATE := 1.2           # 1/s back to CAM_PITCH_DEFAULT
+const CAM_AUTO_BALL_MIN_DIST := 8.0        # m; a ball coming down nearer isn't looked toward
+const CAM_AUTO_BALL_MAX_ANGLE := 100.0     # deg; nor one coming down behind the view
+const CAM_AUTO_BALL_WEIGHT := 0.7          # share of the look a ball in the air takes
+const CAM_STEER_RELOCK_ANGLE := 35.0       # deg the move stick turns before it re-reads the camera
+const CAM_VEL_SMOOTH_RATE := 4.0           # 1/s low-pass on the target's velocity
+const CAM_FOCUS_SMOOTH_TIME := 0.22        # s, focus spring across the ground
+const CAM_FOCUS_SMOOTH_TIME_Y := 0.45      # s, and up and down
+const CAM_COLLISION_RADIUS := 0.25         # m, the lens's keep-out sphere
+const CAM_COLLIDE_IN_RATE := 14.0          # 1/s arm in toward scenery
+const CAM_COLLIDE_OUT_RATE := 2.0          # 1/s arm back out
+const CAM_COLLIDE_SLACK := 0.5             # m the eased arm may run deeper than safe
+## 2026-11-26, unplaytested feel guesses. A switch to a player this near
+## glides on a quick spring for CAM_SWITCH_GLIDE_TIME instead of cutting.
+const CAM_SWITCH_GLIDE_MAX_DIST := 30.0    # m
+const CAM_SWITCH_GLIDE_TIME := 0.5         # s
+const CAM_SWITCH_GLIDE_SMOOTH := 0.12      # s spring smooth time while gliding
+## FULL_SIDE: the point of play's spring, and how far the ball's end of it
+## leads toward a kick's drop.
+const CAM_FULL_SIDE_SMOOTH_TIME := 0.45    # s
+const CAM_FULL_SIDE_DROP_LEAD := 0.5       # 0 = the ball, 1 = where it comes down
 
 # Player-switch reorient. The soft version of this (0.6s / rate 5.0, with
 # position left to _update_focus()'s own lerp) was reported as not reading
@@ -1253,6 +1298,38 @@ const BUMP_RAGDOLL_STRENGTH := 0.15
 const BUMP_DIVE_DRIVE := 2.5               # m/s
 const BUMP_DIVE_BODY_SHARE := 0.5
 const BUMP_DIVE_STRENGTH := 0.25
+# Marking pack (2026-11-24): two players off the ground going for a mark
+# (a Y leap, or the Safe mark's hop), whose bodies meet on the way down,
+# both go to the active ragdoll and come down in a heap
+# (PlayerController._try_pack_contact / pack_ragdoll); whoever has taken
+# the ball keeps their feet. In matches too since the same day ("it is
+# more if there are just multiple bodies going for the mark"), AI and
+# human alike, as AI-v-AI tackles are (TACKLE_RAGDOLL_AI_V_AI); off puts
+# packs back to landing on their feet. Pushed
+# off each other at PACK_RAGDOLL_PUSH_SPEED, tipped up by LIFT, BODY_SHARE
+# on the whole body and the rest at the chest, motors at STRENGTH. Bodies
+# meet at PACK_CONTACT_DISTANCE between centres, flat. Unplaytested feel
+# guesses.
+const PACK_RAGDOLL_PUSH_SPEED := 2.2      # m/s
+const PACK_RAGDOLL_LIFT := 0.25
+const PACK_RAGDOLL_BODY_SHARE := 0.6
+const PACK_RAGDOLL_STRENGTH := 0.2
+const PACK_CONTACT_DISTANCE := 0.8        # m
+const PACK_RAGDOLL_IN_MATCHES := true
+# Keep your feet or go down (2026-11-26: "in a marking contest the player
+# does not always need to hit the ground, some might keep their feet,
+# others might fall over"). PlayerController.pack_knock scores the contact
+# from its physics: twice the closing speed along the line between the
+# bodies times this player's mass share, plus PER_METRE_UP for each metre
+# still off the turf, plus PER_OWN_SPEED of their own run speed. Under
+# KEEP_FEET_KNOCK they land on their feet, pushed JOSTLE_SPEED off the
+# line; over it, the pack ragdoll above. Equal bodies meeting at ~2.5 m/s
+# from a standing leap stay up; a running pack collision goes down. The
+# heavier of two usually keeps their feet. Unplaytested feel guesses.
+const PACK_KEEP_FEET_KNOCK := 3.0
+const PACK_KNOCK_PER_METRE_UP := 2.0
+const PACK_KNOCK_PER_OWN_SPEED := 0.25
+const PACK_JOSTLE_SPEED := 1.2           # m/s
 # Bump miss (playtest 2026-10-30): a human's whiffed hit-stick on a 6thbuild
 # rig is a stumble on the active ragdoll, not the canned TACKLED fall. The
 # body is still going at STUMBLE_CARRY of BUMP_DASH_SPEED, gets a
@@ -1549,7 +1626,18 @@ const INTERCEPT_REACH := 1.3           # m, arms spread: wider than a catch
 const SHEPHERD_SPEED := 4.2            # m/s
 const SHEPHERD_CROUCH_DEG := 32.0      # hip and knee bend
 const SHEPHERD_LEAN_DEG := 14.0        # trunk forward
-const SHEPHERD_ARMS_OUT_DEG := 62.0    # arms out from the sides
+# 2026-11-26: "the players hands should be more like a T pose, reaching
+# their arms and hands out as far as they can sideways ... when they are
+# moving make their feet stances wider and their elbow joints straight".
+# The arms are now set straight out (shoulder, elbow and wrist in one line)
+# SHEPHERD_ARMS_DROP_DEG below horizontal and SHEPHERD_ARMS_AHEAD_DEG
+# forward, whatever the run clip's arms were doing (it was 62° added on top
+# of the clip's swinging, bent arms). Moving, the thighs spread a further
+# SHEPHERD_STANCE_SPREAD_DEG at full SHEPHERD_SPEED.
+const SHEPHERD_ARMS_OUT_DEG := 62.0    # (the intercept's arms; the shepherd now uses the T below)
+const SHEPHERD_ARMS_DROP_DEG := 8.0
+const SHEPHERD_ARMS_AHEAD_DEG := 6.0
+const SHEPHERD_STANCE_SPREAD_DEG := 11.0
 const SHEPHERD_BLEND_RATE := 10.0      # 1/s in and out
 
 
@@ -1732,6 +1820,11 @@ const KICK_BANANA_ELEVATION_DROP := 3.0
 const KICK_CURVE_BACKSPIN_KEEP := 0.3
 const FLICK_MIN_MAGNITUDE := 0.75      # deflection that counts as "the flick landed"
 const FLICK_NEUTRAL_MAGNITUDE := 0.30  # deflection below this counts as "was neutral"
+## A flick within this long of letting a strong deflection go, more than
+## FLICK_REBOUND_ANGLE away from it, is the stick springing back, not a
+## flick (InputManager._update_flick). Unplaytested guesses.
+const FLICK_REBOUND_WINDOW := 0.25     # s
+const FLICK_REBOUND_ANGLE := 110.0     # deg
 
 
 # ── Marking / aerial contests ────────────────────────────────────────
@@ -2435,7 +2528,7 @@ const CHARACTER_TRANSITION_TIME := 0.3  # s, pixel-wipe cover/reveal duration
 # press the opposing carrier, otherwise drift toward a kickoff slot. Not
 # a tactics system — a baseline to prove the match loop, tuned by feel
 # from here.
-const AI_KICK_RANGE := 45.0            # m from goal at which a carrier shoots
+const AI_KICK_RANGE := 45.0            # m from the goal line at which a carrier shoots (and only a shot in reach: AIBrain._shot_charge)
 const AI_PRESSURE_RADIUS := 4.0        # m opponent proximity that forces a quick disposal
 const AI_SUPPORT_PULL := 0.35          # 0..1, how far off-ball players drift toward the ball
 
@@ -2454,6 +2547,16 @@ const AI_MARK_USE_CUE_MODEL := false
 ## the prediction ignores gravity's curve, so not right at the edge.
 ## Unplaytested feel guess.
 const AI_MARK_RUNNING_TAKE_FRACTION := 0.75
+## Marking packs in matches (2026-11-24, "bring the ragdolling pack into
+## real matches ... multiple bodies going for the mark"): with the cue
+## model flag above off, an AI still leaps (Aggressive) for a contested
+## kick, an opponent within MARK_CONTEST_RANGE of the ball, on the shipped
+## cue's countdown (MARK_CUE_SOURCE), and holds Safe otherwise, exactly as
+## before. Without it AI never left the ground (a 600 s all-AI match: 3
+## marking hops), so packs (Tuning's "Marking pack") could never form.
+## Running marks are untouched: that's the cue model flag's. A leap at a
+## ball it then can't reach is a real whiff, the risk a human takes too.
+const AI_MARK_PACK_LEAP := true
 
 ## Team Edit expansion (polish-pass brief: Ball Movement preference — see
 ## AIBrain._lateral_target_z()). How close to the actual boundary a fully
@@ -2485,9 +2588,36 @@ const AI_DISPOSAL_SCORE_FLOOR := 0.35  # 0..1 — no teammate above this: keep r
 const AI_DISPOSAL_W_FORWARD := 0.50    # weight: how far toward goal the pass advances it
 const AI_DISPOSAL_W_OPEN := 0.35       # weight: how much room the receiver has (nearest opponent to them)
 const AI_DISPOSAL_W_DIST := 0.15       # weight: shorter is safer
-const AI_PASS_KICK_CHARGE := 0.55      # kick charge fraction for a pass to a teammate (vs 0.75 for a goal shot)
+const AI_PASS_KICK_CHARGE := 0.55      # kick charge fraction for a pass to a teammate (a shot is charged to its distance: AI_SHOT_CARRY_PAST)
 const AI_AIM_TURN_FRAMES_HANDBALL := 2 # physics frames the body pre-turns onto a handball target before release
 const AI_AIM_TURN_FRAMES_KICK := 6     # ditto for a kick — longer, an AI kick's aim locks to body facing at stance start
+
+# ── AI goal kicking (2026-11-21, ai_brain.gd _shot_point / _shot_charge) ──
+# The playtest note "the AI misses even within range": scripts/dev/
+# goal_kick_check.gd measured live AI shots falling short (a fixed 0.75
+# charge at any distance, a 0.4 one under pressure) and 9-12 deg off-line
+# (charged at a full sprint, the carry's momentum carried into the ball,
+# the aim locked at stance start). A shot now aims at the goal's centre
+# with the charge that carries it AI_SHOT_CARRY_PAST beyond the line,
+# squares up first and jogs while charging; PlayerController steers an AI
+# kick's aim at its target through the stance, allowing for momentum.
+const AI_SHOT_CARRY_PAST := 6.0        # m beyond the goal line a shot is charged to land. Unplaytested feel guess
+const AI_SHOT_HOLD_GAIT := 0.3         # 0..1 gait while a shot squares up and charges (was the full carry gait). Unplaytested feel guess
+const AI_SHOT_TURN_FRAMES := 8         # physics frames squaring up to goal before the stance. Unplaytested feel guess
+# 2026-12-04 audit: every staged AI shot from inside 35 m went through
+# (goal_kick_check.gd), and a carrier deep in a pocket still shot. Each AI
+# shot now carries its own aim error, a normal spread in degrees of
+# BASE + PER_10M per 10 m past FROM, scaled by the kicker's kicking accuracy
+# (SKILL_SCALE.x at 0, .y at 1) and by PRESSURE_SCALE for a snap under
+# pressure; and a shot needs the goal mouth to fill MIN_MOUTH_DEG.
+# Aimed for: 15-25 m nearly always, 35 m about two in three, 45 m about
+# half, at the default 0.8 accuracy. Unplaytested feel guesses.
+const AI_SHOT_AIM_SD_BASE_DEG := 2.5
+const AI_SHOT_AIM_SD_PER_10M_DEG := 2.0
+const AI_SHOT_AIM_SD_FROM := 15.0      # m from goal where the extra spread starts
+const AI_SHOT_AIM_SKILL_SCALE := Vector2(1.6, 0.6)
+const AI_SHOT_AIM_PRESSURE_SCALE := 1.5
+const AI_SHOT_MIN_MOUTH_DEG := 5.0
 
 # A carrying AI bounces at this fraction of BOUNCE_INTERVAL, so it disposes
 # or bounces before ever conceding the 15 m free kick
@@ -2584,6 +2714,16 @@ const AUTO_SWITCH_DELAY := 0.35           # s after the kick (ASSISTED)
 const AUTO_SWITCH_DELAY_FULL := 0.2       # s after the kick (FULL)
 const AUTO_SWITCH_CONTEST_RADIUS := 8.0   # m from the predicted drop
 const AUTO_SWITCH_KEEP_MARGIN := 4.0      # m
+## Hand height the auto-switch predicts the drop at (Ball.predicted_drop):
+## where a marking contest happens, not where the ball would bounce.
+const AUTO_SWITCH_DROP_HEIGHT := 1.8      # m
+## 2026-11-26 (FullGame.auto_switch_target), unplaytested feel guesses: a
+## hand-picked player is never auto-switched away from for this long, and
+## a player the human is running at the drop is kept unless someone else
+## is more than this much closer.
+const AUTO_SWITCH_MANUAL_GRACE := 2.5     # s
+const AUTO_SWITCH_RUN_CONE_DEG := 50.0    # deg between the run and the drop
+const AUTO_SWITCH_RUNNING_MARGIN := 12.0  # m
 
 
 # ── Training coaches ────────────────────────────────────────────────

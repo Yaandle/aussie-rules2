@@ -1,7 +1,10 @@
 # Aussie Rules 2 — agent notes
 
 This is a Godot 4.6 (Jolt) Aussie Rules football game. Work on branch
-`update`. Never push; the user pushes after review.
+`update`. After every change: `git add` your files, commit, and push to
+`origin/update`. The user opens PRs `update` → `dev` at the end of a
+session and `dev` → `main` for releases; never push to `dev` or `main`.
+Keep only the `main`, `dev` and `update` branches.
 
 ## Read only what the task needs
 
@@ -15,11 +18,16 @@ This is a Godot 4.6 (Jolt) Aussie Rules football game. Work on branch
   audit (2026-10-28): what was fixed, what's left, what needs a playtest.
 - `docs/BUILD7_MODEL.md`: the Build 7 player model (6thbuild's skeleton,
   new skin): assets, export, skinning rules, replacing the mesh with a scan.
+- `docs/BUILD8_MODEL.md`: Build 8 (2026-11-20), Build 7 restyled to a
+  reference image: the sash, the accent colour, what changed.
+- `docs/BUILD6_REWORK.md`: Build 6 (the user's own model) reworked
+  2026-11-24: new hands, face, weights, idle, kit-shader export.
 - `docs/ML_AI_AUDIT.md`: the ML ladder (LR, GA, MLP marking cue in §9).
 - `docs/CAREER_AUDIT.md`: Career mode audit, the user's decisions, and the
   8-phase plan (all eight phases done; see its "For review").
 - `docs/HIGHLIGHTS.md`: the highlights recorder, replay and exporter, and
-  the `moments.json` format.
+  the `moments.json` format. `docs/HIGHLIGHTS_AUDIT.md`: the 2026-11-24
+  capture audit, the camera director and the plan for what's left.
 - `docs/PLAYTEST_CHECKLIST.md`: one-line checks for everything that needs
   the user to play it. Add to it whenever you ship something like that.
 - Code comments carry the "why". Read a script's header before changing it.

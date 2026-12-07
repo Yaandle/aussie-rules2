@@ -9,7 +9,7 @@ extends ColorRect
 ## `show_behind_parent`, anchored full-rect and then grown outward by
 ## `_pad` on every side. Being a child is what makes this work with every
 ## layout the project uses without any tracking code: whether the card is
-## hand-positioned (team_list_screen), inside an HBoxContainer
+## hand-positioned (pause_screen), inside an HBoxContainer
 ## (main_menu), or anchored to a screen edge, the child's anchors already
 ## follow it, and NOTIFICATION_RESIZED is the only hook needed to keep the
 ## shader in step. A sibling node would have had to mirror the card's
