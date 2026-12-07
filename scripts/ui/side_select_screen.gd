@@ -42,6 +42,11 @@ const ROW_TITLES := ["YOUR TEAM", "OPPOSITION"]
 
 ## Cursor stop for the SHOW/HIDE SQUAD button, after the two club rows.
 const TOGGLE_STOP := 2
+## Cursor stop for the MATCH SETUP button beside it (left/right from the
+## SHOW/HIDE SQUAD stop, 2026-12-07 playtest: "there is no button to go to the
+## next page"). A, Enter and a click all take it; so does A on a club row.
+const NEXT_STOP := 3
+const BUTTON_GAP := 16.0
 ## Squad card width: the old TEAM page's content column, which the sheet's
 ## nine columns were laid out against.
 const SQUAD_WIDTH := 780.0
@@ -71,6 +76,7 @@ var _top_spacer: Control
 var _picker_height := 0.0
 var _toggle_band: Control
 var _toggle_button: ActionButton
+var _next_button: ActionButton
 var _squad_wrapper: Control
 var _squad_inner: MarginContainer
 var _squad_sheet: SquadSheet
@@ -102,7 +108,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"move_back") or event.is_action_pressed(&"ui_down"):
 		if _in_squad:
 			_scroll_squad(1)
-		elif _index == TOGGLE_STOP and _squad_shown:
+		elif _index >= TOGGLE_STOP and _squad_shown:
 			_enter_squad()
 		else:
 			_move(1)
@@ -111,8 +117,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_squad()
 		else:
 			_leave("res://scenes/ui/full_game_pregame_screen.tscn")
-	elif _in_squad or _index == TOGGLE_STOP:
+	elif _in_squad:
 		return
+	elif _index >= TOGGLE_STOP:
+		# The two buttons share a row: left / right walk between them.
+		if event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"move_right"):
+			_index = NEXT_STOP
+			_refresh()
+		elif event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"move_left"):
+			_index = TOGGLE_STOP
+			_refresh()
 	elif event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"move_left"):
 		_cycle(-1)
 	elif event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"move_right"):
@@ -123,6 +137,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## down off the last one scrolls into the sheet, so wrapping would make
 ## "down" mean two different things.
 func _move(step: int) -> void:
+	if _index == NEXT_STOP:
+		_index = TOGGLE_STOP   # same row as the squad button
 	_index = clampi(_index + step, 0, TOGGLE_STOP)
 	if _index != TOGGLE_STOP and _index != _sheet_row:
 		_sheet_row = _index
@@ -237,11 +253,31 @@ func _on_toggle_input(event: InputEvent) -> void:
 		_toggle_squad()
 
 
-func _centre_toggle_button() -> void:
-	if not is_instance_valid(_toggle_button) or not is_instance_valid(_toggle_band):
+func _on_next_hovered() -> void:
+	if _in_squad:
 		return
-	_toggle_button.position = Vector2(
-		maxf((_toggle_band.size.x - _toggle_button.size.x) * 0.5, 0.0), 0.0)
+	_index = NEXT_STOP
+	_refresh()
+
+
+func _on_next_input(event: InputEvent) -> void:
+	if _busy:
+		return
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		_leave("res://scenes/ui/full_game_pregame_screen.tscn")
+
+
+## The SHOW/HIDE SQUAD and MATCH SETUP buttons, side by side as a pair
+## centred in the band.
+func _centre_toggle_button() -> void:
+	if not is_instance_valid(_toggle_button) or not is_instance_valid(_next_button) \
+			or not is_instance_valid(_toggle_band):
+		return
+	var total := _toggle_button.size.x + BUTTON_GAP + _next_button.size.x
+	var left := maxf((_toggle_band.size.x - total) * 0.5, 0.0)
+	_toggle_button.position = Vector2(left, 0.0)
+	_next_button.position = Vector2(left + _toggle_button.size.x + BUTTON_GAP, 0.0)
 
 
 # ── Build ────────────────────────────────────────────────────────────
@@ -345,8 +381,16 @@ func _build_toggle(parent: Control) -> void:
 	_toggle_button.gui_input.connect(_on_toggle_input)
 	_toggle_band.add_child(_toggle_button)
 
+	# The way on: MATCH SETUP is the next page (FullGamePregameScreen).
+	_next_button = ActionButton.new("MATCH SETUP")
+	_next_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_next_button.mouse_entered.connect(_on_next_hovered)
+	_next_button.gui_input.connect(_on_next_input)
+	_toggle_band.add_child(_next_button)
+
 	_toggle_band.resized.connect(_centre_toggle_button)
 	_toggle_button.resized.connect(_centre_toggle_button)
+	_next_button.resized.connect(_centre_toggle_button)
 	_centre_toggle_button()
 
 
@@ -383,6 +427,7 @@ func _refresh() -> void:
 		var club := _names[_picks[i]].to_upper()
 		_value_labels[i].text = "‹  %s  ›" % club if selected else club
 	_toggle_button.set_selected(_index == TOGGLE_STOP and not _in_squad)
+	_next_button.set_selected(_index == NEXT_STOP and not _in_squad)
 	_refresh_hints()
 
 
@@ -405,17 +450,18 @@ func _refresh_hints() -> void:
 		})
 		return
 	var on_toggle := _index == TOGGLE_STOP
+	var side_label := "Buttons" if _index >= TOGGLE_STOP else "Change club"
 	_hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: [
 			{"keys": "↑ / ↓", "label": "Select"},
-			{"keys": "← / →", "label": "Change club"},
+			{"keys": "← / →", "label": side_label},
 			{"keys": "T", "label": squad_label},
 			{"keys": "Enter", "label": squad_label if on_toggle else "Match setup"},
 			{"keys": "Esc", "label": "Back"},
 		],
 		InputManager.Device.GAMEPAD: [
 			{"keys": "D-Pad ↕", "label": "Select"},
-			{"keys": "D-Pad ↔", "label": "Change club"},
+			{"keys": "D-Pad ↔", "label": side_label},
 			{"keys": "RB", "label": squad_label},
 			{"keys": "A", "label": squad_label if on_toggle else "Match setup"},
 			{"keys": "B", "label": "Back"},
