@@ -123,6 +123,15 @@ var _reaction_timer := 0.0
 var _call_receiver: PlayerController = null
 var _call_frames := 0
 var _call_use_kick := false
+## Tuning.AI_PASS_LEAD, as a static so a dev check can flip it for one run
+## without editing the constant (the same shape as use_mark_cue_model).
+static var pass_lead := Tuning.AI_PASS_LEAD
+## The charge a pass kick winding up has been worked out to (-1 until the
+## first wind-up frame, when the receiver's distance is known), and the
+## receiver a committed pass kick is still being aimed at (null for a shot).
+var _call_charge := -1.0
+var _kick_receiver: PlayerController = null
+var _kick_charge_planned := 0.0
 
 ## A shot at goal squaring up: physics frames left turning onto the goal
 ## before the stance (Tuning.AI_SHOT_TURN_FRAMES), and the charge it will
@@ -160,6 +169,8 @@ func update(controller: PlayerController, delta: float) -> void:
 		_call_frames = 0
 		_call_receiver = null
 		_call_use_kick = false
+		_call_charge = -1.0
+		_kick_receiver = null
 		_shot_frames = 0
 
 	var pos := controller.global_position
@@ -311,18 +322,36 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 		if not is_instance_valid(_call_receiver):
 			_call_frames = 0
 			_call_use_kick = false
+			_call_charge = -1.0
 		else:
 			_call_frames -= 1
-			_move_toward(_call_receiver.global_position, pos,
-				0.35 if _call_use_kick else 0.0)
-			if _call_frames <= 0:
-				if _call_use_kick:
-					_commit_kick(Tuning.AI_PASS_KICK_CHARGE,
-						_call_receiver.global_position, 0.3)
-				else:
+			var wind_up := float(_call_frames) / float(Engine.physics_ticks_per_second)
+			var aim_at := _call_receiver.global_position
+			if _call_use_kick:
+				# Charge to the lead point once, on the first frame (the
+				# distance to settle it on is known now), then keep the
+				# point moving with the receiver through the turn and the hold.
+				var charge := Tuning.AI_PASS_KICK_CHARGE
+				if pass_lead:
+					if _call_charge < 0.0:
+						_call_charge = float(controller.pass_kick_for(_call_receiver, wind_up)["charge"])
+					charge = _call_charge
+					aim_at = controller.kick_lead_point(_call_receiver, charge,
+						wind_up + Tuning.KICK_CHARGE_TIME * charge)
+				_move_toward(aim_at, pos, 0.35)
+				if _call_frames <= 0:
+					_commit_kick(charge, aim_at, 0.3)
+					_kick_receiver = _call_receiver if pass_lead else null
+			else:
+				if pass_lead:
+					aim_at = controller.handball_lead_point(_call_receiver, wind_up)
+				_move_toward(aim_at, pos, 0.0)
+				if _call_frames <= 0:
 					_handball_pressed = true
+			if _call_frames <= 0:
 				_call_receiver = null
 				_call_use_kick = false
+				_call_charge = -1.0
 		return
 
 	if _shot_frames > 0:
@@ -334,6 +363,11 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 		return
 
 	if _kick_committed:
+		# A pass keeps leading its receiver through the hold: the point it
+		# aims at is where he'll be when the ball arrives, from now.
+		if is_instance_valid(_kick_receiver):
+			_kick_aim_point = controller.kick_lead_point(_kick_receiver,
+				_kick_charge_planned, maxf(_kick_hold_timer, 0.0))
 		_move_toward(_kick_aim_point, pos, _kick_hold_gait)
 		if _kick_hold_timer > 0.0:
 			_kick_pressed = true
@@ -544,8 +578,10 @@ func _lateral_target_z(pos: Vector3) -> float:
 
 func _commit_kick(charge_fraction: float, aim_point: Vector3, hold_gait: float) -> void:
 	_kick_committed = true
+	_kick_receiver = null   # a pass sets it right after; a shot has none
 	_kick_aim_point = aim_point
 	_kick_hold_gait = hold_gait
+	_kick_charge_planned = charge_fraction
 	_kick_hold_timer = Tuning.KICK_CHARGE_TIME * charge_fraction
 	_kick_pressed = true
 

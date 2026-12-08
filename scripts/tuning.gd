@@ -445,6 +445,28 @@ const KICK_AIM_ASSIST_STRENGTH := 6.0
 const KICK_AIM_ASSIST_CONE_DEG := 18.0
 const KICK_AIM_ASSIST_RANGE := 60.0
 
+# Lead passes (2026-12-09, FIFA's lead pass). A disposal at a receiver who is
+# running is aimed at where they will be when the ball gets there, not where
+# they are (PassLead): the time the ball takes (the action's wind-up to the
+# release plus the flight, from the real flight model) times their velocity.
+# The kick assist above used to home on the receiver's current spot, so a
+# runner was always passed behind. PASS_LEAD_ENABLED false brings that back
+# for a side-by-side playtest, for the human's assists and the AI's passes.
+# Every number here is an unplaytested feel guess.
+const PASS_LEAD_ENABLED := true
+const PASS_LEAD_MIN_SPEED := 2.0       # m/s: slower than this the receiver is treated as standing
+const PASS_LEAD_MAX_TIME := 2.5        # s of the receiver's run that a lead will bank on
+const PASS_LEAD_MAX_DISTANCE := 20.0   # m, the furthest a lead goes ahead of the receiver
+# Handball assist: the handball is aimed with the left stick (body facing if
+# it's neutral) at the instant of the press and can't be steered afterwards,
+# so a stick that's a little off a teammate misses them. Within this cone of
+# the stick the handball turns BLEND of the way onto the lead point (1 would
+# be a lock-on; the rest is the stick's own error, so a deliberate pass past
+# a teammate still goes past them).
+const PASS_ASSIST_HANDBALL_CONE_DEG := 28.0
+const PASS_ASSIST_HANDBALL_RANGE := 24.0
+const PASS_ASSIST_HANDBALL_BLEND := 0.85
+
 # Keyboard/mouse has no stick position for kick_charge_override() to read
 # (that's gamepad-only), so power comes from PlayerController._update_kick_
 # aim() instead: arrow up/down reads as a held rate over KICK_CHARGE_TIME,
@@ -2612,6 +2634,14 @@ const AI_DISPOSAL_W_FORWARD := 0.50    # weight: how far toward goal the pass ad
 const AI_DISPOSAL_W_OPEN := 0.35       # weight: how much room the receiver has (nearest opponent to them)
 const AI_DISPOSAL_W_DIST := 0.15       # weight: shorter is safer
 const AI_PASS_KICK_CHARGE := 0.55      # kick charge fraction for a pass to a teammate (a shot is charged to its distance: AI_SHOT_CARRY_PAST)
+# 2026-12-09: a pass kick is charged to the distance to the receiver's lead
+# point (PassLead; the old fixed 0.55 above reaches ~30 m whoever it's for)
+# and aimed at that point on every frame of the wind-up and the hold, so it
+# arrives where a running receiver will be. Off: the fixed charge, aimed at
+# where the receiver stands (the 2026-11-16 fix of this kind, charge only, was
+# reverted: it didn't move kick_turnover_check; this adds the lead).
+# Unplaytested; measured by ai_flow_check.
+const AI_PASS_LEAD := true
 const AI_AIM_TURN_FRAMES_HANDBALL := 2 # physics frames the body pre-turns onto a handball target before release
 const AI_AIM_TURN_FRAMES_KICK := 6     # ditto for a kick — longer, an AI kick's aim locks to body facing at stance start
 

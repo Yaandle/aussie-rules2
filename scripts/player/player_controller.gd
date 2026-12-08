@@ -530,6 +530,14 @@ var _kick_aim_yaw := 0.0
 ## stick had drifted to by then.
 var _handball_aim_dir := Vector3.FORWARD
 
+## The teammate a disposal would go to right now, and the point it is aimed
+## at (a lead, for a runner): set every physics tick for a human who is
+## carrying (_update_pass_target) and read by PassTargetMarker. Null for
+## everyone else, and for a human with nobody in the cone of the stick (or
+## of the kick aim in stance).
+var _pass_target: PlayerController = null
+var _pass_lead := Vector3.ZERO
+
 ## Where a HIT_OUT palms the ball, captured in _begin() on the RB press the
 ## same way _handball_aim_dir is — a ruck tap is aimed with Left stick
 ## ("tap direction = pass direction", user brief), not just punched
@@ -674,6 +682,7 @@ func _physics_process(delta: float) -> void:
 		_ragdoll_partner = null
 
 	_update_charge(delta)
+	_update_pass_target()
 	_update_marking(delta)
 	_update_ruck_contest(delta)
 	_update_bump(delta)
@@ -4913,10 +4922,10 @@ func _current_look_yaw() -> float:
 func _apply_aim_assist(delta: float) -> void:
 	if InputManager.device != InputManager.Device.GAMEPAD or _goal_set_shot_locked:
 		return
-	var target := _nearest_teammate_for_assist()
-	if target == null:
+	var pick := _pick_kick_receiver()
+	if pick.is_empty():
 		return
-	var to_target := target.global_position - _boot_point.global_position
+	var to_target: Vector3 = (pick.point as Vector3) - _boot_point.global_position
 	to_target.y = 0.0
 	if to_target.length_squared() < 0.0001:
 		return
@@ -4925,29 +4934,162 @@ func _apply_aim_assist(delta: float) -> void:
 	_kick_aim_yaw = lerp_angle(_kick_aim_yaw, target_yaw, k)
 
 
-## Nearest teammate within KICK_AIM_ASSIST_RANGE and KICK_AIM_ASSIST_CONE_
-## DEG of the *current* aim direction — cone gates it to "roughly where
-## you're already pointing", same spirit as P1's radius gate around the
-## cursor, adapted from screen-space pixels to a world-space angle since
-## there's no 2D cursor here to measure a pixel radius around.
-func _nearest_teammate_for_assist() -> PlayerController:
-	var aim_dir := _yaw_direction(_kick_aim_yaw)
-	var cone := deg_to_rad(Tuning.KICK_AIM_ASSIST_CONE_DEG)
-	var best: PlayerController = null
-	var best_dist := Tuning.KICK_AIM_ASSIST_RANGE
+## The teammate a kick at the current aim and charge would go to, with the
+## point to aim at: the nearest within KICK_AIM_ASSIST_RANGE whose lead point
+## (PassLead: where they'll be when the ball gets there, so a runner is
+## aimed ahead of) is within KICK_AIM_ASSIST_CONE_DEG of the *current* aim
+## direction. The cone gates it to "roughly where you're already pointing",
+## same spirit as P1's radius gate around the cursor, adapted from
+## screen-space pixels to a world-space angle. The cone is measured to the
+## lead point, so aiming at the space a runner is heading into still picks
+## him. Empty if nobody qualifies. The flight is read off the same flight
+## model the aiming line draws (KickTrajectory._simulate) at the live charge,
+## so the lead always matches the line on screen.
+func _pick_kick_receiver() -> Dictionary:
+	if _kick_trajectory == null:
+		return {}
+	var params := _kick_parameters(_kick_charge)
+	var points: Array[Vector3] = _kick_trajectory._simulate(params.origin, params.launch_velocity)
+	var origin: Vector3 = params.origin
+	var flight := func(distance: float) -> float:
+		return PassLead.kick_time(points, origin, distance)
+	return _pick_receiver(_yaw_direction(_kick_aim_yaw), Tuning.KICK_AIM_ASSIST_CONE_DEG,
+		Tuning.KICK_AIM_ASSIST_RANGE, flight, Tuning.action_contact_time(Tuning.Action.KICK))
+
+
+## Shared by the kick and handball picks: the nearest teammate (by the
+## distance to his lead point) inside `cone_deg` of `dir` and `max_range`.
+## `flight` maps a flat distance to the ball's flight time, `delay` is the
+## time from the press to the ball leaving the hand or boot.
+func _pick_receiver(dir: Vector3, cone_deg: float, max_range: float,
+		flight: Callable, delay: float) -> Dictionary:
+	var cone := deg_to_rad(cone_deg)
+	var best := {}
+	var best_dist := max_range
 	for other in PlayerRegistry.all():
-		if other == self or other.team != team:
+		if other == self or other.team != team or other.is_ragdolled():
 			continue
-		var to_other := other.global_position - global_position
-		to_other.y = 0.0
-		var dist := to_other.length()
+		var point := PassLead.lead_point(global_position, other.global_position,
+			other.velocity, flight, delay)
+		var to_point := point - global_position
+		to_point.y = 0.0
+		var dist := to_point.length()
 		if dist < 0.01 or dist > best_dist:
 			continue
-		if aim_dir.angle_to(to_other.normalized()) > cone:
+		if dir.angle_to(to_point / dist) > cone:
 			continue
 		best_dist = dist
-		best = other
+		best = {"mate": other, "point": point}
 	return best
+
+
+## Where the left stick points a handball (body facing if it's neutral),
+## flat and unit length. Read off the brain, not _wish_dir: standing on a
+## mark returns from movement before the stick is read, so _wish_dir there is
+## still the run you marked on and a handball off the mark went that way
+## whatever you held (found 2026-11-02 in the kicking-circuit drill, C's
+## handball to A).
+func _handball_stick_dir() -> Vector3:
+	var wish := _brain.wish_direction(self)
+	wish.y = 0.0
+	if wish.length_squared() > 0.0001:
+		return wish.normalized()
+	var forward := -global_transform.basis.z
+	forward.y = 0.0
+	return forward.normalized()
+
+
+## The teammate a handball in `stick_dir` would go to, with its lead point.
+func _pick_handball_receiver(stick_dir: Vector3) -> Dictionary:
+	var carried := Vector3(velocity.x, 0.0, velocity.z) * Tuning.DISPOSAL_MOMENTUM_TRANSFER
+	var flight := func(distance: float) -> float:
+		return PassLead.handball_time(distance, stick_dir, carried)
+	return _pick_receiver(stick_dir, Tuning.PASS_ASSIST_HANDBALL_CONE_DEG,
+		Tuning.PASS_ASSIST_HANDBALL_RANGE, flight,
+		Tuning.action_contact_time(Tuning.Action.HANDBALL))
+
+
+## A human's handball turned PASS_ASSIST_HANDBALL_BLEND of the way from the
+## stick onto the lead point of the teammate in its cone. Everyone else's
+## (an AI aims by turning onto its receiver, AIBrain._pass_to) is the stick
+## as given, and so is a handball with nobody in the cone.
+func _assisted_handball_dir(stick_dir: Vector3) -> Vector3:
+	if not (_brain is HumanBrain) or PassLead.handball_blend <= 0.0:
+		return stick_dir
+	var pick := _pick_handball_receiver(stick_dir)
+	if pick.is_empty():
+		return stick_dir
+	var to_point: Vector3 = (pick.point as Vector3) - global_position
+	to_point.y = 0.0
+	if to_point.length_squared() < 0.0001:
+		return stick_dir
+	return stick_dir.slerp(to_point.normalized(), PassLead.handball_blend).normalized()
+
+
+## Refreshes pass_target() / pass_lead_point(): in kick stance, the kick
+## pick; otherwise the handball pick off the stick. A human who is carrying
+## and on his feet only.
+func _update_pass_target() -> void:
+	_pass_target = null
+	if not (_brain is HumanBrain) or not is_carrying() or is_ragdolled() or _stun_timer > 0.0:
+		return
+	var pick := _pick_kick_receiver() if _charging else _pick_handball_receiver(_handball_stick_dir())
+	if pick.is_empty():
+		return
+	_pass_target = pick.mate
+	_pass_lead = pick.point
+
+
+## The teammate a disposal would go to right now, or null (PassTargetMarker).
+func pass_target() -> PlayerController:
+	return _pass_target if is_instance_valid(_pass_target) else null
+
+
+## Where that disposal is aimed: the teammate's lead point.
+func pass_lead_point() -> Vector3:
+	return _pass_lead
+
+
+## The charge and the point for a kick to `receiver` by a scripted kicker
+## (AIBrain): the charge that reaches the receiver's lead point by the same
+## flight model the aiming line draws, and that point. `release_delay` is
+## the time before the kick is struck, beyond the charge hold and the
+## action's own wind-up. Two passes of charge-then-lead settle it. With
+## PASS_LEAD_ENABLED off the point is where the receiver stands.
+func pass_kick_for(receiver: PlayerController, release_delay: float) -> Dictionary:
+	var point := receiver.global_position
+	var charge := Tuning.AI_PASS_KICK_CHARGE
+	for i in 2:
+		charge = charge_for_distance(Vector2(point.x - global_position.x,
+			point.z - global_position.z).length())
+		point = kick_lead_point(receiver, charge, release_delay + Tuning.KICK_CHARGE_TIME * charge)
+	return {"charge": charge, "point": point}
+
+
+## The lead point of `receiver` for a kick struck `release_delay` seconds
+## from now at `charge`: the hold still to run, plus the action's wind-up
+## to the boot meeting the ball, plus the flight. One flight simulation.
+func kick_lead_point(receiver: PlayerController, charge: float, release_delay: float) -> Vector3:
+	var params := _kick_parameters(charge, false)
+	var points: Array[Vector3] = _kick_trajectory._simulate(params.origin, params.launch_velocity)
+	var origin: Vector3 = params.origin
+	var flight := func(distance: float) -> float:
+		return PassLead.kick_time(points, origin, distance)
+	return PassLead.lead_point(global_position, receiver.global_position, receiver.velocity,
+		flight, release_delay + Tuning.action_contact_time(Tuning.Action.KICK))
+
+
+## The lead point of `receiver` for a handball this player throws
+## `release_delay` seconds from now (AIBrain's turn-then-release).
+func handball_lead_point(receiver: PlayerController, release_delay: float) -> Vector3:
+	var toward := receiver.global_position - global_position
+	toward.y = 0.0
+	var dir := toward.normalized() if toward.length_squared() > 0.0001 else -global_transform.basis.z
+	var carried := Vector3(velocity.x, 0.0, velocity.z) * Tuning.DISPOSAL_MOMENTUM_TRANSFER
+	var flight := func(distance: float) -> float:
+		return PassLead.handball_time(distance, dir, carried)
+	return PassLead.lead_point(global_position, receiver.global_position, receiver.velocity,
+		flight, release_delay + Tuning.action_contact_time(Tuning.Action.HANDBALL))
 
 
 func is_kick_aiming() -> bool:
@@ -5001,10 +5143,7 @@ func _begin(action: Tuning.Action) -> void:
 		# _wish_dir there is still the run you marked on and a handball off
 		# the mark went that way whatever you held (found 2026-11-02 in the
 		# kicking-circuit drill, C's handball to A).
-		var wish := _brain.wish_direction(self)
-		wish.y = 0.0
-		_handball_aim_dir = wish.normalized() if wish.length_squared() > 0.0001 \
-			else -global_transform.basis.z
+		_handball_aim_dir = _assisted_handball_dir(_handball_stick_dir())
 	elif action == Tuning.Action.HIT_OUT:
 		# Captured on the RB press so a ruckman can palm it to a runner
 		# rather than only straight off the body: the right stick for a
