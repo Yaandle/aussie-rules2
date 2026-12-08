@@ -23,6 +23,11 @@ extends PlayerBrain
 ## release (_pass_to), the same lead-the-release trick request_handball_to
 ## already used.
 
+## Emitted when a targeted disposal is committed: the handball pressed, or the
+## kick's stance started, at `receiver`. For dev checks (ai_flow_check) that
+## follow a pass to whoever gets it next; nothing in the game listens.
+signal pass_released(receiver: PlayerController, use_kick: bool)
+
 var ball: Ball
 var home_position := Vector3.ZERO
 var attack_direction := 1.0     ## +1 attacks +X (HOME's goal), -1 attacks -X
@@ -126,6 +131,12 @@ var _call_use_kick := false
 ## Tuning.AI_PASS_LEAD, as a static so a dev check can flip it for one run
 ## without editing the constant (the same shape as use_mark_cue_model).
 static var pass_lead := Tuning.AI_PASS_LEAD
+## Tuning.AI_OFFBALL_RUNS, as a static for the same reason.
+static var offball_runs := Tuning.AI_OFFBALL_RUNS
+## Counts down to the next lead-runner ranking, and the last answer.
+var _lead_timer := 0.0
+var _lead_runner := false
+var _lead_frame := -10
 ## The charge a pass kick winding up has been worked out to (-1 until the
 ## first wind-up frame, when the receiver's distance is known), and the
 ## receiver a committed pass kick is still being aimed at (null for a shot).
@@ -216,7 +227,7 @@ func update(controller: PlayerController, delta: float) -> void:
 		else:
 			_think_loose_ball(controller, pos, team)
 	elif holder.team == team:
-		_think_support(controller, pos)
+		_think_support(controller, holder, pos, delta)
 	else:
 		_think_defend(controller, holder, pos)
 
@@ -342,12 +353,14 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 				if _call_frames <= 0:
 					_commit_kick(charge, aim_at, 0.3)
 					_kick_receiver = _call_receiver if pass_lead else null
+					pass_released.emit(_call_receiver, true)
 			else:
 				if pass_lead:
 					aim_at = controller.handball_lead_point(_call_receiver, wind_up)
 				_move_toward(aim_at, pos, 0.0)
 				if _call_frames <= 0:
 					_handball_pressed = true
+					pass_released.emit(_call_receiver, false)
 			if _call_frames <= 0:
 				_call_receiver = null
 				_call_use_kick = false
@@ -533,7 +546,28 @@ static func _closest_approach(to_ball: Vector3, closing: Vector3) -> float:
 	return (to_ball + closing * t).length()
 
 
-func _think_support(controller: PlayerController, pos: Vector3) -> void:
+func _think_support(controller: PlayerController, holder: PlayerController, pos: Vector3,
+		delta: float) -> void:
+	if offball_runs and holder != controller:
+		# A brain that wasn't supporting last frame (it was chasing, defending
+		# or in a stoppage) starts fresh: no stale run, a ranking at once.
+		var frame := Engine.get_physics_frames()
+		if frame - _lead_frame > 2:
+			_lead_timer = 0.0
+			_lead_runner = false
+		_lead_frame = frame
+		_lead_timer -= delta
+		if _lead_timer <= 0.0:
+			# Staggered so a team's brains don't all re-rank on one frame.
+			_lead_timer = Tuning.AI_LEAD_RECHECK * randf_range(0.8, 1.2)
+			_lead_runner = _is_lead_runner(controller, holder, pos)
+		if _lead_runner:
+			var run_to := _lead_run_target(controller, holder, pos)
+			run_to += _spacing_push(controller, pos) * 0.5
+			_move_toward(run_to, pos, Tuning.AI_LEAD_GAIT)
+			return
+	else:
+		_lead_runner = false
 	var target := home_position.lerp(ball.global_position, Tuning.AI_SUPPORT_PULL)
 	# Half-weighted, not a full lean onto _lateral_target_z(pos) — a
 	# support run is already anchored between home_position and the ball;
@@ -544,6 +578,64 @@ func _think_support(controller: PlayerController, pos: Vector3) -> void:
 	# stack onto the same point.
 	target += _spacing_push(controller, pos)
 	_move_toward(target, pos, 0.6)
+
+
+## Is `mate_pos` somebody the carrier at `holder_pos` could be given a lead run:
+## far enough from him to be a real option, near enough to be in the play,
+## and not well behind him (a run goes forward).
+func _lead_candidate(mate_pos: Vector3, holder_pos: Vector3) -> bool:
+	var to_mate := mate_pos - holder_pos
+	to_mate.y = 0.0
+	var d := to_mate.length()
+	if d < Tuning.AI_LEAD_MIN_DIST or d > Tuning.AI_LEAD_MAX_DIST:
+		return false
+	return to_mate.x * attack_direction >= -Tuning.AI_LEAD_BEHIND_ALLOWANCE
+
+
+## The space the carrier's runners are sent to: straight ahead of him.
+func _lead_zone(holder: PlayerController) -> Vector3:
+	var h := holder.global_position
+	return Vector3(h.x + attack_direction * Tuning.AI_LEAD_AHEAD, 0.0, h.z)
+
+
+## True if this player is one of the AI_LEAD_RUNNERS candidates nearest the
+## space ahead of the carrier. Every brain works the same ranking out for
+## itself (no one tells anyone to run), so it is a pure function of where
+## everyone is, and the teams agree on who goes.
+func _is_lead_runner(controller: PlayerController, holder: PlayerController, pos: Vector3) -> bool:
+	var holder_pos := holder.global_position
+	if not _lead_candidate(pos, holder_pos) or controller.is_ruck_contestant() 			or controller.ruck_contest_locked():
+		return false
+	var zone := _lead_zone(holder)
+	var mine := Vector2(pos.x - zone.x, pos.z - zone.z).length()
+	var rank := 0
+	for mate in PlayerRegistry.all():
+		if mate == controller or mate == holder or mate.team != controller.team 				or mate.is_ragdolled():
+			continue
+		var mp := mate.global_position
+		if not _lead_candidate(mp, holder_pos):
+			continue
+		if Vector2(mp.x - zone.x, mp.z - zone.z).length() < mine:
+			rank += 1
+			if rank >= Tuning.AI_LEAD_RUNNERS:
+				return false
+	return true
+
+
+## Where a lead runner heads: AI_LEAD_AHEAD ahead of the carrier and
+## AI_LEAD_LATERAL out to the side he is already on (alternating by identity
+## if he is level with the carrier), shifted further out if an opponent is
+## on the spot, and kept inside the ground.
+func _lead_run_target(controller: PlayerController, holder: PlayerController, pos: Vector3) -> Vector3:
+	var zone := _lead_zone(holder)
+	var dz := pos.z - zone.z
+	var side := signf(dz) if absf(dz) > 0.5 else (1.0 if controller.get_instance_id() % 2 == 0 else -1.0)
+	var target := Vector3(zone.x, 0.0, zone.z + side * Tuning.AI_LEAD_LATERAL)
+	if _nearest_opponent_distance_to(controller, target) < Tuning.AI_PRESSURE_RADIUS:
+		target.z += side * Tuning.AI_LEAD_OPEN_SHIFT
+	target.x = clampf(target.x, -Tuning.FIELD_HALF_LENGTH + 6.0, Tuning.FIELD_HALF_LENGTH - 6.0)
+	target.z = clampf(target.z, -Tuning.FIELD_HALF_WIDTH + 5.0, Tuning.FIELD_HALF_WIDTH - 5.0)
+	return target
 
 
 func _think_defend(controller: PlayerController, holder: PlayerController, pos: Vector3) -> void:

@@ -2576,6 +2576,27 @@ const CHARACTER_TRANSITION_TIME := 0.3  # s, pixel-wipe cover/reveal duration
 const AI_KICK_RANGE := 45.0            # m from the goal line at which a carrier shoots (and only a shot in reach: AIBrain._shot_charge)
 const AI_PRESSURE_RADIUS := 4.0        # m opponent proximity that forces a quick disposal
 const AI_SUPPORT_PULL := 0.35          # 0..1, how far off-ball players drift toward the ball
+# Lead runs (2026-12-09, FIFA's off-ball movement). While a teammate has the
+# ball, the AI_LEAD_RUNNERS nearest the space ahead of him break for it
+# instead of drifting toward the ball, one to each side, so the carrier has
+# someone to give it to and PassLead has a runner to lead. A runner's target
+# is AI_LEAD_AHEAD metres ahead of the carrier and AI_LEAD_LATERAL to the side
+# he is already on (a further AI_LEAD_OPEN_SHIFT out if an opponent is on it),
+# and moves with the carrier, so a carrier on the run keeps his runners
+# running. Only a teammate between AI_LEAD_MIN_DIST and AI_LEAD_MAX_DIST of the
+# carrier and no more than AI_LEAD_BEHIND_ALLOWANCE behind him is a candidate.
+# Re-ranked every AI_LEAD_RECHECK seconds. AI_OFFBALL_RUNS false is the old
+# drift. All unplaytested feel guesses; measured by ai_flow_check.
+const AI_OFFBALL_RUNS := true
+const AI_LEAD_RUNNERS := 2
+const AI_LEAD_AHEAD := 16.0
+const AI_LEAD_LATERAL := 7.0
+const AI_LEAD_OPEN_SHIFT := 6.0
+const AI_LEAD_MIN_DIST := 8.0
+const AI_LEAD_MAX_DIST := 40.0
+const AI_LEAD_BEHIND_ALLOWANCE := 3.0
+const AI_LEAD_GAIT := 0.9
+const AI_LEAD_RECHECK := 0.4           # s
 
 ## Off by default, and not to be turned on in real matches without the
 ## user's say-so (NEXT_AGENT_MARKING_BRIEF.md (archived) Part 2.5). On, AIBrain
