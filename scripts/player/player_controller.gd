@@ -1097,7 +1097,13 @@ func _update_locomotion(delta: float) -> void:
 	# and the mark's full plant once the ball is about to arrive
 	# (_mark_safe_planted).
 	if _action != Tuning.Action.NONE:
-		target_speed *= Tuning.action_speed_scale(_action)
+		# A leap in the air is ballistic: the run's momentum carries it (jump
+		# probe 2026-12-08: a sprinter lost 1.9 m/s and a jogger over half
+		# their pace in the air, because the landing's speed cost was applied
+		# from take-off). The cost only applies on the ground, as the
+		# landing recovery it was written for.
+		if is_on_floor() or not Tuning.MARK_LEAP_KEEPS_MOMENTUM or _action != Tuning.Action.MARK_AGGRESSIVE:
+			target_speed *= Tuning.action_speed_scale(_action)
 	elif _charging:
 		target_speed *= Tuning.KICK_STANCE_SPEED_SCALE
 	elif _mark_readying:

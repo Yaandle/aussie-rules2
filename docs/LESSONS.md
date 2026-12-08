@@ -396,3 +396,5 @@ change should fit them.
   15 m (`scenes/dev/switch_audit.tscn`).
 
 - **contact_sweep's `hold` rows depend on object instance IDs (2026-12-08).** Idle life seeds its phase from `get_instance_id()`, so any change that shifts how many objects exist at load (a new script or autoload, even a refactor) moves those rows with no logic change. To check a change is neutral, set `rng.seed = 12345` in `PlayerAnimation._apply_idle_life` in both the clean tree and yours, run `cs.sh` on each and diff (the LOD change matched this way).
+
+- **`scenes/dev/jump_probe.tscn` measures the Y leap** (peak, air time, pace kept in the air and on landing, time back to pace). 2026-12-08: peak 0.85 m at 0.42 s, 0.83 s in the air, the action locks you out for 0.95 s. The cue probe (`mark_cue_harness -- probe`) catch count moves by one delivery with leap physics changes (20/27 gated before, 19/27 after the momentum change), so compare its per-delivery rows, not only the total.

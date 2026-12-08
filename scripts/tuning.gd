@@ -2014,6 +2014,9 @@ const MARK_SAFE_PLANT_TIME := 0.3          # s
 const MARK_SAFE_SPEED_SCALE := 0.30
 const MARK_RUNNING_SPEED_SCALE := 0.88
 const MARK_AGGRESSIVE_SPEED_SCALE := 0.45
+## The Aggressive leap keeps its run's pace in the air; MARK_AGGRESSIVE_SPEED_SCALE
+## only costs the landing (2026-12-08, jump pass). False restores the old drag.
+const MARK_LEAP_KEEPS_MOMENTUM := true
 
 # The vertical impulse a spectacular attempt launches with — real jump
 # physics through the same gravity/is_on_floor integration every other
