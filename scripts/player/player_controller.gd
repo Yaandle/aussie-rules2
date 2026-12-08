@@ -1402,6 +1402,36 @@ func take_knock(push: Vector3, b: float, hands := false, before := Vector3.INF,
 		_animation.react_to_contact(push, hands)
 
 
+## Dev hook (the Body Lab's poke, ScenarioRunner's "poke" event): a push of
+## `impulse` (N·s, world) on `bone`, `offset` from that body's centre, with
+## nobody there to have made it. The same hit dictionaries a real contact
+## builds: `fall` false is a knock on the feet (the upper body on physics,
+## as _knock_on_physics does it), true a whole-body fall at motor strength
+## `tone`. Returns false if this rig can't ragdoll. Nothing in a match calls
+## it; Phase 4 of docs/MOTOR_CONTROL_AUDIT.md turns the idea into a real
+## ContactEvent every contact goes through.
+func dev_poke(impulse: Vector3, bone: StringName, offset: Vector3, tone: float, fall: bool) -> bool:
+	var rig := get_node_or_null(^"Rig") as HumanoidRig
+	if not PlayerRagdoll.supported(rig):
+		return false
+	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var hit := {"impulse": impulse, "bone": bone, "contact_offset": offset, "mass_kg": body_mass,
+		"velocity": flat_velocity}
+	if fall:
+		hit["strength"] = tone
+		hit["body_share"] = Tuning.TACKLE_RAGDOLL_BODY_SHARE
+		return _begin_ragdoll(hit)
+	if _ragdoll == null:
+		_ragdoll = PlayerRagdoll.new(self, rig, _animation)
+	hit["tone"] = tone * stamina_tone()
+	hit["arms"] = not is_carrying()
+	if not _ragdoll.react(hit):
+		return false
+	if _animation != null:
+		_animation.clear_contact_reaction()
+	return true
+
+
 ## What a contact does to the velocity of the body it lands on (Tuning's
 ## "Direction from the angle of contact"). `relative` is the hitter's
 ## velocity relative to that body, `normal` the unit line from the hitter

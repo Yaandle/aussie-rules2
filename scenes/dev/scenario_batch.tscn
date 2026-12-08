@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/scenario_batch.gd" id="1_batch"]
+
+; Dev-only headless batch for the Body Lab's scenario sets (not on any menu):
+; runs data/scenarios/*.json through ScenarioRunner and writes or checks a
+; baseline. See the script header for the options and how to read it.
+
+[node name="ScenarioBatch" type="Node"]
+script = ExtResource("1_batch")

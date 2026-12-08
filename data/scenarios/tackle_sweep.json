@@ -1,0 +1,30 @@
+{
+	"name": "tackle_sweep",
+	"model": "6thbuild",
+	"run_in": 75,
+	"watch": 300,
+	"tolerance": {"angle": 12.0, "spin": 0.35, "distance": 0.6},
+	"scenarios": [
+		{"id": "lunge_run_000", "event": "lunge", "carrier": {"gait": 1.0}, "tackler": {"from": 0, "gait": 1.0}},
+		{"id": "lunge_run_045", "event": "lunge", "carrier": {"gait": 1.0}, "tackler": {"from": 45, "gait": 1.0}},
+		{"id": "lunge_run_090", "event": "lunge", "carrier": {"gait": 1.0}, "tackler": {"from": 90, "gait": 1.0}},
+		{"id": "lunge_run_135", "event": "lunge", "carrier": {"gait": 1.0}, "tackler": {"from": 135, "gait": 1.0}},
+		{"id": "lunge_run_180", "event": "lunge", "carrier": {"gait": 1.0}, "tackler": {"from": 180, "gait": 1.0}},
+		{"id": "lunge_run_225", "event": "lunge", "carrier": {"gait": 1.0}, "tackler": {"from": 225, "gait": 1.0}},
+		{"id": "lunge_run_270", "event": "lunge", "carrier": {"gait": 1.0}, "tackler": {"from": 270, "gait": 1.0}},
+		{"id": "lunge_run_315", "event": "lunge", "carrier": {"gait": 1.0}, "tackler": {"from": 315, "gait": 1.0}},
+		{"id": "lunge_stand_000", "event": "lunge", "carrier": {"gait": 0.0}, "tackler": {"from": 0, "gait": 1.0}},
+		{"id": "lunge_stand_090", "event": "lunge", "carrier": {"gait": 0.0}, "tackler": {"from": 90, "gait": 1.0}},
+		{"id": "lunge_stand_180", "event": "lunge", "carrier": {"gait": 0.0}, "tackler": {"from": 180, "gait": 1.0}},
+		{"id": "lunge_jog_b30_090", "event": "lunge", "carrier": {"bearing": 30, "gait": 0.6}, "tackler": {"from": 90, "gait": 0.7}},
+		{"id": "sling_run_000", "event": "sling", "carrier": {"gait": 1.0}, "tackler": {"from": 0, "gait": 1.0}},
+		{"id": "sling_run_090", "event": "sling", "carrier": {"gait": 1.0}, "tackler": {"from": 90, "gait": 1.0}},
+		{"id": "bump_run_000", "event": "bump", "carrier": {"gait": 1.0}, "tackler": {"from": 0, "gait": 0.7}},
+		{"id": "bump_run_090", "event": "bump", "carrier": {"gait": 1.0}, "tackler": {"from": 90, "gait": 0.7}},
+		{"id": "bump_miss_000", "event": "bump_miss", "carrier": {"gait": 1.0}, "tackler": {"from": 0, "gait": 1.0}},
+		{"id": "lunge_run_000_100v80", "event": "lunge", "carrier": {"gait": 1.0, "mass": 100}, "tackler": {"from": 0, "gait": 1.0, "mass": 80}},
+		{"id": "lunge_run_000_65v90", "event": "lunge", "carrier": {"gait": 1.0, "mass": 65}, "tackler": {"from": 0, "gait": 1.0, "mass": 90}},
+		{"id": "sling_jog_000", "event": "sling", "carrier": {"gait": 0.6}, "tackler": {"from": 0, "gait": 1.0}},
+		{"id": "sling_run_000_t06", "event": "sling", "carrier": {"gait": 1.0}, "tackler": {"from": 0, "gait": 0.6}}
+	]
+}
