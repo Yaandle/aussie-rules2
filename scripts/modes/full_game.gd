@@ -168,6 +168,7 @@ func _ready() -> void:
 	add_child(_controlled_ring)
 	_switch_marker = SwitchTargetMarker.new()
 	add_child(_switch_marker)
+	add_child(PassTargetMarker.new())
 	_call_cue = CallForBallCue.new()
 	add_child(_call_cue)
 

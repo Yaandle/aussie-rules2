@@ -41,6 +41,7 @@ const SECTIONS := [
 		&"ring_thickness"]},
 	{"title": "MARKING", "keys": [&"mark_cue_letter", &"mark_cue_ring", &"mark_assist"]},
 	{"title": "BALL DROP", "keys": [&"ball_drop", &"ball_drop_colour", &"ball_drop_size"]},
+	{"title": "PASS TARGET", "keys": [&"pass_target", &"pass_target_colour"]},
 ]
 ## Keys shown as preset cards rather than a cycling row, with each
 ## option's one-line description.

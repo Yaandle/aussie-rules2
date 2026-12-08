@@ -280,6 +280,9 @@ const HUD_OPTIONS := {
 	&"ball_drop_colour": {"label": "COLOUR",
 		"options": ["DEFAULT", "WHITE", "YELLOW", "GREEN", "ORANGE", "PINK"], "default": 0},
 	&"ball_drop_size": {"label": "SIZE", "options": ["SMALL", "MEDIUM", "LARGE"], "default": 1},
+	&"pass_target": {"label": "PASS TARGET", "options": ["OFF", "ON"], "default": 1},
+	&"pass_target_colour": {"label": "COLOUR",
+		"options": ["YELLOW", "WHITE", "GREEN", "ORANGE", "CYAN", "PINK"], "default": 0},
 }
 
 ## The colour each *_colour option's name stands for. GREEN is the kick
