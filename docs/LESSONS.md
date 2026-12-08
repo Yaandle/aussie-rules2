@@ -255,9 +255,11 @@ change should fit them.
 - **The game isn't tick-rate invariant (2026-12-08).** The same tackle set at
   `Engine.physics_ticks_per_second = 240` (scenario_batch `--hz=240`) changes
   outcomes (the head-on Lunge fall -> stand, four carriers stay up) and cuts the
-  worst joint overshoot from 38 to 11 degrees. Per-tick code (motor gains, the
-  balance assist, hand-offs) sees four times the ticks as well as the solver, so
-  don't read that as "the solver needs 240 Hz" without separating them.
+  worst joint overshoot from 38 to 11 degrees. Four constants are a share
+  closed per tick, not per second (`MOTOR_GAIN`, `UPRIGHT_GAIN`,
+  `TACKLE_WRAP_GAIN`, and `TACKLE_RAGDOLL_BUILD_FRAMES` in frames), so a faster
+  tick is a stiffer body. Read from the code, not measured; not pursued, the
+  game stays at 60 Hz. Rescale those four before trusting any other rate.
 - **Stepping exactly one physics tick (2026-12-08):** a paused tree stops the
   physics server, so a node set to ALWAYS and first in the tree (`BodyLab.Gate`)
   unpauses at the start of a tick and pauses at the start of the next, before

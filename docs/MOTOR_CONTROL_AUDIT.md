@@ -236,10 +236,17 @@ Ragdoll Lab stay until you have played the Body Lab (decision 3).
   same 21 cases): carriers down 13 of 20 (17 at 60 Hz), tacklers 8 of 12 (10);
   worst joint overshoot 11° / 9° (38° / 42°); worst `hip_back` 40° / 37° (60° /
   54°); and one *outcome* flips, the head-on even-pace Lunge, fall -> stand.
-  So F7 holds: the 60 Hz tick shapes what the sweeps measured. **Not yet
-  attributed:** the game's own per-tick code (motor gains, balance assist,
-  hand-offs) sees four times the ticks as well as the solver, so this is not
-  yet "the solver needs 240 Hz". Phase 2 separates the two before deciding 120 Hz.
+  So the 60 Hz tick shapes what the sweeps measured. **Why, from reading the
+  code (not measured):** four numbers are a share of a gap closed *per tick*,
+  not per second: `MOTOR_GAIN` 0.7 and `UPRIGHT_GAIN` 0.35 in `PhysicsRagdoll`,
+  `TACKLE_WRAP_GAIN` 0.5, and `TACKLE_RAGDOLL_BUILD_FRAMES` 2 (a frame count).
+  At 240 Hz each closes its gap four times as often a second, so the body is
+  stiffer, which fits the smaller joint overshoots. So the table says more
+  about those gains than about the solver. **Closed 2026-12-08:** I stopped
+  here on your call that running at other rates isn't relevant. The game stays
+  at 60 Hz; `--hz` and the lab's rate buttons stay as tools, uncompensated.
+  If it ever matters, rescale the four (`1 - (1 - g)^(60/hz)`, and frames by
+  hz/60), leave 60 Hz untouched, and rerun the table.
 - Observation, found while building it: a running body's margin of stability
   is negative by nature (the extrapolated centre is ~3 m ahead of the feet and
   the next step catches it), so the margin reads as stability only for a
@@ -400,9 +407,8 @@ it becomes much smaller to split).
    back. RULES_REFERENCE §3 holds either way (no roll): a run repeats from
    the same start, though not bit for bit across code changes (LESSONS), so
    the sweeps compare within a tolerance, not exactly.
-2. **120 Hz.** Phase 1 produces the 60 vs 240 Hz table. Do you want the game
-   to move to 120 Hz if the table says the controller needs it, and what
-   p95 frame time would you accept to pay for it?
+2. **120 Hz.** Closed 2026-12-08: not pursued, the game stays at 60 Hz (see
+   the Status block's 60 vs 240 Hz note for what would have to change).
 3. **Merge the Viewer's CONTESTS and the Ragdoll Lab** into one Body Lab,
    keeping LOCOMOTION, ACTIONS, SEQUENCES and MARK DELIVERY where they are
    for now? (Recommended: yes. Mark delivery is its own large thing and can
