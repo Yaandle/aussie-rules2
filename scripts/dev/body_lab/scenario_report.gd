@@ -23,7 +23,7 @@ const RULES := {
 	"b": "small", "drive": "distance",
 	"along": "distance", "across": "distance", "get_up_t": "time",
 	"start": "spin", "speed": "spin", "spin": "spin", "hip_back": "angle", "joint_over": "angle",
-	"margin_min": "distance", "margin_neg_s": "time", "unsupported_s": "time",
+	"margin_min": "distance", "margin_neg_s": "time", "unsupported_s": "time", "reaction_s": "time",
 	"lean_max": "angle", "hips_min": "distance", "slip_max": "distance", "feet_down_min": "exact",
 }
 
@@ -46,6 +46,9 @@ static func legacy_rows(runs: Array) -> Dictionary:
 		var outcome := run.outcome()
 		line += " -> %s (drive %+.1f, b %.2f)" % [outcome.get("outcome", "-"),
 			float(outcome.get("drive", NAN)), float(outcome.get("b", NAN))]
+		if sc.event() == &"poke":
+			# Nobody makes a poke: the case's own name, and its carrier's pace.
+			line = "%-5s %s" % [sc.event(), sc.id().trim_prefix("poke_")]
 		for tag: StringName in [&"c", &"t"]:
 			line += " | " + _describe(run, tag, totals)
 		rows.append(line)

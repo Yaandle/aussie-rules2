@@ -1,0 +1,37 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/body_lab/body_lab.gd" id="1_lab"]
+[ext_resource type="Environment" path="res://materials/dev_studio_environment.tres" id="2_env"]
+
+; Dev-only Body Lab (docs/MOTOR_CONTROL_AUDIT.md, Phase 1): real players run
+; in and meet in a scenario from data/scenarios, with a transport (pause, step
+; a tick, slow, 60/120/240 Hz) and overlays for the body's balance. Not on any
+; menu: open it from the animation viewer's BODY LAB button, or F6 here. All
+; but the environment, light, camera and overlay shell is built in code by
+; body_lab.gd.
+
+[node name="BodyLab" type="Node3D"]
+script = ExtResource("1_lab")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("2_env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8993, 0.2622, -0.3499, 0, 0.8002, 0.5998, 0.4372, -0.5394, 0.7197, 0, 40, 0)
+light_energy = 0.85
+shadow_enabled = true
+shadow_blur = 2.0
+directional_shadow_max_distance = 20.0
+
+[node name="Camera3D" type="Camera3D" parent="."]
+fov = 55.0
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="UI" type="Control" parent="Overlay"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

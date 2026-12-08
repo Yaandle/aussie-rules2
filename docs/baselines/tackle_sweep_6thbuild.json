@@ -6,12 +6,13 @@
 			"c": {
 				"kind": "-",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 1.02,
+					"lean_max": 10.6,
+					"margin_min": -2.589,
+					"margin_neg_s": 0.53,
+					"reaction_s": 0.0,
+					"slip_max": 5.32,
 					"unsupported_s": 0.0
 				}
 			},
@@ -28,12 +29,13 @@
 				"joint_over": 4.6,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.99,
+					"lean_max": 24.2,
+					"margin_min": -1.991,
+					"margin_neg_s": 0.35,
+					"reaction_s": 0.83,
+					"slip_max": 3.91,
 					"unsupported_s": 0.0
 				},
 				"speed": 4.7,
@@ -53,12 +55,13 @@
 				"joint_over": 20.0,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.17,
+					"lean_max": 90.7,
+					"margin_min": -9.868,
+					"margin_neg_s": 1.83,
+					"reaction_s": 1.42,
+					"slip_max": 3.27,
 					"unsupported_s": 0.0
 				},
 				"speed": 6.9,
@@ -79,12 +82,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.19,
+					"lean_max": 97.8,
+					"margin_min": -1.707,
+					"margin_neg_s": 1.03,
+					"reaction_s": 1.15,
+					"slip_max": 2.82,
+					"unsupported_s": 0.52
 				},
 				"speed": 6.1,
 				"spin": 22.5,
@@ -104,12 +108,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.22,
+					"lean_max": 107.0,
+					"margin_min": -11.406,
+					"margin_neg_s": 1.6,
+					"reaction_s": 1.62,
+					"slip_max": 10.7,
+					"unsupported_s": 0.43
 				},
 				"speed": 12.5,
 				"spin": 37.3,
@@ -129,12 +134,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.11,
+					"lean_max": 97.2,
+					"margin_min": -2.424,
+					"margin_neg_s": 1.77,
+					"reaction_s": 1.4,
+					"slip_max": 5.13,
+					"unsupported_s": 0.02
 				},
 				"speed": 8.5,
 				"spin": 37.7,
@@ -155,12 +161,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.19,
+					"lean_max": 97.3,
+					"margin_min": -1.458,
+					"margin_neg_s": 1.4,
+					"reaction_s": 1.18,
+					"slip_max": 4.07,
+					"unsupported_s": 0.18
 				},
 				"speed": 6.9,
 				"spin": 29.7,
@@ -182,12 +189,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.17,
+					"lean_max": 100.0,
+					"margin_min": -1.925,
+					"margin_neg_s": 1.42,
+					"reaction_s": 1.37,
+					"slip_max": 4.53,
+					"unsupported_s": 0.33
 				},
 				"speed": 7.5,
 				"spin": 19.5,
@@ -207,12 +215,13 @@
 				"joint_over": 38.4,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.2,
+					"lean_max": 106.3,
+					"margin_min": -11.019,
+					"margin_neg_s": 1.38,
+					"reaction_s": 1.12,
+					"slip_max": 7.56,
 					"unsupported_s": 0.0
 				},
 				"speed": 11.0,
@@ -226,12 +235,13 @@
 			"t": {
 				"kind": "-",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.61,
+					"lean_max": 43.8,
+					"margin_min": -3.565,
+					"margin_neg_s": 1.23,
+					"reaction_s": 0.0,
+					"slip_max": 5.88,
 					"unsupported_s": 0.0
 				}
 			}
@@ -249,12 +259,13 @@
 				"joint_over": 0.9,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.96,
+					"lean_max": 43.8,
+					"margin_min": -3.05,
+					"margin_neg_s": 0.18,
+					"reaction_s": 0.92,
+					"slip_max": 1.29,
 					"unsupported_s": 0.0
 				},
 				"speed": 2.2,
@@ -266,14 +277,15 @@
 			"label": "lunge running from 0° 100/80 kg",
 			"outcome": "stand",
 			"t": {
-				"kind": "-",
+				"kind": "knock",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 1.02,
+					"lean_max": 38.5,
+					"margin_min": -2.454,
+					"margin_neg_s": 0.68,
+					"reaction_s": 1.72,
+					"slip_max": 16.99,
 					"unsupported_s": 0.0
 				}
 			}
@@ -291,12 +303,13 @@
 				"joint_over": 12.2,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.21,
+					"lean_max": 111.7,
+					"margin_min": -11.034,
+					"margin_neg_s": 1.52,
+					"reaction_s": 1.12,
+					"slip_max": 7.39,
 					"unsupported_s": 0.0
 				},
 				"speed": 13.0,
@@ -310,12 +323,13 @@
 			"t": {
 				"kind": "-",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.61,
+					"lean_max": 43.8,
+					"margin_min": -3.565,
+					"margin_neg_s": 1.23,
+					"reaction_s": 0.0,
+					"slip_max": 5.88,
 					"unsupported_s": 0.0
 				}
 			}
@@ -334,12 +348,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.15,
+					"lean_max": 104.2,
+					"margin_min": -2.269,
+					"margin_neg_s": 1.52,
+					"reaction_s": 1.43,
+					"slip_max": 7.79,
+					"unsupported_s": 0.32
 				},
 				"speed": 11.8,
 				"spin": 82.3,
@@ -352,12 +367,13 @@
 			"t": {
 				"kind": "-",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.61,
+					"lean_max": 43.8,
+					"margin_min": -3.493,
+					"margin_neg_s": 1.25,
+					"reaction_s": 0.0,
+					"slip_max": 16.15,
 					"unsupported_s": 0.0
 				}
 			}
@@ -376,12 +392,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.1,
+					"lean_max": 95.8,
+					"margin_min": -2.31,
+					"margin_neg_s": 1.55,
+					"reaction_s": 1.35,
+					"slip_max": 8.39,
+					"unsupported_s": 0.2
 				},
 				"speed": 12.3,
 				"spin": 40.1,
@@ -403,12 +420,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.11,
+					"lean_max": 101.0,
+					"margin_min": -2.022,
+					"margin_neg_s": 1.25,
+					"reaction_s": 1.35,
+					"slip_max": 6.23,
+					"unsupported_s": 0.5
 				},
 				"speed": 10.4,
 				"spin": 24.4,
@@ -429,12 +447,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.25,
+					"lean_max": 69.3,
+					"margin_min": -10.947,
+					"margin_neg_s": 1.35,
+					"reaction_s": 1.38,
+					"slip_max": 8.62,
+					"unsupported_s": 0.07
 				},
 				"speed": 8.6,
 				"spin": 20.4,
@@ -456,12 +475,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.34,
+					"lean_max": 71.5,
+					"margin_min": -11.57,
+					"margin_neg_s": 0.95,
+					"reaction_s": 1.15,
+					"slip_max": 7.64,
+					"unsupported_s": 0.12
 				},
 				"speed": 7.9,
 				"spin": 47.2,
@@ -482,12 +502,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.21,
+					"lean_max": 73.3,
+					"margin_min": -10.107,
+					"margin_neg_s": 1.72,
+					"reaction_s": 1.62,
+					"slip_max": 8.43,
+					"unsupported_s": 0.32
 				},
 				"speed": 8.4,
 				"spin": 23.0,
@@ -508,12 +529,13 @@
 				"joint_over": 17.8,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.2,
+					"lean_max": 72.0,
+					"margin_min": -10.445,
+					"margin_neg_s": 2.0,
+					"reaction_s": 1.62,
+					"slip_max": 8.38,
 					"unsupported_s": 0.0
 				},
 				"speed": 8.8,
@@ -535,12 +557,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.21,
+					"lean_max": 86.6,
+					"margin_min": -10.868,
+					"margin_neg_s": 1.93,
+					"reaction_s": 1.62,
+					"slip_max": 8.56,
+					"unsupported_s": 0.1
 				},
 				"speed": 9.5,
 				"spin": 21.0,
@@ -562,12 +585,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.19,
+					"lean_max": 96.9,
+					"margin_min": -10.412,
+					"margin_neg_s": 1.98,
+					"reaction_s": 1.62,
+					"slip_max": 7.33,
+					"unsupported_s": 0.05
 				},
 				"speed": 8.4,
 				"spin": 31.7,
@@ -588,12 +612,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.18,
+					"lean_max": 96.2,
+					"margin_min": -2.251,
+					"margin_neg_s": 1.63,
+					"reaction_s": 1.57,
+					"slip_max": 9.13,
+					"unsupported_s": 0.33
 				},
 				"speed": 10.4,
 				"spin": 43.0,
@@ -615,12 +640,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.18,
+					"lean_max": 97.4,
+					"margin_min": -10.919,
+					"margin_neg_s": 1.5,
+					"reaction_s": 1.42,
+					"slip_max": 6.2,
+					"unsupported_s": 0.33
 				},
 				"speed": 10.5,
 				"spin": 34.7,
@@ -641,12 +667,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.14,
+					"lean_max": 98.1,
+					"margin_min": -2.251,
+					"margin_neg_s": 1.78,
+					"reaction_s": 1.62,
+					"slip_max": 8.86,
+					"unsupported_s": 0.23
 				},
 				"speed": 12.3,
 				"spin": 44.5,
@@ -659,12 +686,13 @@
 			"t": {
 				"kind": "-",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.61,
+					"lean_max": 43.8,
+					"margin_min": -3.492,
+					"margin_neg_s": 1.23,
+					"reaction_s": 0.0,
+					"slip_max": 16.15,
 					"unsupported_s": 0.0
 				}
 			}
@@ -683,12 +711,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.04,
+					"lean_max": 90.0,
+					"margin_min": -9.766,
+					"margin_neg_s": 1.28,
+					"reaction_s": 1.15,
+					"slip_max": 4.72,
+					"unsupported_s": 0.25
 				},
 				"speed": 10.1,
 				"spin": 46.1,
@@ -710,12 +739,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.23,
+					"lean_max": 109.7,
+					"margin_min": -6.451,
+					"margin_neg_s": 0.82,
+					"reaction_s": 1.28,
+					"slip_max": 4.16,
+					"unsupported_s": 0.87
 				},
 				"speed": 9.5,
 				"spin": 26.7,
@@ -735,12 +765,13 @@
 				"joint_over": 14.4,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.19,
+					"lean_max": 94.9,
+					"margin_min": -1.968,
+					"margin_neg_s": 1.48,
+					"reaction_s": 1.13,
+					"slip_max": 3.99,
 					"unsupported_s": 0.0
 				},
 				"speed": 7.9,
@@ -762,12 +793,13 @@
 				"joint_over": 14.1,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.19,
+					"lean_max": 92.0,
+					"margin_min": -4.795,
+					"margin_neg_s": 2.02,
+					"reaction_s": 1.62,
+					"slip_max": 4.59,
 					"unsupported_s": 0.0
 				},
 				"speed": 8.8,
@@ -788,12 +820,13 @@
 				"joint_over": 14.5,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.16,
+					"lean_max": 99.2,
+					"margin_min": -1.571,
+					"margin_neg_s": 1.47,
+					"reaction_s": 1.12,
+					"slip_max": 4.71,
 					"unsupported_s": 0.0
 				},
 				"speed": 6.4,
@@ -816,12 +849,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.35,
+					"lean_max": 111.1,
+					"margin_min": -12.501,
+					"margin_neg_s": 0.97,
+					"reaction_s": 1.3,
+					"slip_max": 5.86,
+					"unsupported_s": 0.38
 				},
 				"speed": 6.4,
 				"spin": 16.6,
@@ -842,12 +876,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.14,
+					"lean_max": 97.0,
+					"margin_min": -1.709,
+					"margin_neg_s": 1.13,
+					"reaction_s": 1.22,
+					"slip_max": 2.82,
+					"unsupported_s": 0.47
 				},
 				"speed": 10.0,
 				"spin": 34.2,
@@ -858,14 +893,15 @@
 			"label": "sling running from 0°",
 			"outcome": "sling",
 			"t": {
-				"kind": "-",
+				"kind": "knock",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.92,
+					"lean_max": 38.2,
+					"margin_min": -1.991,
+					"margin_neg_s": 0.92,
+					"reaction_s": 0.77,
+					"slip_max": 13.9,
 					"unsupported_s": 0.0
 				}
 			}
@@ -883,12 +919,13 @@
 				"joint_over": 1.2,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.94,
+					"lean_max": 21.2,
+					"margin_min": -2.021,
+					"margin_neg_s": 0.18,
+					"reaction_s": 0.92,
+					"slip_max": 1.02,
 					"unsupported_s": 0.0
 				},
 				"speed": 2.3,
@@ -900,14 +937,15 @@
 			"label": "sling running from 0°",
 			"outcome": "stand",
 			"t": {
-				"kind": "-",
+				"kind": "knock",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 1.02,
+					"lean_max": 41.2,
+					"margin_min": -2.454,
+					"margin_neg_s": 0.57,
+					"reaction_s": 1.72,
+					"slip_max": 17.1,
 					"unsupported_s": 0.0
 				}
 			}
@@ -925,12 +963,13 @@
 				"joint_over": 1.9,
 				"kind": "fall",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.91,
+					"lean_max": 52.8,
+					"margin_min": -3.62,
+					"margin_neg_s": 0.28,
+					"reaction_s": 0.92,
+					"slip_max": 3.26,
 					"unsupported_s": 0.0
 				},
 				"speed": 3.0,
@@ -942,14 +981,15 @@
 			"label": "sling running from 0°",
 			"outcome": "stand",
 			"t": {
-				"kind": "-",
+				"kind": "knock",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 1.05,
+					"lean_max": 38.2,
+					"margin_min": -2.505,
+					"margin_neg_s": 0.6,
+					"reaction_s": 1.72,
+					"slip_max": 16.59,
 					"unsupported_s": 0.0
 				}
 			}
@@ -968,12 +1008,13 @@
 				"kind": "fall",
 				"obs": {
 					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
-					"unsupported_s": 0.0
+					"hips_min": 0.19,
+					"lean_max": 98.7,
+					"margin_min": -2.268,
+					"margin_neg_s": 1.5,
+					"reaction_s": 1.3,
+					"slip_max": 8.08,
+					"unsupported_s": 0.2
 				},
 				"speed": 8.6,
 				"spin": 26.8,
@@ -984,14 +1025,15 @@
 			"label": "sling running from 90°",
 			"outcome": "sling",
 			"t": {
-				"kind": "-",
+				"kind": "knock",
 				"obs": {
-					"feet_down_min": 0.0,
-					"hips_min": 0.0,
-					"lean_max": 0.0,
-					"margin_min": null,
-					"margin_neg_s": 0.0,
-					"slip_max": 0.0,
+					"feet_down_min": 1.0,
+					"hips_min": 0.92,
+					"lean_max": 48.4,
+					"margin_min": -2.194,
+					"margin_neg_s": 0.93,
+					"reaction_s": 0.77,
+					"slip_max": 14.23,
 					"unsupported_s": 0.0
 				}
 			}

@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/body_lab_check.gd" id="1_check"]
+
+; Dev-only headless check of the Body Lab's transport (not on any menu).
+; See the script header for how to run it.
+
+[node name="BodyLabCheck" type="Node"]
+script = ExtResource("1_check")

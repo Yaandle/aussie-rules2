@@ -322,6 +322,15 @@ Pick `8THBUILD`. Before/after strips: `docs/review/8thbuild/motion_before.png` a
 - [ ] **Highlights only by default (2026-12-08):** export a full match's highlights with the new ALSO EXPORT THE FULL MATCH row left off: it finishes in a fraction of the old time, highlight.mp4 still has every goal, mark and tackle with its lead-in and tail, and match_video.json says highlights_only. Turn the row on and export again: the whole dead-time-cut match renders as before.
 - [ ] **Animation LOD (2026-12-08):** play a full match, then in FULL SIDE and in chase look at players far from the camera (35 m and 70 m): they should run and turn normally, with no stutter you can see and no pose pop as they come closer or get involved in play. Windowed 1080p p95 frame went from about 23-24 ms to 16-19 ms in a scripted run. `Tuning.ANIM_LOD_ENABLED` turns it off to compare.
 
+## Body Lab (2026-12-08, dev tool, docs/MOTOR_CONTROL_AUDIT.md Phase 1)
+
+- [ ] **Opens and reads:** animation viewer > BODY LAB. A Lunge from the right on two running players plays on its own, the camera sits side-on to the hit and keeps the pair in the clear space (right of the panel, above the plots), and the menu scrolls rather than running off a short window. Say what is hard to read.
+- [ ] **Transport:** Space plays and pauses, `.` steps exactly one tick (watch the TICK card go up by one), STOP BEFORE CONTACT then `.` is the tick of the hit, 0.1x and 0.25x slow it. Headless says a step is one physics tick; what I can't judge is whether the animation looks right one tick at a time.
+- [ ] **Review:** pause, press `,` several times or click/drag in the plots: the bodies go back to what they were doing (the skin, not just the lines), and Space or `.` carries on from where you left it. Say if a pose looks wrong or the live end doesn't resume cleanly.
+- [ ] **Balance overlay:** the green or red plate under the planted feet, the diamond (where the body is heading) and the cross with its drop line. Standing and still, the diamond should sit inside a green plate; at a run it is red by nature. Does the plate go red when a standing body is pushed past its feet? (POKE, CHEST, 260-420 N·s from the front.)
+- [ ] **Plots and the reference:** PIN RUN, then change TACKLER weight, a gait, or 60 / 240 Hz: the grey line is the pinned run lined up at the contact. EXPORT writes `user://body_lab/<id>_<hz>hz.json`.
+- [ ] **Poke:** POKE with HEAD, CHEST, HIPS, THIGH and WHOLE-BODY FALL, from front, side and behind. A chest push of 420 N·s on a standing player leans them only about 3 degrees at full tone: is that the stagger you expect, or too stiff? (This is the existing knock model, shown honestly.)
+
 ## Marking pass (2026-12-08)
 
 - [ ] **Mark cue toggles:** settings > HUD style > MARKING: MARK CUE (A / X / Y) and TIMING RING each switch off on their own. With the ring off there is no closing circle and no "now" pulse in the pad; with the letter off the A/X/Y letter is gone; both off hides the cue. Catching a mark must not change either way (display only).

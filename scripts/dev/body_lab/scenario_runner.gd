@@ -44,6 +44,72 @@ class ScriptedBrain extends HumanBrain:
 	func gait() -> float:
 		return pace
 
+	# Nobody's hands are on it: a HumanBrain reads the real input, so a key the
+	# lab uses (Space, R) would otherwise kick, tackle or mark for the actor.
+	# Headless there is no input and these change nothing.
+	func wants_kick() -> bool:
+		return false
+
+	func wants_kick_execute() -> bool:
+		return false
+
+	func kick_charge_override() -> float:
+		return -1.0
+
+	func wants_handball() -> bool:
+		return false
+
+	func wants_bounce() -> bool:
+		return false
+
+	func wants_tackle() -> bool:
+		return false
+
+	func wants_lunge_tackle() -> bool:
+		return false
+
+	func lunge_tackle_pending() -> bool:
+		return false
+
+	func wants_mark_safe() -> bool:
+		return false
+
+	func wants_mark_running() -> bool:
+		return false
+
+	func wants_mark_aggressive() -> bool:
+		return false
+
+	func wants_spoil() -> bool:
+		return false
+
+	func wants_smother() -> bool:
+		return false
+
+	func wants_hit_out() -> bool:
+		return false
+
+	func wants_fend() -> bool:
+		return false
+
+	func wants_fist() -> bool:
+		return false
+
+	func wants_kick_curve() -> bool:
+		return false
+
+	func wants_bump_stance() -> bool:
+		return false
+
+	func wants_shepherd() -> bool:
+		return false
+
+	func wants_goal_set_shot() -> bool:
+		return false
+
+	func hit_out_aim(_controller: PlayerController) -> Vector3:
+		return Vector3.ZERO
+
 
 ## One scenario in the scene.
 class Run extends RefCounted:
@@ -94,6 +160,7 @@ var build_floor := true
 var quit_on_finish := true
 var keep_hulls := false
 var keep_centres := false
+var keep_poses := false
 var runs: Array[Run] = []
 var frame := 0
 
@@ -152,6 +219,11 @@ func _finish() -> void:
 ## The frame the contacts fire on.
 func _run_in() -> int:
 	return roundi(runs[0].scenario.run_in() * _scale)
+
+
+## Public for the lab, which stops on the frame before it.
+func hit_frame() -> int:
+	return _run_in() if not runs.is_empty() else -1
 
 
 func _build_floor() -> StaticBody3D:
@@ -216,9 +288,9 @@ func _spawn(scenario: Scenario, base: Vector3) -> Run:
 	if float(c.gait) <= 0.0 or staged:
 		carrier.rotation.y = atan2(-heading.x, -heading.z)
 
-	run.telemetry[&"c"] = BodyTelemetry.new(carrier, keep_hulls, keep_centres)
+	run.telemetry[&"c"] = BodyTelemetry.new(carrier, keep_hulls, keep_centres, keep_poses)
 	if run.tackler != null:
-		run.telemetry[&"t"] = BodyTelemetry.new(run.tackler, keep_hulls, keep_centres)
+		run.telemetry[&"t"] = BodyTelemetry.new(run.tackler, keep_hulls, keep_centres, keep_poses)
 	return run
 
 
@@ -246,8 +318,6 @@ func _hit(run: Run) -> void:
 	carrier.global_position = run.contact
 	# Fresh legs unless the case sets them: a tired body's muscles are weaker.
 	carrier.stamina = float(sc.actor(&"carrier").stamina)
-	for tag: StringName in run.actors():
-		(run.telemetry[tag] as BodyTelemetry).note("contact", {"event": String(sc.event())})
 	if tackler != null:
 		tackler.global_position = run.contact + run.from * CONTACT_GAP
 		tackler.stamina = float(sc.actor(&"tackler").stamina)
@@ -298,6 +368,10 @@ func _hit(run: Run) -> void:
 		var brain := run.player(tag).brain() as ScriptedBrain
 		if brain != null:
 			brain.direction = Vector3.ZERO
+		# Placed at the contact: a velocity across that jump is not the body's.
+		var telemetry := run.telemetry[tag] as BodyTelemetry
+		telemetry.discontinuity()
+		telemetry.note("contact", {"event": String(sc.event())})
 	if run.tackler != null and run.outcome().has("b"):
 		(run.telemetry[&"c"] as BodyTelemetry).note("tackle", {"b": float(run.outcome().b),
 			"impulse": run.outcome().get("impulse", Vector3.ZERO)})

@@ -204,6 +204,47 @@ playtest queue. From Phase 2 each change ships behind a Tuning switch with
 one line in `PLAYTEST_CHECKLIST.md`, and `tackle_sweep` / `contact_sweep`
 are the regression tables.
 
+### Status (2026-12-08)
+
+Phases 0 and 1 are built and pushed on `update`; the Viewer's CONTESTS and the
+Ragdoll Lab stay until you have played the Body Lab (decision 3).
+
+- **Phase 0, exit met.** `data/scenarios/*.json` (`tackle_sweep.json`, the 21
+  cases; `pokes.json`, 8 pushes) go through `scripts/dev/body_lab/`
+  (`Scenario`, `ScenarioRunner`, `BodyTelemetry`, `ScenarioReport`) and
+  `scenes/dev/scenario_batch.tscn`. On Build 6 it reproduces `tackle_sweep`'s
+  21 rows and its SUMMARY **byte for byte**. Baselines are in
+  `docs/baselines/`; `--compare` exits 1 on a changed outcome or a number past
+  the set's tolerance. Not done: `contact_sweep`'s cases (its rows depend on
+  instance IDs, so it stays the knock regression for now) and per-joint error
+  and motor saturation channels (they need the ragdoll's own state each tick).
+- **Phase 1, built, not yet played.** `scenes/dev/body_lab.tscn`, from the
+  viewer's BODY LAB button: scenario picker and sliders generated from
+  `Scenario.PARAMS`, the five events (lunge, sling, bump, miss, poke), Build
+  6/7/8, pause and exact single-tick step (`.`), review back through recorded
+  ticks with the real skin put back (`,`, or click the plots), 0.1x / 0.25x,
+  60 / 120 / 240 Hz, overlays for the centre of mass, extrapolated centre of
+  mass, support polygon and margin, limb velocities and a segment frame, a
+  plot strip (margin, lean, hips, spin) with a pinned grey reference run, and
+  JSON export. `body_lab_check.tscn` checks the transport headless (step is
+  one tick at 60 and 240 Hz, "stop before contact" stops on the frame before
+  the hit, review leaves the run alone, every event on every build runs).
+  Not done: joint-limit heat and motor saturation overlays, a click-to-poke
+  tool (the POKE scenario and its sliders instead), the bare-rig mode, and an
+  A/B side by side (a pinned trace replaces it).
+- **First 60 vs 240 Hz table** (`scenario_batch -- --hz=240 --compare`, the
+  same 21 cases): carriers down 13 of 20 (17 at 60 Hz), tacklers 8 of 12 (10);
+  worst joint overshoot 11° / 9° (38° / 42°); worst `hip_back` 40° / 37° (60° /
+  54°); and one *outcome* flips, the head-on even-pace Lunge, fall -> stand.
+  So F7 holds: the 60 Hz tick shapes what the sweeps measured. **Not yet
+  attributed:** the game's own per-tick code (motor gains, balance assist,
+  hand-offs) sees four times the ticks as well as the solver, so this is not
+  yet "the solver needs 240 Hz". Phase 2 separates the two before deciding 120 Hz.
+- Observation, found while building it: a running body's margin of stability
+  is negative by nature (the extrapolated centre is ~3 m ahead of the feet and
+  the next step catches it), so the margin reads as stability only for a
+  standing or slow body; for a runner, read its change at the contact.
+
 ### Phase 0. A scenario and telemetry spine (dev-only)
 
 - `Scenario` data (JSON in `data/scenarios/`, `.gdignore`d like `data/ml`):
@@ -371,6 +412,12 @@ it becomes much smaller to split).
 
 ## How to re-check
 
+- Scenarios and baselines (replaces the tackle sweep once you have played
+  the lab): `godot --headless --path . res://scenes/dev/scenario_batch.tscn --fixed-fps 60 --quit-after 900 -- --compare`
+  (`--set=res://data/scenarios/pokes.json`, `--model=7thbuild`, `--hz=240`,
+  `--write-baseline`, `--out=`, `--trace=`; see the script header).
+- Body Lab transport: `scenes/dev/body_lab_check.tscn`, with and without
+  `--fixed-fps 60` (`--quit-after 6000`).
 - Tackles: `godot --headless --path . res://scenes/dev/tackle_sweep.tscn --fixed-fps 60 --quit-after 700`
   (today's output is the SUMMARY line at the top of this file).
 - Knocks: `scenes/dev/contact_sweep.tscn`, in chunks (`-- --cases=...`), per LESSONS.

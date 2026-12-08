@@ -50,6 +50,10 @@ superseded. `LESSONS.md` keeps what still matters from them.
 - `scripts/mechanics/ai_brain.gd`: AI. `human_brain.gd`: input.
 - `scripts/dev/` and `scenes/dev/`: dev tools (animation viewer, ML page,
   ragdoll lab, data harnesses). New dev tooling goes here.
+- `scripts/dev/body_lab/`, `data/scenarios/`, `docs/baselines/`: the Body Lab
+  (`scenes/dev/body_lab.tscn`, from the viewer), scenarios as JSON, and
+  `scenario_batch.tscn`, the headless regression that replaces the tackle
+  sweep (`-- --compare`). See the Status block in `docs/MOTOR_CONTROL_AUDIT.md`.
 - `data/ml/`: ML datasets (`.gdignore`d) and trained weights.
 
 ## Rules of thumb

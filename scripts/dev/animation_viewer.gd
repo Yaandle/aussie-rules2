@@ -344,6 +344,7 @@ const CAMERA_MOVE_TIME := 0.35
 ## By path, not preload — the lab would otherwise load (6thbuild rig and
 ## all) every time this viewer does, just to sit behind one button.
 const PHYSICS_RAGDOLL_LAB_SCENE := "res://scenes/dev/physics_ragdoll_lab.tscn"
+const BODY_LAB_SCENE := "res://scenes/dev/body_lab.tscn"
 
 const PlayerScene := preload("res://scenes/player/player.tscn")
 const BallScene := preload("res://scenes/ball/ball.tscn")
@@ -973,6 +974,14 @@ func _build_control_group() -> HBoxContainer:
 	ragdoll_button.pressed.connect(func() -> void:
 		SceneWipe.change_scene(PHYSICS_RAGDOLL_LAB_SCENE))
 
+	# Body Lab (docs/MOTOR_CONTROL_AUDIT.md, Phase 1): a tackle or a push as
+	# data, a transport that steps a physics tick, and the body's balance as
+	# overlays. It is meant to replace CONTESTS and the Ragdoll Lab once played.
+	var body_lab_button := UIStyle.dev_button("BODY LAB")
+	body_lab_button.tooltip_text = "Open the Body Lab: scenarios, step a tick, balance overlays"
+	body_lab_button.pressed.connect(func() -> void:
+		SceneWipe.change_scene(BODY_LAB_SCENE))
+
 	var reset_button := UIStyle.dev_button("RESET")
 	reset_button.tooltip_text = "Reset the contest and show the single figure"
 	reset_button.pressed.connect(func() -> void:
@@ -986,7 +995,7 @@ func _build_control_group() -> HBoxContainer:
 			_subject.queue_free()
 			_build_subject())
 
-	for b: Button in [toggle, experiment_button, ragdoll_button, reset_button, rebuild_button]:
+	for b: Button in [toggle, experiment_button, body_lab_button, ragdoll_button, reset_button, rebuild_button]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		group.add_child(b)
 	return group

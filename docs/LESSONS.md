@@ -252,6 +252,20 @@ change should fit them.
   body; don't run it on meshes with zero-area faces (6thbuild's shorts):
   it flips the wrong way there.
 
+- **The game isn't tick-rate invariant (2026-12-08).** The same tackle set at
+  `Engine.physics_ticks_per_second = 240` (scenario_batch `--hz=240`) changes
+  outcomes (the head-on Lunge fall -> stand, four carriers stay up) and cuts the
+  worst joint overshoot from 38 to 11 degrees. Per-tick code (motor gains, the
+  balance assist, hand-offs) sees four times the ticks as well as the solver, so
+  don't read that as "the solver needs 240 Hz" without separating them.
+- **Stepping exactly one physics tick (2026-12-08):** a paused tree stops the
+  physics server, so a node set to ALWAYS and first in the tree (`BodyLab.Gate`)
+  unpauses at the start of a tick and pauses at the start of the next, before
+  anything else runs. Pausing at the *end* of a tick skips that tick's physics
+  step but not its scripts, so the next tick runs them twice. Cap
+  `Engine.max_fps` to the tick rate, or `_process` (the animation tree) runs
+  several frames per tick.
+
 ## Verification that works here
 
 - Headless runs use a dummy renderer: `MultiMesh.get_instance_transform()`
@@ -261,6 +275,12 @@ change should fit them.
 - A Packed*Array read out of a Dictionary is a copy: `(d.arr as
   PackedFloat32Array).append(x)` appends to nothing. Keep a plain Array in
   a Dictionary that's built up in place.
+- **Scenario batch (2026-12-08):** `godot --headless --path . res://scenes/dev/scenario_batch.tscn --fixed-fps 60 --quit-after 900 -- --compare`
+  runs the sets in `data/scenarios/` and checks them against
+  `docs/baselines/`, exit 1 on a changed outcome or a number past the tolerance;
+  `--hz=240`, `--model=7thbuild`, `--set=`, `--write-baseline`. It reproduces
+  `tackle_sweep`'s rows byte for byte. `body_lab_check.tscn` checks the Body
+  Lab's transport (run it with and without `--fixed-fps 60`).
 - Highlight camera changes: measure with `highlight_camera_audit.tscn` (subject
   px, ball in frame, inside/blocked scenery, in-shot jumps, goal seen) before
   and after, on several real exports, and look at `--frames` stills.

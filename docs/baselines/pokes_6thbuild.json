@@ -1,0 +1,162 @@
+{
+	"godot": "4.6-stable (official)",
+	"model": "6thbuild",
+	"scenarios": {
+		"poke_run_chest_260_front": {
+			"c": {
+				"kind": "knock",
+				"obs": {
+					"feet_down_min": 1.0,
+					"hips_min": 1.02,
+					"lean_max": 24.6,
+					"margin_min": -3.607,
+					"margin_neg_s": 0.53,
+					"reaction_s": 0.77,
+					"slip_max": 5.29,
+					"unsupported_s": 0.0
+				}
+			},
+			"event": "poke",
+			"label": "poke Chest 260 N·s from 0°"
+		},
+		"poke_run_chest_400_right": {
+			"c": {
+				"kind": "knock",
+				"obs": {
+					"feet_down_min": 1.0,
+					"hips_min": 1.02,
+					"lean_max": 24.6,
+					"margin_min": -3.607,
+					"margin_neg_s": 0.53,
+					"reaction_s": 0.77,
+					"slip_max": 5.29,
+					"unsupported_s": 0.0
+				}
+			},
+			"event": "poke",
+			"label": "poke Chest 400 N·s from 90°"
+		},
+		"poke_stand_chest_260_front": {
+			"c": {
+				"kind": "knock",
+				"obs": {
+					"feet_down_min": 2.0,
+					"hips_min": 1.17,
+					"lean_max": 2.2,
+					"margin_min": -0.162,
+					"margin_neg_s": 0.02,
+					"reaction_s": 0.77,
+					"slip_max": 0.02,
+					"unsupported_s": 0.0
+				}
+			},
+			"event": "poke",
+			"label": "poke Chest 260 N·s from 0°"
+		},
+		"poke_stand_chest_420_right": {
+			"c": {
+				"kind": "knock",
+				"obs": {
+					"feet_down_min": 2.0,
+					"hips_min": 1.17,
+					"lean_max": 3.2,
+					"margin_min": -0.15,
+					"margin_neg_s": 0.02,
+					"reaction_s": 0.77,
+					"slip_max": 0.02,
+					"unsupported_s": 0.0
+				}
+			},
+			"event": "poke",
+			"label": "poke Chest 420 N·s from 90°"
+		},
+		"poke_stand_chest_500_front_fall": {
+			"c": {
+				"across": 0.08,
+				"along": 2.43,
+				"down": true,
+				"face_down": false,
+				"get_up_t": 0.95,
+				"hip_back": 29.3,
+				"joint": "Chest 55°",
+				"joint_over": 39.4,
+				"kind": "fall",
+				"obs": {
+					"feet_down_min": 0.0,
+					"hips_min": 0.09,
+					"lean_max": 98.0,
+					"margin_min": -9.965,
+					"margin_neg_s": 1.08,
+					"reaction_s": 1.27,
+					"slip_max": 3.07,
+					"unsupported_s": 0.55
+				},
+				"speed": 11.9,
+				"spin": 54.8,
+				"start": 10.7
+			},
+			"event": "poke",
+			"label": "poke Chest 500 N·s from 0°"
+		},
+		"poke_stand_head_150_front": {
+			"c": {
+				"kind": "knock",
+				"obs": {
+					"feet_down_min": 2.0,
+					"hips_min": 1.17,
+					"lean_max": 2.2,
+					"margin_min": 0.046,
+					"margin_neg_s": 0.0,
+					"reaction_s": 0.77,
+					"slip_max": 0.02,
+					"unsupported_s": 0.0
+				}
+			},
+			"event": "poke",
+			"label": "poke head 150 N·s from 0°"
+		},
+		"poke_stand_hips_300_behind": {
+			"c": {
+				"kind": "knock",
+				"obs": {
+					"feet_down_min": 2.0,
+					"hips_min": 1.17,
+					"lean_max": 2.2,
+					"margin_min": 0.046,
+					"margin_neg_s": 0.0,
+					"reaction_s": 0.77,
+					"slip_max": 0.02,
+					"unsupported_s": 0.0
+				}
+			},
+			"event": "poke",
+			"label": "poke Hips 300 N·s from 180°"
+		},
+		"poke_stand_thigh_250_right": {
+			"c": {
+				"kind": "knock",
+				"obs": {
+					"feet_down_min": 2.0,
+					"hips_min": 1.17,
+					"lean_max": 2.2,
+					"margin_min": 0.046,
+					"margin_neg_s": 0.0,
+					"reaction_s": 0.77,
+					"slip_max": 0.02,
+					"unsupported_s": 0.0
+				}
+			},
+			"event": "poke",
+			"label": "poke LeftUpperLeg 250 N·s from 90°"
+		}
+	},
+	"set": "pokes",
+	"summary": {
+		"c.down": 1.0,
+		"c.falls": 1.0,
+		"c.hip_back_worst": 29.3,
+		"c.joint_over_worst": 39.4,
+		"c.spin_worst": 54.8,
+		"c.start_worst": 10.7
+	}
+}

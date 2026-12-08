@@ -54,6 +54,9 @@ var player: PlayerController
 var keep_hulls := false
 ## Segment centres per tick (SEGMENTS order), for the lab's scrub and limb velocities.
 var keep_centres := false
+## The skeleton's bone poses and the player's own transform per tick, so the lab
+## can put the real skin back where it was. 780 floats a tick for a rig of 65 bones.
+var keep_poses := false
 
 var dt := 1.0 / 60.0
 var start_frames := 6
@@ -61,6 +64,8 @@ var ticks := 0
 var channels := {}
 var hulls: Array[PackedVector2Array] = []
 var centres: Array[PackedVector3Array] = []
+var poses: Array[PackedFloat32Array] = []
+var roots: Array[Transform3D] = []
 ## {"tick", "kind", ...}: a contact, a landing, a get-up.
 var events: Array[Dictionary] = []
 ## The sweep's rows: "frames", "start", "speed", "spin", "hip_back",
@@ -74,16 +79,63 @@ var _skeleton: Skeleton3D
 var _bone_index := {}
 var _prev_com := Vector3.INF
 var _prev_foot := {}
+var _was_simulating := false
 
 
-func _init(for_player: PlayerController, hulls_kept := false, centres_kept := false) -> void:
+func _init(for_player: PlayerController, hulls_kept := false, centres_kept := false,
+		poses_kept := false) -> void:
 	player = for_player
 	keep_hulls = hulls_kept
 	keep_centres = centres_kept
+	keep_poses = poses_kept
 	dt = 1.0 / float(Engine.physics_ticks_per_second)
 	start_frames = maxi(1, roundi(START_WINDOW / dt))
 	for name in CHANNELS:
-		channels[name] = PackedFloat32Array()
+		# Plain arrays: a packed array pulled out of a Dictionary is a copy,
+		# so appending to it would keep nothing.
+		channels[name] = []
+
+
+## Every bone's local pose, 12 floats each (three basis columns, the origin).
+func capture_pose() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	if _skeleton == null:
+		return out
+	var count := _skeleton.get_bone_count()
+	out.resize(count * 12)
+	for i in count:
+		var pose := _skeleton.get_bone_pose(i)
+		var k := i * 12
+		for c in 3:
+			var column := pose.basis[c]
+			out[k + c * 3] = column.x
+			out[k + c * 3 + 1] = column.y
+			out[k + c * 3 + 2] = column.z
+		out[k + 9] = pose.origin.x
+		out[k + 10] = pose.origin.y
+		out[k + 11] = pose.origin.z
+	return out
+
+
+## Puts the skin back as `pose` (capture_pose's) and the player where `root` was.
+## The bodies' own physics is not touched, so this is for a paused tree: the
+## lab restores the live pose before it lets a tick through.
+func apply_pose(pose: PackedFloat32Array, root: Transform3D) -> void:
+	if _skeleton == null or pose.size() != _skeleton.get_bone_count() * 12:
+		return
+	player.global_transform = root
+	for i in _skeleton.get_bone_count():
+		var k := i * 12
+		var basis := Basis(Vector3(pose[k], pose[k + 1], pose[k + 2]),
+			Vector3(pose[k + 3], pose[k + 4], pose[k + 5]), Vector3(pose[k + 6], pose[k + 7], pose[k + 8]))
+		_skeleton.set_bone_pose(i, Transform3D(basis, Vector3(pose[k + 9], pose[k + 10], pose[k + 11])))
+
+
+## The body was put somewhere (the runner's hit places both players at the
+## contact point): the next reading has nothing to take a velocity from.
+func discontinuity() -> void:
+	_prev_com = Vector3.INF
+	_prev_foot.clear()
 
 
 func note(kind: String, extra := {}) -> void:
@@ -105,6 +157,11 @@ func observe() -> void:
 	var ragdoll: PhysicsRagdoll = controller.ragdoll() if controller != null else null
 	var simulating := ragdoll != null and ragdoll.is_simulating()
 	var ground := player.global_position.y
+	# A foot is followed by one point of the pose and by another of the
+	# ragdoll: across the hand-off that is not a slip.
+	if simulating != _was_simulating:
+		_prev_foot.clear()
+		_was_simulating = simulating
 
 	# Segment centres and the whole body's centre of mass.
 	var com := Vector3.ZERO
@@ -181,6 +238,9 @@ func observe() -> void:
 		for bone: StringName in SEGMENTS:
 			packed.append(at[bone])
 		centres.append(packed)
+	if keep_poses:
+		poses.append(capture_pose())
+		roots.append(player.global_transform)
 	last = {"tick": ticks, "com": com, "com_v": com_v, "xcom": xcom, "margin": margin, "hull": hull,
 		"feet": feet, "lean": lean, "ground": ground, "planted": planted, "simulating": simulating,
 		"centres": at}
@@ -241,7 +301,7 @@ static func _side(along: Vector3) -> Vector3:
 
 
 func _push(channel: String, value: float) -> void:
-	(channels[channel] as PackedFloat32Array).append(value)
+	(channels[channel] as Array).append(value)
 
 
 func _keep_max(key: String, value: float) -> void:
@@ -321,8 +381,15 @@ static func _segment_distance(p: Vector2, a: Vector2, b: Vector2) -> float:
 
 # ── Reading it back ──────────────────────────────────────────────────
 
+## A copy of one channel, a reading a tick.
 func channel(name: String) -> PackedFloat32Array:
-	return channels[name]
+	return PackedFloat32Array(channels[name])
+
+
+## One reading, NaN outside what has been recorded.
+func value_at(name: String, tick: int) -> float:
+	var values: Array = channels[name]
+	return float(values[tick]) if tick >= 0 and tick < values.size() else NAN
 
 
 ## The numbers a baseline keeps for this body, from tick `from` on (the
@@ -371,6 +438,14 @@ func summary(from: int, contact: Vector3, line: Vector3) -> Dictionary:
 	for v in slip:
 		if not is_nan(v):
 			peak_slip = maxf(peak_slip, v)
+	# How long the ragdoll controller had hold of the body (any phase but OFF),
+	# which is how a knock on the feet, with no fall to describe, shows.
+	var reacting := 0
+	for v in _window("phase", from):
+		if not is_nan(v) and v > 0.0:
+			reacting += 1
+	if reacting > 0 and out.kind == "-":
+		out["kind"] = "knock"
 	out["obs"] = {
 		"margin_min": snappedf(lowest, 0.001) if finite > 0 else null,
 		"margin_neg_s": snappedf(negative * dt, 0.01),
@@ -379,16 +454,17 @@ func summary(from: int, contact: Vector3, line: Vector3) -> Dictionary:
 		"hips_min": snappedf(_min_of(hips), 0.01),
 		"slip_max": snappedf(peak_slip, 0.01),
 		"feet_down_min": int(_min_of(support)),
+		"reaction_s": snappedf(reacting * dt, 0.01),
 	}
 	return out
 
 
-func _window(name: String, from: int) -> PackedFloat32Array:
-	var all: PackedFloat32Array = channels[name]
+func _window(name: String, from: int) -> Array:
+	var all: Array = channels[name]
 	return all.slice(mini(from, all.size()))
 
 
-static func _max_of(values: PackedFloat32Array) -> float:
+static func _max_of(values: Array) -> float:
 	var m := -INF
 	for v in values:
 		if not is_nan(v):
@@ -396,7 +472,7 @@ static func _max_of(values: PackedFloat32Array) -> float:
 	return m if m > -INF else 0.0
 
 
-static func _min_of(values: PackedFloat32Array) -> float:
+static func _min_of(values: Array) -> float:
 	var m := INF
 	for v in values:
 		if not is_nan(v):
@@ -410,7 +486,7 @@ func to_json(decimals := 4) -> Dictionary:
 	var step := pow(10.0, -decimals)
 	for name: String in channels:
 		var row := []
-		for v in (channels[name] as PackedFloat32Array):
+		for v: float in (channels[name] as Array):
 			row.append(null if is_nan(v) else snappedf(v, step))
 		out.channels[name] = row
 	return out
