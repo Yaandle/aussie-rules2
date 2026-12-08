@@ -273,6 +273,8 @@ const HUD_OPTIONS := {
 	&"ring_style": {"label": "LINE", "options": ["SOLID", "DASHED"], "default": 0},
 	&"ring_size": {"label": "SIZE", "options": ["SMALL", "MEDIUM", "LARGE"], "default": 1},
 	&"ring_thickness": {"label": "THICKNESS", "options": ["THIN", "MEDIUM", "THICK"], "default": 1},
+	&"mark_cue_letter": {"label": "MARK CUE (A / X / Y)", "options": ["OFF", "ON"], "default": 1},
+	&"mark_cue_ring": {"label": "TIMING RING", "options": ["OFF", "ON"], "default": 1},
 	&"mark_assist": {"label": "TIMING ASSIST", "options": ["OFF", "ON"], "default": 0},
 	&"ball_drop": {"label": "BALL DROP ICON", "options": ["OFF", "CHEVRON", "RING"], "default": 1},
 	&"ball_drop_colour": {"label": "COLOUR",

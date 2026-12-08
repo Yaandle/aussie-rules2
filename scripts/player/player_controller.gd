@@ -3898,7 +3898,10 @@ func _finish_mark_catch(ball: Ball, tier: Tuning.Action) -> void:
 		_apply_stand_the_mark()
 		_begin_mark_retreat()
 	if _brain is HumanBrain:
-		InputManager.rumble(Tuning.RUMBLE_MARK)
+		# last_mark_contest was written this very frame by _wins_mark_contest
+		# on every path that reaches a catch.
+		var contested := int(last_mark_contest.get("contestants", 1)) > 1
+		InputManager.rumble(Tuning.RUMBLE_MARK_CONTESTED if contested else Tuning.RUMBLE_MARK)
 	mark_caught.emit(tier, legal_mark)
 
 

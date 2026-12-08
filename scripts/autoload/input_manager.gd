@@ -253,7 +253,7 @@ func _update_flick(delta: float) -> void:
 func _update_input_buffer(delta: float) -> void:
 	for action in BUFFERED_ACTIONS:
 		if Input.is_action_just_pressed(action):
-			_buffer_timers[action] = Tuning.INPUT_BUFFER_WINDOW
+			_buffer_timers[action] = Tuning.INPUT_BUFFER_WINDOW_JUMP if action == &"mark_aggressive" else Tuning.INPUT_BUFFER_WINDOW
 		elif _buffer_timers.get(action, 0.0) > 0.0:
 			_buffer_timers[action] = _buffer_timers[action] - delta
 

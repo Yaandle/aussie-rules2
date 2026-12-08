@@ -178,6 +178,24 @@ var cue_source: int = Tuning.MARK_CUE_SOURCE
 ## off / on (dev tools).
 var assist_mode := -1
 
+## The two halves of the cue, each switchable (2026-12-08, "toggle the marking
+## cue and the circle timing event so we can work on them"): the tier letter
+## over the head, and the closing timing ring on the turf with its rumble
+## "now" pulse. -1 follows the HUD options (MARK CUE, TIMING RING); 0 / 1
+## force off / on (dev tools). Display only: catch resolution never reads
+## either (RULES_REFERENCE.md section 3), so turning them off changes nothing
+## about who wins a mark.
+var letter_mode := -1
+var ring_mode := -1
+
+
+func _letter_on() -> bool:
+	return letter_mode == 1 if letter_mode >= 0 else Settings.hud_on(&"mark_cue_letter")
+
+
+func _ring_on() -> bool:
+	return ring_mode == 1 if ring_mode >= 0 else Settings.hud_on(&"mark_cue_ring")
+
 ## Dev tools only (the animation viewer's MARK DELIVERY): show this tier's
 ## badge (A / X / Y) whenever any tier is live or incoming, instead of the
 ## one the prompt would pick. NONE (the default) is the normal behaviour.
@@ -330,7 +348,8 @@ func _process(delta: float) -> void:
 			and not _ring_completed:
 		_ring_completed = true
 		_cue_timer = CUE_DURATION
-		InputManager.rumble(Tuning.RUMBLE_MARK_TIMING_CUE)
+		if _ring_on():
+			InputManager.rumble(Tuning.RUMBLE_MARK_TIMING_CUE)
 
 	_update_world()
 	_canvas.queue_redraw()
@@ -346,6 +365,7 @@ func _update_world() -> void:
 		_letter.visible = false
 		return
 	var dim := INCOMING_ALPHA if show_incoming else 1.0
+	var ring_on := _ring_on()
 	var colour := _badge_colour(_tier)
 	var target := WORLD_RING_RADIUS
 	var target_alpha := TARGET_RING_ALPHA * dim
@@ -358,7 +378,7 @@ func _update_world() -> void:
 	else:
 		if _cue_timer > 0.0:
 			target += WORLD_CUE_GROW * (_cue_timer / CUE_DURATION)
-		if (_ring_visible_this_frame or show_incoming) and _ring_progress > 0.0:
+		if ring_on and (_ring_visible_this_frame or show_incoming) and _ring_progress > 0.0:
 			if _ring_progress < 1.0:
 				closing = lerpf(WORLD_RING_START, WORLD_RING_RADIUS, _ring_progress)
 				closing_alpha = clampf(_ring_progress * 4.0, 0.0, 1.0) * dim
@@ -374,11 +394,13 @@ func _update_world() -> void:
 	_ring_material.set_shader_parameter(&"closing_radius", closing / span)
 	_ring_material.set_shader_parameter(&"closing_alpha", closing_alpha)
 	_ring_material.set_shader_parameter(&"width", WORLD_RING_WIDTH / span)
-	_ring_mesh.visible = true
+	# The fixed target ring and the result flash show while either half of the
+	# cue is on; the closing ring is the timing event (ring_on).
+	_ring_mesh.visible = ring_on or _letter_on()
 	_letter.global_position = feet + Vector3.UP * WORLD_LETTER_HEIGHT
 	_letter.text = _badge_label(_tier)
 	_letter.modulate = Color(colour, dim if _flash_sign == 0 else maxf(target_alpha, 0.4))
-	_letter.visible = true
+	_letter.visible = _letter_on()
 
 
 ## What the badge should show this frame: the pressed (or still-committed)

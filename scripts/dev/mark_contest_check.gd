@@ -68,8 +68,36 @@ func _ready() -> void:
 	add_child(floor_body)
 	for spec: Array in CASES:
 		await _run(spec)
+	_check_ratings()
 	print("mark_contest_check: %d / %d cases as expected" % [CASES.size() - _failures, CASES.size()])
 	get_tree().quit(1 if _failures > 0 else 0)
+
+
+## The rating's own balance, on made-up reads (no bodies): who out-rates whom.
+## "on the ball" is a player inside the ideal timing window and a hand's
+## breadth off the ball; "grounded" is a Safe hold's chest-high hands.
+func _check_ratings() -> void:
+	var cases := [
+		["on time and better placed, grounded, beats a half-timed leaper a little further off",
+			{"timing": 1.0, "position": 0.8, "height": 0.15, "body": 0.4},
+			{"timing": 0.5, "position": 0.7, "height": 0.8, "body": 0.5}, true],
+		["a leaper equally on time and placed beats a grounded hold",
+			{"timing": 1.0, "position": 0.8, "height": 0.15, "body": 0.4},
+			{"timing": 1.0, "position": 0.8, "height": 0.8, "body": 0.4}, false],
+		["a late leaper does not beat an on-time player placed the same",
+			{"timing": 1.0, "position": 0.7, "height": 0.4, "body": 0.4},
+			{"timing": 0.1, "position": 0.7, "height": 0.9, "body": 0.6}, true],
+		["a much heavier body still holds the spot when the rest is level",
+			{"timing": 1.0, "position": 0.7, "height": 0.4, "body": 0.2},
+			{"timing": 1.0, "position": 0.7, "height": 0.4, "body": 0.9}, false],
+	]
+	for c: Array in cases:
+		var a := MarkContest.rating(c[1])
+		var b := MarkContest.rating(c[2])
+		var passed: bool = (a > b) == bool(c[3])
+		if not passed:
+			_failures += 1
+		print("%s  RATINGS %s (A %.3f, B %.3f)" % ["PASS" if passed else "FAIL", c[0], a, b])
 
 
 func _run(spec: Array) -> void:

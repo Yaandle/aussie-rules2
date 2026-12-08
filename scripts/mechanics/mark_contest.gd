@@ -25,11 +25,21 @@ extends RefCounted
 ##
 ## The weights are hand-set feel guesses, unplaytested and untrained. A
 ## trained set saved to WEIGHTS_PATH is picked up the way TackleBalance's is.
+##
+## 2026-12-08 (playtest: "I lose marking contests despite better positioning
+## and timing"): timing was the lightest of the three skill reads (2.5 against
+## position 3.0 and height 3.0), so a leaper who was only half on time and a
+## little off the ball's line out-rated a player who pressed in the ideal
+## window and was better placed, just by being taller in the air. Timing and
+## position now carry the rating (4.0 and 3.5); height (2.0) and body (1.0)
+## still decide a contest between players who are equally on the ball, so a
+## leap still beats a grounded hold when both are equally well timed.
+## scenes/dev/mark_contest_check.tscn's RATINGS section pins both ways.
 
 const WEIGHTS_PATH := "res://data/ml/mark_contest_weights.json"
 
-const DEFAULT_WEIGHTS := {"w_timing": 2.5, "w_position": 3.0, "w_height": 3.0,
-	"w_body": 1.5, "bias": -4.0}
+const DEFAULT_WEIGHTS := {"w_timing": 4.0, "w_position": 3.5, "w_height": 2.0,
+	"w_body": 1.0, "bias": -4.0}
 
 static var _weights := {}
 

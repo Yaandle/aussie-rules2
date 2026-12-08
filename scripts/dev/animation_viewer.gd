@@ -446,6 +446,10 @@ var _mark_brain: MarkPreviewBrain
 ## follow (MarkCueModel.CueSource). Viewer-only: never touches
 ## Tuning.MARK_CUE_SOURCE, which is what real matches use.
 var _mark_cue_source := MarkCueModel.CueSource.ANALYTIC
+## YOU PLAY, and the two halves of the cue (MarkPrompt.letter_mode / ring_mode).
+var _mark_manual := false
+var _mark_show_letter := true
+var _mark_show_ring := true
 var _mark_prompt: MarkPrompt
 var _mark_contact_last := NAN   ## latest per-tick sample, see _sample_mark_contact
 var _mark_contact_dist := NAN   ## the contact frame's, frozen when the leap resolves
@@ -523,11 +527,22 @@ class MarkPreviewBrain extends HumanBrain:
 	var running_tap := false
 	var aggressive_tap := false
 	var fist_tap := false   ## 6Y's fist-away (mark_cue_harness's `fist` mode)
+	## YOU PLAY (2026-12-08): the real input drives B, as in a match. The
+	## stick steers (the scripted run-in carries on while it's centred) and
+	## A / X / Y are the live Safe / Running / Aggressive presses, so the cue
+	## can be judged by actually following it.
+	var manual := false
 
-	func wish_direction(_controller: PlayerController) -> Vector3:
+	func wish_direction(controller: PlayerController) -> Vector3:
+		if manual:
+			var stick := super.wish_direction(controller)
+			if stick.length_squared() > 0.01:
+				return stick
 		return wish_dir
 
 	func gait() -> float:
+		if manual and InputManager.get_move_vector().length_squared() > 0.01:
+			return super.gait()
 		return gait_value
 
 	func wants_kick() -> bool:
@@ -549,14 +564,18 @@ class MarkPreviewBrain extends HumanBrain:
 		return false
 
 	func wants_mark_safe() -> bool:
-		return safe_hold
+		return super.wants_mark_safe() if manual else safe_hold
 
 	func wants_mark_running() -> bool:
+		if manual:
+			return super.wants_mark_running()
 		var tap := running_tap
 		running_tap = false
 		return tap
 
 	func wants_mark_aggressive() -> bool:
+		if manual:
+			return super.wants_mark_aggressive()
 		var tap := aggressive_tap
 		aggressive_tap = false
 		return tap
@@ -1173,6 +1192,30 @@ func _build_mark_delivery_panel() -> VBoxContainer:
 	cue_row.move_child(cue_label, 0)
 	panel.add_child(cue_row)
 
+	# YOU PLAY: the real controls drive B; the two CUE toggles show or hide
+	# the tier letter and the closing timing ring, to judge each alone.
+	var manual := UIStyle.dev_button("YOU PLAY", true)
+	manual.tooltip_text = "Control B yourself: stick to steer, A hold (Safe), X (Running), Y (Aggressive). Press a tier button again to re-deliver."
+	manual.toggled.connect(func(on: bool) -> void:
+		_mark_manual = on
+		if _mark_brain != null:
+			_mark_brain.manual = on)
+	panel.add_child(manual)
+	var letter := UIStyle.dev_button("CUE LETTER", true)
+	letter.button_pressed = _mark_show_letter
+	letter.toggled.connect(func(on: bool) -> void:
+		_mark_show_letter = on
+		if _mark_prompt != null:
+			_mark_prompt.letter_mode = 1 if on else 0)
+	panel.add_child(letter)
+	var ring := UIStyle.dev_button("TIMING RING", true)
+	ring.button_pressed = _mark_show_ring
+	ring.toggled.connect(func(on: bool) -> void:
+		_mark_show_ring = on
+		if _mark_prompt != null:
+			_mark_prompt.ring_mode = 1 if on else 0)
+	panel.add_child(ring)
+
 	return panel
 
 
@@ -1198,6 +1241,7 @@ func _launch_mark_preview(tier: MarkPreviewTier) -> void:
 	_mark_brain.safe_hold = false
 	_mark_brain.running_tap = false
 	_mark_brain.aggressive_tap = false
+	_mark_brain.manual = _mark_manual
 
 	_contest_b._animation._last_mark_selection = {}
 	_mark_tier = tier
@@ -1216,6 +1260,8 @@ func _launch_mark_preview(tier: MarkPreviewTier) -> void:
 		add_child(_mark_prompt)
 	_contest_b.camera = _camera
 	_mark_prompt.cue_source = _mark_cue_source
+	_mark_prompt.letter_mode = 1 if _mark_show_letter else 0
+	_mark_prompt.ring_mode = 1 if _mark_show_ring else 0
 	# The badge shows the tier picked here (RUN shows X, AGGRESSIVE Y), not
 	# whichever the live prompt would choose (it always picked A).
 	match tier:
@@ -1348,7 +1394,9 @@ func _step_mark_preview(delta: float) -> void:
 				tier = MarkPreviewTier.RUNNING
 			Tuning.Action.MARK_AGGRESSIVE:
 				tier = MarkPreviewTier.AGGRESSIVE
-	if ball.is_airborne() and not ball.is_held:
+	if _mark_manual:
+		pass   # the real input presses; this only reads the result
+	elif ball.is_airborne() and not ball.is_held:
 		match tier:
 			MarkPreviewTier.SAFE:
 				_mark_brain.safe_hold = ball.global_position.distance_to(b.catch_point_position()) < 8.0

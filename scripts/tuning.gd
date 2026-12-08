@@ -822,6 +822,13 @@ const LOOK_CURVE := 2.0
 # actually acts on it. Short enough that a buffered press still reads as
 # "that responded fast", not as input queuing up.
 const INPUT_BUFFER_WINDOW := 0.12      # s
+## The Aggressive mark's jump (Y) waits longer for the ball to come into
+## MARK_CONTEST_RANGE (2026-12-08, playtest: the jump should feel fluent). A
+## fast kick is 8-10 m out at the ideal press instant, past the 6 m gate, so
+## a 0.12 s buffer let the press lapse before the gate opened and the jump
+## never went. A press that is still unmet after this is dropped as before.
+## Unplaytested feel guess.
+const INPUT_BUFFER_WINDOW_JUMP := 0.30  # s
 
 const RUMBLE_KICK := Vector3(0.35, 0.55, 0.18)     # (weak, strong, duration)
 const RUMBLE_GATHER := Vector3(0.12, 0.0, 0.08)
@@ -2064,7 +2071,13 @@ const MARK_AGGRESSIVE_MIN_FLIGHT_DISTANCE := 3.5   # m
 ## the ball is already outside every tier's reach, contest range included.
 const MARK_SELF_CLEAR_DISTANCE := 7.5   # m, deliberately > MARK_CONTEST_RANGE
 
-const RUMBLE_MARK := Vector3(0.20, 0.35, 0.12)
+## A catch you can feel (2026-12-08, playtest: "marking should give a force
+## feedback vibration"): the old 0.20 / 0.35 for 0.12 s was easy to miss next
+## to a kick's. A catch is a firm two-motor thump; one taken against other
+## players in the contest (MarkContest) is longer and harder, so winning a
+## pack mark feels different from a free one. Unplaytested feel guesses.
+const RUMBLE_MARK := Vector3(0.45, 0.85, 0.22)
+const RUMBLE_MARK_CONTESTED := Vector3(0.70, 1.00, 0.38)
 
 # Timing-mechanic haptics (user brief: "subtle... on the press itself" plus
 # "a distinct pulse for a successful mark vs a missed one"). PRESS is
