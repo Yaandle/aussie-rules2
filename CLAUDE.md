@@ -33,6 +33,9 @@ Keep only the `main`, `dev` and `update` branches.
 - `docs/HIGHLIGHTS.md`: the highlights recorder, replay and exporter, and
   the `moments.json` format. `docs/HIGHLIGHTS_AUDIT.md`: the 2026-11-24
   capture audit, the camera director and the plan for what's left.
+- `docs/REAL_AFL_REFERENCE.md`: (2026-12-09) what the 2024-26 Grand Finals show about
+  off-ball movement, matchups, stoppages and contests, the stat ratios against AR2, and
+  where `AIBrain` differs. Read it before changing AI positioning or movement.
 - `docs/PLAYTEST_CHECKLIST.md`: one-line checks for everything that needs
   the user to play it. Add to it whenever you ship something like that.
 - Code comments carry the "why". Read a script's header before changing it.
