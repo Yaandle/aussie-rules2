@@ -263,3 +263,13 @@ frame counts against the AVI headers, event frames, the generated flag, and
 that a goal's `kick_distance` is within 3 m of the ball's travel from
 `kick_frame` to `event_frame` with the kicker at the ball. `-- --cameras` also
 replays each clip on every camera preset and reports how far it strays.
+
+## B-roll pack (2026-12-08)
+
+`scripts/dev/broll_render.gd` (+ `scenes/dev/broll_render.tscn`, `broll_render.ps1`, `broll_pick.py`,
+`broll_contact.py`) renders no-HUD gameplay clips for the video-editor repo from real recorded play: a
+shot in `data/broll/shots.json` names a `.replay` (usually a match's `match.replay`), a frame range and what
+the lens follows. Poses come from `ReplayStage` at the recorded 30 fps; the camera is a separate dev-only
+rig set (side / wing / posts / overhead / chase / path, with lens and subject-size numbers), so the highlight
+cameras are untouched. Output goes to `highlights/broll/<date>/` (git-ignored) with `broll.json` and
+`contact.jpg`. 3840x2160 renders at ~0.09 s/frame on the GTX 1660 SUPER. The game has no night or weather.
