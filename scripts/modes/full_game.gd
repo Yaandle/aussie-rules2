@@ -842,7 +842,8 @@ func _release_ruck_contest(spot: Vector3, contestant_a: PlayerController,
 ## stays on the player I have". The whole reset is then watched from the
 ## ruckman, and RB is live for the contest from its first frame.
 func _hand_human_the_ruck(ruckman: PlayerController = null) -> void:
-	if not _full_team_control() \
+	# AUTO SWITCH OFF: the stoppage hand-over is an automatic switch too.
+	if not _full_team_control() or Settings.auto_switch == Settings.AutoSwitch.OFF \
 			or ControlMode.scheme_for(Tuning.Team.HOME) != ControlMode.Scheme.SINGLE_PLAYER:
 		return
 	if ruckman == null and not _home_players.is_empty():
@@ -1715,7 +1716,12 @@ func _update_switch_input(delta: float) -> void:
 		return
 	if _defence_switch_down or Input.is_action_pressed(&"bump_stance"):
 		return   # LB + flick is a bump
-	var full_side := _camera.mode == BroadcastCamera.Mode.FULL_SIDE
+	# A bare flick switches only in FULL_SIDE and only while AUTO SWITCH is on:
+	# with it OFF the switch button must be held, as in CHASE (playtest
+	# 2026-12-08: "I have it off but it still switches", any stick nudge in
+	# the wide view moved control).
+	var full_side := _camera.mode == BroadcastCamera.Mode.FULL_SIDE \
+		and Settings.auto_switch != Settings.AutoSwitch.OFF
 	if not (_switch_button_down or full_side):
 		return
 	var current := ControlMode.controlled_player(Tuning.Team.HOME)

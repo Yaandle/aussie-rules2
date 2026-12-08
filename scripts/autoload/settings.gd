@@ -113,7 +113,7 @@ var player_control_mode: PlayerControlMode = PlayerControlMode.FULL_TEAM:
 
 ## FULL_TEAM automatic switching (pre-Day-5 W3). OFF: control never moves by
 ## itself, only when you press switch (2026-12-08; it used to follow every
-## HOME gather and mark, kept at the stoppage hand to the ruckman). ASSISTED
+## HOME gather and mark; the stoppage hand to the ruckman and the bare right-stick flick in FULL SIDE follow it OFF too). ASSISTED
 ## (default): onto a HOME player who gathers or marks the ball, and also after your own kick (to whoever is nearest the drop, the old
 ## behaviour) and after an opposition kick (to whoever is best placed for
 ## it, unless you're already contesting it). FULL: as ASSISTED, sooner, and
