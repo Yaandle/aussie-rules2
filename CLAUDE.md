@@ -16,6 +16,11 @@ Keep only the `main`, `dev` and `update` branches.
   ragdoll plan (stage 1 done).
 - `docs/ANIMATION_RAGDOLL_AUDIT.md`: movement animation and ragdoll tackle
   audit (2026-10-28): what was fixed, what's left, what needs a playtest.
+- `docs/MOTOR_CONTROL_AUDIT.md`: (2026-12-08) the body-model audit (why a
+  standing player has no physical body), the target body stack, the six-phase
+  plan (scenario and telemetry spine, Body Lab, honest balance, stepping, one
+  contact interface, hand-offs) and the task-board review. Read it before any
+  ragdoll, contact or dev-tool work.
 - `docs/BUILD7_MODEL.md`: the Build 7 player model (6thbuild's skeleton,
   new skin): assets, export, skinning rules, replacing the mesh with a scan.
 - `docs/BUILD8_MODEL.md`: Build 8 (2026-11-20), Build 7 restyled to a

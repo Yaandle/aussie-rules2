@@ -1,0 +1,377 @@
+# Motor control: audit and plan
+
+2026-12-08. Scope: make a player's body act like a real body, so a tackle,
+bump, mark contest or shove is a *force on it* and its own motor control
+fights to keep its feet. This audit covers the body model, the contact
+paths, the two dev tools (Animation Viewer, Ragdoll Lab) and the headless
+sweeps, scored against the six architecture principles (LESSONS.md). The
+plan at the end starts with the tools, because nothing below can be tuned
+without seeing it. Nothing here changes gameplay; no code was edited.
+
+Measured today: `tackle_sweep` on `update` at d0a5a51 (Build 6, 32 falls):
+carriers down 17/20, tacklers 10/12, worst spin 82.3 / 47.2 rad/s, worst
+joint past its limit 38.4° / 41.9°, worst thigh behind the pelvis 60° / 54°.
+Same as the 2026-11-10 baseline, so it's a clean starting line.
+
+## Verdict
+
+The ragdoll work is good engineering on a shaky foundation. The foundation:
+**a standing player has no physical body.** Their position is a velocity
+written onto a `CharacterBody3D`, and the body only becomes physical in two
+cases: lying down (full ragdoll) or being knocked (upper body only, legs
+left on the clip). Everything a contact does is a scalar `b` (balance loss)
+mapped through a separate set of constants per contact type. So "motor
+control fights to keep its feet" can't emerge: there are no feet to fight
+with. Three recent patches (trunk follow with yaw rate, hand-back lean,
+inlined scans) were tried and dropped because they treated symptoms of
+this: the trunk follow carrying yaw rate and the whole-body hand-back lean
+both made `contact_sweep` rows worse. Fix the body model first; the tackle
+and mark formulas then have something real to push on.
+
+## 1. The six principles, scored
+
+| Principle | State | Evidence |
+|---|---|---|
+| 1. Separation of concerns | Mostly | Brain / controller / animation seams are clean. But `player_controller.gd` is 5,379 lines and owns locomotion, ten contact paths, stamina and ragdoll glue (MECHANICS_AUDIT A3, still open). |
+| 2. Data driven | Partial | 659 `const`s in one script (157 of them in the ragdoll and tackle blocks, `tuning.gd` 1072-1658). Two JSON weight files. No per-body motor data, no scenario data, and every baseline lives in a script header or prose. |
+| 3. Modular, extensible | Partial | Brains plug in (`set_brain`). Contact reactions don't: see F2. |
+| 4. Physics is authoritative | Partial | True for the ball and for a fallen body. False for a standing body (F1) and for outcomes (F4). |
+| 5. Maintainable, scalable | Partial | Docs are good. 208 playtest items are open and none ticked, and the audit's "tried and dropped" entries show local patches hitting a wall. |
+| 6. Rendering decoupled from animation | Mostly | Ragdoll state is read from bodies. Exception: the ball launches from `BallHold` / `BootPoint`, markers placed to match the clips (F8). |
+
+## 2. Findings
+
+**F1. No single body model.** `_update_locomotion`
+([player_controller.gd:745](../scripts/player/player_controller.gd)) is a
+priority stack: 14 early-return branches before free running starts (ragdoll,
+knockback, ruck reach, wrestle, tackle hold, sling plant, mark retreat,
+set-shot run-up, slide dive, bump dash, smother dive, intercept step, lunge
+dash, stand-the-mark), each writing `velocity` directly. Physics owns a body
+only while it's down (`PlayerRagdoll` FALLING / GETTING_UP) or its trunk is
+being knocked (REACTING).
+
+**F2. Ten contact paths, one shape.** Every contact becomes a scalar `b`
+from `TackleBalance` and then goes down its own path with its own
+constants: `take_knock` / `_knock_on_physics`, `_shoulder_push`,
+`_step_wrestle`, `_hold_up` / `_stand_ragdoll`, `_bump_miss_stumble`,
+`pack_knock` / `pack_jostle` / `pack_ragdoll`, `_ruck_jostle`,
+`receive_bump`, `receive_fend` / `_fended_off`, plus `TackleWrap`'s servo
+grip. `_step_wrestle` is the clearest case: a hand-built two-point-mass
+integrator on the capsules (common velocity, drives, a 0.3 s settle) that
+imitates what two motor-controlled bodies would do on their own, then
+pushes the result onto the trunks. There is no shared "force on a body at a
+point for a time" interface, so nothing can be reused or compared.
+
+**F3. The legs never respond, and the balance assist is a cheat.**
+- Partial ragdolls (knocks) leave the hips and legs on the animation
+  (`PhysicsRagdoll._step_partial`). Nobody steps to recover a knock.
+- The full ragdoll's `_apply_balance` is declared a cheat in its own header:
+  it turns the whole body as one rigid piece about the feet's midpoint and
+  adds vertical weight support. It has no ground-reaction limit, so the
+  only limit on what a standing ragdoll can resist is a give-up angle that
+  grows with `strength`. A body can't be overpowered by a heavier, faster
+  tackler *because of friction or foot placement*, only because `b` is
+  larger.
+- Feet are single rounded capsules (`BODIES`, shape `foot`), so there's no
+  ankle torque or centre-of-pressure to work with. That's why the cheat exists.
+- No per-leg foot IK: the foot clamp lifts the whole rig. Turning on the
+  spot spins the body at 720°/s over an idle pose with sliding feet (slip
+  1.5 m/s, both builds, audit 2026-11-09). Foot sliding and "can't step" are
+  the same missing primitive.
+
+**F4. The outcome is decided before the physics runs.** `TackleBalance`
+evaluates a logistic on closing speed, angle and mass, compares `p_break`
+with a threshold, and the ragdoll is then dressed to match (strength =
+1 - b). That is deterministic and RULES_REFERENCE §3-compliant, and it is
+the right call for a first version. But it means better physics can't change
+a single outcome, and the formula and the body can disagree (a "stand" whose
+ragdoll nearly falls). "As the physics improves the mechanics improve" is
+only true if the formula is derived from, or at least checked against, what
+the body does.
+
+**F5. Strength is one scalar.** Stamina becomes `stamina_tone()` /
+`stamina_strength()`, a contact becomes `1 - b`, and that's all the body
+knows about itself. Mass reaches the ragdoll as a scale and the formula as a
+ratio. Nothing like leg strength, foot spacing, stance or reaction time is
+data, so two players can't tackle differently for physical reasons.
+
+**F6. The hand-offs have artefacts that local patches haven't fixed.**
+Every body starts at the player's velocity, so a swinging leg stops dead
+(audit "What's left" 3). Ground impact overshoots joint limits by 10-45°.
+3 of 256 Build 7 falls tear an elbow. A whipping body drags its trunk
+(tried 2026-12-07, dropped). Stand and stumble ragdolls hand back upright
+(tried 2026-12-08, dropped, hold rows got worse). The first two are the
+60 Hz tick and the missing body model; the last two are what a body without
+a balance controller looks like.
+
+**F7. The tick is 60 Hz.** Project default (`project.godot` has no override).
+The lab measured that 120 Hz roughly halves landing penetration, and
+Jolt's 6DOF swing limits come apart past ~75° (LESSONS), which caps how far
+a hip or spine can be asked to bend. A faster tick is a project-wide cost. W1's distance LOD (p95 16-19 ms in a
+scripted run) bought some headroom, not necessarily 2×. This is a decision
+that needs numbers, and the numbers need the tool in F9 (see "Fidelity" in
+the plan).
+
+**F8. The ball launches from the animated pose.** `PlayerAnimation` moves
+`BallHold` to where the hands are each frame, and `BootPoint` is a point
+placed to match the kick clip's contact; kicks and handballs launch from
+them. It's documented and works with clips. With a body
+that moves its limbs by motors, the boot and the hands will be where
+physics puts them, so ball contact should eventually read the body, not a
+clip's marker. Not blocking; flag it so it isn't a surprise in Phase 5.
+
+**F9. The tools can't answer the question you're asking.**
+
+| | Animation Viewer | Ragdoll Lab | Headless checks (`tackle_sweep`, `contact_sweep`, `anim_audit`, `jump_probe`, ...) |
+|---|---|---|---|
+| Subject | real `PlayerController`s | bare 6thbuild rig | real players |
+| Contest setup | 5 contests + mark delivery, fixed stage | PUSH / THROW / TACKLE (formula only) | each builds its own floor, players, brains |
+| Force you control | approach angle, speeds, staminas | bone, N·s, bearing, muscle | per-script constants |
+| Doesn't cover | masses, strength, push on a standing body, wrap in the lab | the real controller, `TackleWrap`, stamina, holds, Build 7/8 skin (hard-coded `6thbuild`) | looking at it |
+| Output | one end-of-event text readout | 4 metrics + a text card | a printed table per script |
+
+Gaps common to all of them:
+- no pause, single-step, slow motion, scrub or replay;
+- no overlays: centre of mass, support polygon, foot contacts, contact
+  force arrows, motor saturation, limb velocity;
+- no time series and no machine-readable output, so a regression is read by
+  eye off a console table, and baselines are prose in a header;
+- scenarios are code, not data (`CONTEST_RUN_IN`, `PACK_*`, a separate
+  floor-and-players setup in every check scene, each with its own same-frame
+  construction race workaround);
+- the viewer is one 2,159-line script: three tabs (locomotion, actions,
+  contests with sequences and mark delivery) plus free move.
+
+**F10. Verification is manual and partly fragile.** There's no CI. The
+sweeps are deterministic, but `contact_sweep`'s `hold` rows move with object
+instance IDs (LESSONS 2026-12-08), and running all 45 cases at once overflows
+the message queue, so "this change is neutral" takes a seed hack and a
+second checkout.
+
+## 3. Target: a body stack
+
+One path from intent to pixels, with one tap for telemetry. Each box has one
+job and a data file or a Tuning block, no more.
+
+```mermaid
+flowchart TD
+    Brain["Brain (Human / AI / Drill)<br/>BodyIntent: wish velocity, facing, posture"] --> Ctl
+    Mech["Mechanics (tackle, bump, mark, ruck, fend)<br/>ContactEvent: bone, point, N·s, duration, source"] --> Body
+    subgraph Body["Body (one per player)"]
+        Ctl["MotorController<br/>balance estimate: COM, capture point, support polygon, margin<br/>strategies: ground reaction · trunk · step · brace"]
+        Phys["Jolt bodies and joints<br/>PROXY capsule · ACTIVE legs+trunk · DOWN ragdoll"]
+        Ctl --> Phys
+    end
+    Profile["BodyProfile (data)<br/>masses, limits, foot shape, strength, gains"] --> Body
+    Anim["AnimationTree<br/>target pose only"] --> Ctl
+    Phys --> Pose["Skeleton pose write (influence blend)"]
+    Phys --> State["BodyState (read by gameplay)<br/>is_down, hips height, margin, time off feet"]
+    Phys -.-> Tel["BodyTelemetry (ring buffer)"]
+    Mech -.-> Tel
+    Tel --> Tools["Body Lab overlays and plots · sweeps · JSON baselines"]
+```
+
+The rules that follow from the principles:
+- **Mechanics only ever push**, through `ContactEvent`. They never write a
+  body's velocity or pose. `TackleBalance` keeps its job (it turns a contact
+  into a push) and gains a second one (a fast predictor, see Phase 4).
+- **Gameplay reads `BodyState`**, never the pose. Held / broke / down come
+  from the body (hips height, margin, time off the feet) or the formula,
+  decided in Phase 4.
+- **Three tiers, one controller.** PROXY (capsule + clip) is the cheap
+  default for all 36. ACTIVE simulates legs and trunk with the motor
+  controller when a contact or a close opponent warrants it, and the capsule
+  follows the hips the way it already does for a fall. DOWN is today's
+  ragdoll at low strength. Strength is continuous, not a mode, and promotion
+  follows contact energy and proximity (same gating idea as idle life's
+  3 m rule), so the cost stays where the contact is.
+- **Motor control is the textbook set**, built honest: a balance estimate
+  (centre of mass plus its velocity over the pendulum frequency, against the
+  support polygon from the foot contacts), then in order of cost an *ankle /
+  ground-reaction* strategy bounded by μN and the foot's length, a *trunk*
+  strategy with limited hip torque, a *step* strategy that places the swing
+  foot from the centre-of-mass offset and velocity (SIMBICON-style, three
+  gains), and the *brace* reflexes that already exist (head, arms). A real
+  tackle then overpowers a body because friction and torque ran out, and a
+  heavier, faster, fresher tackler does it more often because the numbers
+  say so.
+
+## 4. Plan
+
+Six phases, each shippable on its own and gated by a measurement. Phases
+0-1 are dev-only and change no gameplay, so they add nothing to the
+playtest queue. From Phase 2 each change ships behind a Tuning switch with
+one line in `PLAYTEST_CHECKLIST.md`, and `tackle_sweep` / `contact_sweep`
+are the regression tables.
+
+### Phase 0. A scenario and telemetry spine (dev-only)
+
+- `Scenario` data (JSON in `data/scenarios/`, `.gdignore`d like `data/ml`):
+  actors (model, mass, height, stamina, strength, position, velocity,
+  facing, brain), one event (tackle, bump, mark delivery, shoulder run,
+  poke), duration, seed. The viewer's `CONTEST_RUN_IN` and `PACK_*` and the
+  sweeps' case lists become scenario files.
+- `ScenarioRunner`: builds the floor, warms the player constructor (the
+  same-frame race lives in one place), spawns through the real
+  `PlayerController`, fires the event through the real resolvers, steps at a
+  fixed tick, returns telemetry. A `--seed` switch for idle life, so the
+  LESSONS hack is a flag.
+- `BodyTelemetry`: one record per physics tick per body: position,
+  velocity, centre of mass, **capture point and support polygon from foot
+  contacts, margin**, trunk lean, hips height, foot slip, per-joint error
+  and motor saturation, peak spin; plus one record per `ContactEvent`.
+  Observation only: the margin starts as a number you can look at before any
+  controller uses it.
+- JSON out, JSON baselines in `docs/baselines/`, and a compare mode that
+  exits non-zero past a tolerance.
+- **Exit:** `tackle_sweep`'s SUMMARY reproduces from telemetry (today's
+  line above), then `contact_sweep` rows; the old scripts stay until it does.
+
+### Phase 1. One Body Lab (replaces the Viewer's CONTESTS and the Ragdoll Lab)
+
+Minimal, high fidelity: one scene, one panel, one transport bar.
+- **Source:** scenario picker plus sliders generated from the scenario's
+  parameters (mass, speed, bearing, stamina, strength, push N·s and
+  duration, which bone). A "poke" tool for free-move: click a body part to
+  fire a `ContactEvent` at the player you're driving.
+- **Subject:** bare rig for fast skin/limit checks, real `PlayerController`
+  for everything else, from the same scenario. A model picker (Build 6/7/8;
+  they share a skeleton, so physics is identical and only the skin differs,
+  per LESSONS).
+- **Transport:** pause, single tick, 0.1x / 0.25x / 1x, scrub back through
+  recorded body transforms (14 bodies x a tick, cheap), loop, A/B two runs
+  side by side.
+- **Overlays**, each a toggle: centre of mass and its ground projection,
+  support polygon, capture point, margin gauge, contact force arrows,
+  limb velocity vectors, joint-limit heat, motor saturation, hips height.
+  Plot strip under the viewport: margin, trunk lean, hips height, peak
+  spin, with event markers.
+- **Fidelity:** a reference mode that runs the same scenario at 240 Hz
+  (`Engine.physics_ticks_per_second` set before spawning) next to the 60 Hz
+  run and prints how far they diverge. This answers F7 with data and tells
+  us what the controller needs, without changing the game's tick.
+- Text stays at the project's dev-tool shell (UIStyle), readable at 1080p and
+  up; four metric cards and nothing else on the panel.
+- **Exit:** every existing "Dev tool screens" checklist item still holds; a
+  `tackle_sweep` case plays back with overlays; the 60 vs 240 Hz table exists.
+
+### Phase 2. Honest balance
+
+- Replace `_apply_balance`'s rigid-body turn with a ground-reaction actuator
+  at the foot contacts: horizontal force clamped to μN and applied only
+  while the centre of pressure stays inside the foot, plus a trunk strategy
+  through the hip motors with a torque cap. `strength` scales those caps, so
+  stamina and strength become physical limits.
+- Foot shape: try a flat box foot with a rolled toe in the lab (the capsule
+  was a stability fix; revisit with the settle and sleep assist in place).
+- Ground impact: try 120 Hz and a torque cap on the elbow servo (6AG-a
+  elbow tear) before anything else, using Phase 1's divergence table.
+- Per-player `BodyProfile` (data) for the numbers above.
+- **Exit:** a push-recovery curve (the largest N·s a standing body survives
+  by bearing and by mass) lives in the baselines and changes in the
+  direction physics says when mass, stance width or friction change.
+  `tackle_sweep` stays within tolerance of today's table.
+
+### Phase 3. Stepping and planted feet
+
+- Step strategy on ACTIVE bodies: when the margin goes negative, place the
+  swing foot from the centre-of-mass offset and velocity, up to two recovery
+  steps, then commit to the fall with the existing brace reflexes.
+- The same primitive turns on the spot (6AG-b), and per-leg planted-foot IK
+  (audit item 6) gives it feet that don't slide.
+- **Exit:** the Phase 2 curve rises (the body survives pushes it fell from
+  before) by stepping, and planted-foot slip stays under 0.15 m/s; turning
+  on the spot reads in `anim_audit` as stepping, not sliding.
+
+### Phase 4. One contact interface, outcome from the body
+
+- Define `ContactEvent`. Convert the ten paths in F2 one at a time, deleting
+  each one's constants as it goes: shoulder push, wrestle (becomes two bodies
+  pushing, and its integrator goes), stand and stumble ragdolls, pack, ruck
+  jostle, fend, bump. Wrap / hug stays as sustained `ContactEvent`s.
+- Calibrate the formula against the body: batch-run angle x speed x mass x
+  stamina scenarios, compare `p_break` with what the body did (carrier down,
+  or margin below zero for T seconds), refit `data/ml/tackle_weights.json`
+  with the ML page's GA tab. **Decision for you below** on whether gameplay
+  then reads the body or the formula.
+- Stamina enters outcomes physically (torque caps), which is the "stamina
+  into `TackleBalance`" item without a new formula input.
+- **Exit:** `contact_sweep` rows within tolerance; formula-vs-body agreement
+  reported as a number in the baselines.
+
+### Phase 5. Hand-offs and tiers
+
+- Per-limb velocity at the hand-off (sample the last two rendered poses on
+  `SceneTree.physics_frame`), upright and lean-aware hand-backs now that a
+  controller exists, continuous strength with PROXY / ACTIVE / DOWN
+  promotion, and the W1 profiler to hold the frame budget.
+- Ball contact from physical hands and boots (F8), only once the above is
+  steady.
+- **Exit:** `tackle_sweep` start-spin and hand-back pop at or below Build 6's
+  baseline on every build; p95 frame unchanged in a full match.
+
+## 5. Task board review
+
+I couldn't find the "W47 Context" board that PRE_DAY5_PLAN names: it isn't in
+the repo or in your artifacts. This is built from the open lists in
+PRE_DAY5_PLAN, ANIMATION_RAGDOLL_AUDIT, MECHANICS_AUDIT and the checklist.
+Paste the board if it has newer items.
+
+**Folded into the plan above (do them there, not as patches):**
+
+| Open item | Where |
+|---|---|
+| Impact overshoot, 120 Hz physics | Phase 1 measures, Phase 2 decides |
+| 6AG-a elbow tear (3 of 256 Build 7 falls) | Phase 2 |
+| Speed curve's corner at top speed (W4) | Phase 2 (acceleration limited by friction and leg force instead of a hard cap) |
+| 6AG-b turning on the spot; per-leg foot IK | Phase 3 |
+| Stamina into outcomes | Phase 4 |
+| Shoulder push, wrestle, hands on a wall (6Q, `ArmIK` exists) | Phase 4 |
+| Limb velocity at hand-off; stand and stumble hand back upright | Phase 5 |
+| Trunk follow carrying yaw rate (tried, dropped) | Don't retry as a patch; a controller replaces the follow |
+| Re-bake the off-balance mark landing | After Phase 2: the limits may move |
+
+**Start now, independent of the physics:**
+1. **Phase 0 + 1** themselves. Dev-only, so no new playtest debt, and every
+   other item needs the measurements.
+2. A baseline of today's push survival, as a throwaway number before
+   Phase 2 touches the balance assist (a few lines on the lab, kept in the
+   baselines folder).
+3. **The playtest queue.** 208 checklist items are open and none ticked
+   (114 on 2026-11-18). Several are the kind that change what the physics
+   work needs to preserve: tackles that break, the held-up wrestle,
+   contested-mark packs, the knock size ("tone and push are first guesses").
+   If you can play even the "Contact on the motor ragdoll" and "held-up
+   wrestle" sections before Phase 2, the plan keeps what you liked.
+
+**Leave alone for now:** the X steal call (your decision, per the 2026-11-18
+notes), stadium venues (6E), on-screen maths (6S), highlights work, the
+A3 `PlayerController` split (do it as Phase 4 removes the ten contact paths:
+it becomes much smaller to split).
+
+## 6. Decisions that are yours
+
+1. **Who decides "held" or "broke"?** (a) The formula, as now: simple,
+   tunable, but physics improvements won't change outcomes. (b) The body:
+   physically honest, but chaotic and harder to tune. **Recommended:** (c)
+   the body decides, the formula is calibrated against it and kept as the
+   AI's predictor and a regression target, with a Tuning switch to flip
+   back. RULES_REFERENCE §3 holds either way (no roll): a run repeats from
+   the same start, though not bit for bit across code changes (LESSONS), so
+   the sweeps compare within a tolerance, not exactly.
+2. **120 Hz.** Phase 1 produces the 60 vs 240 Hz table. Do you want the game
+   to move to 120 Hz if the table says the controller needs it, and what
+   p95 frame time would you accept to pay for it?
+3. **Merge the Viewer's CONTESTS and the Ragdoll Lab** into one Body Lab,
+   keeping LOCOMOTION, ACTIONS, SEQUENCES and MARK DELIVERY where they are
+   for now? (Recommended: yes. Mark delivery is its own large thing and can
+   be ported last.)
+4. **ACTIVE tier near contact only**, not all 36 bodies physical all the
+   time. (Recommended: yes; the frame is CPU-bound.)
+
+## How to re-check
+
+- Tackles: `godot --headless --path . res://scenes/dev/tackle_sweep.tscn --fixed-fps 60 --quit-after 700`
+  (today's output is the SUMMARY line at the top of this file).
+- Knocks: `scenes/dev/contact_sweep.tscn`, in chunks (`-- --cases=...`), per LESSONS.
+- Animation: `scenes/dev/anim_audit.tscn`.
