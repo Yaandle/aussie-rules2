@@ -89,6 +89,20 @@ var _preview_tween: Tween
 var _camera_panel_third_person: Panel
 var _camera_panel_full_side: Panel
 
+## The side panel's second use (2026-12-09, "define what each one means"):
+## with AUTO SWITCH selected it spells out OFF / ASSISTED / FULL instead of
+## showing the camera. Settings.AutoSwitch's own comment is the definition;
+## these are the same words, shorter.
+const AUTO_SWITCH_TEXT := [
+	["OFF", "Control never moves by itself. Only your switch button does."],
+	["ASSISTED", "Offence: control follows our ball carrier. Your own kick keeps you on the kicker until a teammate has the ball. Defence is by hand."],
+	["FULL", "ASSISTED, and ahead of the ball: after any kick, to whoever is best placed to take or contest it; on defence, to whoever is nearest their carrier or the loose ball."],
+]
+var _preview_title: Label
+var _auto_panel: Panel
+var _auto_heads: Array[Label] = []
+var _auto_row := -1
+
 
 func _ready() -> void:
 	_rows = [
@@ -142,6 +156,10 @@ func _ready() -> void:
 			func(index: int) -> void: Settings.auto_switch = index as Settings.AutoSwitch
 		),
 	]
+
+	for i in _rows.size():
+		if _rows[i].title == "AUTO SWITCH":
+			_auto_row = i
 
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -434,6 +452,7 @@ func _create_camera_preview(
 	)
 	title.position = Vector2(20.0, 18.0)
 	_preview_window.add_child(title)
+	_preview_title = title
 
 	var divider := ColorRect.new()
 	divider.color = RetroWindow.BORDER
@@ -446,6 +465,50 @@ func _create_camera_preview(
 
 	_create_camera_panel(panel_pos, panel_size, "3RD PERSON", false)
 	_create_camera_panel(panel_pos, panel_size, "FULL-SIDE", true)
+	_create_auto_switch_panel(panel_pos, Vector2(PREVIEW_WIDTH - 32.0, PREVIEW_HEIGHT - 52.0 - 16.0))
+
+
+## The AUTO SWITCH definitions, one block per mode, the current one in the
+## accent colour (_sync_camera_preview).
+func _create_auto_switch_panel(panel_position: Vector2, panel_size: Vector2) -> void:
+	_auto_panel = Panel.new()
+	_auto_panel.position = panel_position
+	_auto_panel.size = panel_size
+	_auto_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_auto_panel.add_theme_stylebox_override(&"panel", RetroWindow.row_style(false))
+	_auto_panel.visible = false
+	_preview_window.add_child(_auto_panel)
+
+	var column := VBoxContainer.new()
+	column.position = Vector2(12.0, 10.0)
+	column.size = Vector2(panel_size.x - 24.0, panel_size.y - 20.0)
+	column.add_theme_constant_override(&"separation", 4)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_auto_panel.add_child(column)
+
+	for entry: Array in AUTO_SWITCH_TEXT:
+		var head := SoftBrutalist.label(
+			String(entry[0]),
+			SoftBrutalist.SIZE_CAPTION,
+			RetroWindow.BORDER,
+			SoftBrutalist.WEIGHT_BOLD,
+			SoftBrutalist.TRACK_LABEL
+		)
+		column.add_child(head)
+		_auto_heads.append(head)
+		var body := SoftBrutalist.label(
+			String(entry[1]),
+			SoftBrutalist.SIZE_CAPTION,
+			RetroWindow.BORDER,
+			SoftBrutalist.WEIGHT_REGULAR,
+			0
+		)
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.custom_minimum_size = Vector2(panel_size.x - 24.0, 0.0)
+		column.add_child(body)
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0.0, 6.0)
+		column.add_child(gap)
 
 
 func _create_camera_panel(
@@ -609,20 +672,28 @@ func _refresh() -> void:
 		if i < _rows.size():
 			_value_labels[i].text = _rows[i].value()
 
-	_set_preview_active(_index == 2)
+	_set_preview_active(_index == 2 or _index == _auto_row)
 	_sync_camera_preview()
 
 
 func _sync_camera_preview() -> void:
-	if not is_instance_valid(_camera_panel_third_person) \
-			or not is_instance_valid(_camera_panel_full_side):
+	if not is_instance_valid(_camera_panel_third_person) 			or not is_instance_valid(_camera_panel_full_side):
 		return
 
 	var full_side := Settings.full_game_camera_mode == Settings.FullGameCameraMode.FULL_SIDE
+	var on_auto := _auto_row >= 0 and _index == _auto_row
 
-	# Only show the panel matching the current camera mode
-	_camera_panel_third_person.visible = not full_side
-	_camera_panel_full_side.visible = full_side
+	# Only show the panel matching the current camera mode, and neither of
+	# them while the AUTO SWITCH definitions are up.
+	_camera_panel_third_person.visible = not full_side and not on_auto
+	_camera_panel_full_side.visible = full_side and not on_auto
+	if is_instance_valid(_auto_panel):
+		_auto_panel.visible = on_auto
+		for i in _auto_heads.size():
+			_auto_heads[i].add_theme_color_override(&"font_color",
+				RetroWindow.ACCENT if i == int(Settings.auto_switch) else RetroWindow.BORDER)
+	if is_instance_valid(_preview_title):
+		_preview_title.text = "AUTO SWITCH" if on_auto else "CAMERA PREVIEW"
 
 
 class _CameraPreviewField extends Control:

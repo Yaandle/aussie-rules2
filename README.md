@@ -546,12 +546,23 @@ Most buttons do different things depending on whether you have the ball.
 | Fend off (carrying) · fist (mark contest) | `J` | RB |
 | Smother (opponent kicking) · hit-out (ruck contest) | `J` | RB |
 | Call for the ball (Single Player control) | `V` | A |
-| Switch player (Full Team control) | `Tab` | D-pad left, or tap LB on defence |
+| Switch player (Full Team control) | `Tab` | D-pad left (rebindable; hold it and flick the right stick to pick a teammate by direction). "Switch on defence" is a separate action, unbound by default |
 | Toggle Single Player / Team Command scheme | `M` | D-pad right |
 | Issue a move-here order (Team Command) | `B` | Share / Create |
 | Pause | `Esc` | Start |
 | Camera zoom (Full Game pause menu) | `←` / `→` on CAMERA ZOOM | D-pad ↔ on CAMERA ZOOM |
 | Reset ball · debug HUD | `R` · `F3` | Back · D-pad up |
+
+**Auto switch** (Settings > AUTO SWITCH, Full Team control; the settings
+screen spells these out too). **OFF**: control never moves by itself, only the
+switch button does. **ASSISTED** (default): on offence control is always on
+your ball carrier (a teammate gathers or marks it and you jump to them); your
+own kick leaves you on the kicker until a teammate has the ball; defence is by
+hand; a centre bounce, ball-up or throw-in sends you to the ruckman. **FULL**:
+ASSISTED, plus ahead of the ball: after any kick to whoever is nearest where it
+comes down, and on defence to whoever is nearest their carrier or the loose
+ball. The right stick never switches on its own: hold the switch button and
+flick to pick a teammate by direction.
 
 **Modes.** **Full Game** is a quick match, with the camera, control mode,
 formation and tactics set on the pregame screen. **Career** starts with

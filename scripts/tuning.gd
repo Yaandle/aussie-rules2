@@ -2827,13 +2827,29 @@ const SWITCH_CYCLE_WINDOW := 0.6          # s between presses
 const SWITCH_FLICK_CONE_DEG := 55.0       # deg either side of the flick
 const SWITCH_FLICK_MAX_RANGE := 70.0      # m
 const SWITCH_FLICK_ANGLE_WEIGHT := 1.5
-# Auto-switch on a kick the human didn't take (Settings.auto_switch): after
-# this delay, control goes to the HOME player nearest the predicted drop,
-# unless the human is within CONTEST_RADIUS of it or no more than
-# KEEP_MARGIN further than that player (already contesting it). FULL hands
-# over sooner. Unplaytested feel guesses.
-const AUTO_SWITCH_DELAY := 0.35           # s after the kick (ASSISTED)
+# Auto-switch on a kick (Settings.auto_switch, FULL only: ASSISTED never moves
+# control for a kick, see Settings.AutoSwitch): after this delay, control goes
+# to the HOME player nearest the predicted drop, unless the human is within
+# CONTEST_RADIUS of it or no more than KEEP_MARGIN further than that player
+# (already contesting it). AUTO_SWITCH_DELAY_FULL is the wait after an AI
+# teammate's or the opposition's kick; FULL_TEAM_KICK_SWITCH_HOLD is the
+# human's own, after the kick clip. Unplaytested feel guesses.
+const AUTO_SWITCH_DELAY := 0.35           # s: when dev/switch_audit.gd samples a kick's drop (ASSISTED's old delay)
 const AUTO_SWITCH_DELAY_FULL := 0.2       # s after the kick (FULL)
+# FULL on defence (2026-12-09): while the opposition has the ball, or it is
+# loose in play, control follows the HOME player nearest their carrier (or the
+# ball). Looked at every INTERVAL; it only moves when someone is more than
+# MARGIN closer than the player already being driven, so two defenders at
+# about the same distance don't trade the human between them. Never within
+# AUTO_SWITCH_MANUAL_GRACE of a switch the human made. Unplaytested guesses.
+const AUTO_SWITCH_DEFENCE_INTERVAL := 0.4  # s
+const AUTO_SWITCH_DEFENCE_MARGIN := 3.0    # m
+# A bare right-stick flick switches the player only when this is true AND the
+# camera is FULL-SIDE (the stick doesn't move that camera) AND AUTO SWITCH is
+# not OFF. False since 2026-12-09 (playtest: the stick switched control when
+# the player was only trying to move the camera): the stick switches only
+# while the SWITCH PLAYER button is held (a directional switch).
+const SWITCH_BARE_FLICK := false
 const AUTO_SWITCH_CONTEST_RADIUS := 8.0   # m from the predicted drop
 const AUTO_SWITCH_KEEP_MARGIN := 4.0      # m
 ## Hand height the auto-switch predicts the drop at (Ball.predicted_drop):

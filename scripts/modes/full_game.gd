@@ -120,9 +120,16 @@ var _switch_button_lost := 0
 ## Auto-switch on a kick the human didn't take (Settings.auto_switch): the
 ## kicked ball's countdown to the hand-over, or < 0 with nothing pending.
 var _auto_switch_timer := -1.0
+var _auto_switch_reason: StringName = &"teammate_kick"
+## FULL on defence: seconds to the next look at who is nearest their carrier.
+var _defence_follow_timer := 0.0
 ## Seconds since the player last switched by hand (button, flick, LB): an
 ## auto-switch never undoes a pick that fresh (AUTO_SWITCH_MANUAL_GRACE).
 var _manual_switch_age := 99.0
+## Every hand-over of the human's player, with why (`reason`: &"button",
+## &"flick", &"carrier", &"mark", &"own_kick", &"teammate_kick", &"opposition_kick",
+## &"defence", &"ruck"). A scratch check counts them per reason (switch_check).
+signal human_switched(reason: StringName, previous: PlayerController, next: PlayerController)
 ## The small ring under the player a switch press would pick.
 var _switch_marker: SwitchTargetMarker
 
@@ -184,6 +191,7 @@ func _physics_process(delta: float) -> void:
 	_check_out_of_bounds()
 	_update_kick_switch(delta)
 	_update_auto_switch(delta)
+	_update_defence_follow(delta)
 	_update_switch_input(delta)
 	_update_goal_kick()
 	# Ticked ahead of the pause gate below, not inside the live-play branch:
@@ -435,7 +443,7 @@ func _spawn_teams() -> void:
 		# wins the ball. ball_gathered covers marks too (_finish_mark_catch
 		# routes through _complete_gather), so it's the one "now has it"
 		# hook. Bound with the player since the signal only carries the ball.
-		player.ball_gathered.connect(_on_home_gained_possession.bind(player))
+		player.ball_gathered.connect(_on_ball_gathered.bind(player))
 		# Box-score stats (FEATURE_AUDIT.md (archived)) — bound with the player
 		# itself since neither signal carries a reference to who disposed/
 		# marked, only what happened.
@@ -844,12 +852,11 @@ func _release_ruck_contest(spot: Vector3, contestant_a: PlayerController,
 ## ruckman, and RB is live for the contest from its first frame.
 func _hand_human_the_ruck(ruckman: PlayerController = null) -> void:
 	# AUTO SWITCH OFF: the stoppage hand-over is an automatic switch too.
-	if not _full_team_control() or Settings.auto_switch == Settings.AutoSwitch.OFF \
-			or ControlMode.scheme_for(Tuning.Team.HOME) != ControlMode.Scheme.SINGLE_PLAYER:
+	if not _auto_switch_at_least(Settings.AutoSwitch.ASSISTED):
 		return
 	if ruckman == null and not _home_players.is_empty():
 		ruckman = _home_players[0]
-	_assign_human_to(ruckman)
+	_assign_human_to(ruckman, &"ruck")
 
 
 ## A ruckman has palmed the ball away — the contest is over, so drop the
@@ -887,12 +894,12 @@ func _on_player_disposed(action: Tuning.Action, player: PlayerController) -> voi
 		_end_goal_kick()
 
 
-## FULL_TEAM: once the human's own kick has left the boot there is nothing
+## AUTO SWITCH FULL: once the human's own kick has left the boot there is nothing
 ## left to control at the kicker's own feet while the ball is in the air —
 ## move to whoever on HOME is nearest the kick's predicted landing spot
 ## (user report: "after I kick it, I should control the player closest to
 ## the ball's landing trajectory"). Same "control whoever matters" idea
-## _on_home_gained_possession already applies once someone actually
+## _on_ball_gathered already applies once someone actually
 ## gathers the ball, just applied before that gather —
 ## Ball.predicted_landing_position() is the same simple-projectile estimate
 ## LandingShadow already shows on screen, so this follows the same cue the
@@ -908,9 +915,10 @@ func _on_player_disposed(action: Tuning.Action, player: PlayerController) -> voi
 func _on_home_kick_disposed(kicker: PlayerController) -> void:
 	if GameState.phase != GameState.Phase.PLAY:
 		return
-	if not _full_team_control() or Settings.auto_switch == Settings.AutoSwitch.OFF:
-		return
-	if ControlMode.scheme_for(Tuning.Team.HOME) != ControlMode.Scheme.SINGLE_PLAYER:
+	# FULL only (2026-12-09 playtest: "if I kick the ball just keep controlling
+	# the player I have unless my CPU teammate catches it"): ASSISTED stays on
+	# the kicker, and the teammate's gather (_on_ball_gathered) hands over.
+	if not _auto_switch_at_least(Settings.AutoSwitch.FULL):
 		return
 	if kicker.team != Tuning.Team.HOME \
 			or ControlMode.controlled_player(Tuning.Team.HOME) != kicker:
@@ -942,7 +950,7 @@ func _update_kick_switch(delta: float) -> void:
 		return
 	var target := _ball.global_position if _ball.is_held \
 		else _ball.predicted_drop(Tuning.AUTO_SWITCH_DROP_HEIGHT)
-	_assign_human_to(ControlMode.next_in_roster(Tuning.Team.HOME, kicker, target))
+	_assign_human_to(ControlMode.next_in_roster(Tuning.Team.HOME, kicker, target), &"own_kick")
 
 
 ## Whether a flight from `from` to `landing` crosses the goal line at the
@@ -968,15 +976,13 @@ func _on_player_marked(_tier: Tuning.Action, legal_mark: bool, player: PlayerCon
 		# got tackled" reads as the rule it is (playtest 2026-11-18).
 		_scoreboard.flash("PLAY ON — %s" % player.last_play_on_reason, 1.5)
 	# Playtest 2026-11-18: a teammate's intercept mark sometimes left control
-	# where it was. _on_home_gained_possession skips anything outside
+	# where it was. _on_ball_gathered skips anything outside
 	# Phase.PLAY, and a mark can stop play before that fires, so the marker
 	# is handed control here as well (same guards, minus the phase).
 	# AUTO SWITCH: OFF means the human switches only by pressing the button
 	# (playtest 2026-12-07: "I have it off but it still switches").
-	if _full_team_control() and player.team == Tuning.Team.HOME \
-			and Settings.auto_switch != Settings.AutoSwitch.OFF \
-			and ControlMode.scheme_for(Tuning.Team.HOME) == ControlMode.Scheme.SINGLE_PLAYER:
-		_assign_human_to(player)
+	if player.team == Tuning.Team.HOME and _auto_switch_at_least(Settings.AutoSwitch.ASSISTED):
+		_assign_human_to(player, &"mark")
 
 
 ## Career's per-player TACKLES: PlayerController.tackle_committed fires on
@@ -1582,7 +1588,7 @@ func _reset_ball() -> void:
 ## (ControlMode.next_in_roster with a reference point) rather than spawn-
 ## array order. It no longer suppresses auto-carrier control afterwards —
 ## a switch is now itself just "get me to the ball", the same intent
-## _on_home_gained_possession serves, so there is nothing to protect from
+## _on_ball_gathered serves, so there is nothing to protect from
 ## it.
 ##
 ## Cycling (pre-Day-5 W3): a press within Tuning.SWITCH_CYCLE_WINDOW of the
@@ -1593,7 +1599,7 @@ func _reset_ball() -> void:
 ## what takes you to the second nearest. Not while you carry the ball (that
 ## would hand it to the AI), and never mid-action or mid-ragdoll
 ## (_can_switch_now).
-func _switch_human_player() -> void:
+func _switch_human_player(reason: StringName = &"button") -> void:
 	if ControlMode.scheme_for(Tuning.Team.HOME) == ControlMode.Scheme.TEAM_COMMAND:
 		_cycle_team_command_selection()
 		return
@@ -1618,7 +1624,7 @@ func _switch_human_player() -> void:
 	if next == previous or not _can_take_control(next):
 		return
 	_manual_switch_age = 0.0
-	_assign_human_to(next)
+	_assign_human_to(next, reason)
 
 
 ## HOME, nearest `point` first, on the ground plane.
@@ -1688,13 +1694,13 @@ func _set_camera_look_hold(on: bool) -> void:
 ##
 ## How it shares the right stick (plan W3): in CHASE the stick orbits the
 ## camera, so a bare flick is a camera move and only a flick while the
-## switch button is held switches (the camera holds still meanwhile). In
-## FULL_SIDE the camera never reads the stick, so a bare flick switches too.
-## Either way the stick keeps its other jobs first: kick aim (in stance),
+## switch button is held switches (the camera holds still meanwhile). Since
+## 2026-12-09 that is true in FULL_SIDE as well (playtest: the stick moved
+## control in both cameras); Tuning.SWITCH_BARE_FLICK restores the bare flick
+## in FULL_SIDE. The stick keeps its other jobs first: kick aim (in stance),
 ## the ruck tap's aim, and LB + flick (bump), none of which can switch here.
 ## On a keyboard the arrow keys are the stick and a tap is a flick
-## (InputManager.flick_vector), so Tab + arrow, or an arrow alone in
-## FULL_SIDE.
+## (InputManager.flick_vector), so Tab + arrow.
 func _update_switch_input(delta: float) -> void:
 	_switch_cycle_timer = maxf(0.0, _switch_cycle_timer - delta)
 	_manual_switch_age += delta
@@ -1717,13 +1723,13 @@ func _update_switch_input(delta: float) -> void:
 		return
 	if _defence_switch_down or Input.is_action_pressed(&"bump_stance"):
 		return   # LB + flick is a bump
-	# A bare flick switches only in FULL_SIDE and only while AUTO SWITCH is on:
-	# with it OFF the switch button must be held, as in CHASE (playtest
-	# 2026-12-08: "I have it off but it still switches", any stick nudge in
-	# the wide view moved control).
-	var full_side := _camera.mode == BroadcastCamera.Mode.FULL_SIDE \
+	# The stick switches only while the SWITCH PLAYER button is held (a
+	# directional switch). A bare flick used to switch in FULL_SIDE with AUTO
+	# SWITCH on; playtest 2026-12-08 and 2026-12-09: any stick movement moved
+	# control, in both cameras. Tuning.SWITCH_BARE_FLICK brings it back.
+	var bare := Tuning.SWITCH_BARE_FLICK and _camera.mode == BroadcastCamera.Mode.FULL_SIDE \
 		and Settings.auto_switch != Settings.AutoSwitch.OFF
-	if not (_switch_button_down or full_side):
+	if not (_switch_button_down or bare):
 		return
 	var current := ControlMode.controlled_player(Tuning.Team.HOME)
 	if not is_instance_valid(current) or current.is_carrying() or not _can_switch_now(current):
@@ -1733,7 +1739,7 @@ func _update_switch_input(delta: float) -> void:
 	var next := _teammate_toward(current, _flick_world_direction(flick))
 	if next != null:
 		_manual_switch_age = 0.0
-		_assign_human_to(next)
+		_assign_human_to(next, &"flick")
 		_switch_cycle_timer = 0.0
 
 
@@ -1807,27 +1813,21 @@ func _update_switch_marker() -> void:
 # ── Auto-switch on a kick the human didn't take ───────────────────────
 
 ## Starts the countdown to an auto-switch for a kick by `kicker` (anyone but
-## the human: their own kick has _on_home_kick_disposed). ASSISTED: AWAY's
-## kicks. FULL: AWAY's and HOME's AI teammates'. The human isn't the carrier
+## the human: their own kick has _on_home_kick_disposed). FULL only, for the
+## opposition's kicks and an AI teammate's alike. The human isn't the carrier
 ## by construction (someone else just kicked it).
 func _on_auto_switch_kick(kicker: PlayerController) -> void:
 	_auto_switch_timer = -1.0
-	if GameState.phase != GameState.Phase.PLAY or not _full_team_control():
-		return
-	if ControlMode.scheme_for(Tuning.Team.HOME) != ControlMode.Scheme.SINGLE_PLAYER:
+	if GameState.phase != GameState.Phase.PLAY:
 		return
 	var human := ControlMode.controlled_player(Tuning.Team.HOME)
 	if kicker == human:
 		return
-	match Settings.auto_switch:
-		Settings.AutoSwitch.OFF:
-			return
-		Settings.AutoSwitch.ASSISTED:
-			if kicker.team != Tuning.Team.AWAY:
-				return
-			_auto_switch_timer = Tuning.AUTO_SWITCH_DELAY
-		Settings.AutoSwitch.FULL:
-			_auto_switch_timer = Tuning.AUTO_SWITCH_DELAY_FULL
+	# FULL only: ASSISTED follows our ball carrier and nothing else.
+	if not _auto_switch_at_least(Settings.AutoSwitch.FULL):
+		return
+	_auto_switch_reason = &"teammate_kick" if kicker.team == Tuning.Team.HOME else &"opposition_kick"
+	_auto_switch_timer = Tuning.AUTO_SWITCH_DELAY_FULL
 
 
 ## Counts the pending auto-switch down, then hands control to the HOME player
@@ -1857,7 +1857,7 @@ func _update_auto_switch(delta: float) -> void:
 		return
 	var target := auto_switch_target(human, _ball.predicted_drop(Tuning.AUTO_SWITCH_DROP_HEIGHT))
 	if target != null and target != human:
-		_assign_human_to(target)
+		_assign_human_to(target, _auto_switch_reason)
 
 
 ## Who the auto-switch would hand to for a drop at `landing`, or `human` to
@@ -1897,11 +1897,13 @@ func auto_switch_target(human: PlayerController, landing: Vector3) -> PlayerCont
 	return best
 
 
-## LB on defence (6AB). Not an `is_action_pressed` switch like D-pad
-## switch_player, because LB is also bump stance (hold + flick): it fires
-## on release, only for a short tap with no flick, and only while HOME
-## isn't carrying (a loose ball counts as defence: you want the nearest
-## player to it). FULL_TEAM only, same as switch_player.
+## The SWITCH ON DEFENCE action (6AB; bound to LB until 2026-12-09, now
+## unbound by default: playtest, "I bound SWITCH PLAYER to L3 and LB still
+## changes player"; bind it on the CONTROLLER remap tab to get it back). Not an
+## `is_action_pressed` switch like switch_player, because LB was also bump
+## stance (hold + flick): it fires on release, only for a short tap with no
+## flick, and only while HOME isn't carrying (a loose ball counts as defence:
+## you want the nearest player to it). FULL_TEAM only, same as switch_player.
 func _on_defence_switch_event(pressed: bool) -> void:
 	if pressed:
 		_defence_switch_down = true
@@ -1918,14 +1920,14 @@ func _on_defence_switch_event(pressed: bool) -> void:
 	var carrier := _ball.holder() as PlayerController
 	if carrier != null and carrier.team == Tuning.Team.HOME:
 		return
-	_switch_human_player()
+	_switch_human_player(&"defence_tap")
 
 
 ## Move the one HumanBrain onto `next`, hand the old body a fresh AI brain,
 ## and tell ControlMode. Shared by _switch_human_player (manual) and
-## _on_home_gained_possession (auto-carrier) so the two can't drift on how
+## _on_ball_gathered (auto-carrier) so the two can't drift on how
 ## a hand-off is actually done.
-func _assign_human_to(next: PlayerController) -> void:
+func _assign_human_to(next: PlayerController, reason: StringName = &"unspecified") -> void:
 	var previous := ControlMode.controlled_player(Tuning.Team.HOME)
 	if next == previous or not is_instance_valid(next):
 		return
@@ -1934,25 +1936,95 @@ func _assign_human_to(next: PlayerController) -> void:
 			AIBrain.new(), Tuning.Team.HOME, 1.0, previous.global_position))
 	next.set_brain(HumanBrain.new())
 	ControlMode.set_controlled_player(Tuning.Team.HOME, next)
+	human_switched.emit(reason, previous, next)
 	# CharacterProfile stats are NOT moved here — _apply_character_profile
 	# bound them to the pregame start slot (or all of HOME) at spawn, and
 	# that binding is deliberately fixed regardless of who you're driving.
 
 
-## FULL_TEAM: every time HOME wins the ball in open play, put the human
-## straight onto the carrier — you control whoever has it without hunting
-## for the switch key. Fires on every gather/mark (ball_gathered), with no
-## post-switch suppression window: a manual switch is itself just "get me
-## to the ball" now, so there is no deliberate off-ball pick to protect.
-## Only in SINGLE_PLAYER scheme — TEAM_COMMAND has its own selection model.
-func _on_home_gained_possession(_ball_ref: Ball, carrier: PlayerController) -> void:
-	if not _full_team_control() or Settings.auto_switch == Settings.AutoSwitch.OFF:
+## Every gather and mark (ball_gathered covers both: _finish_mark_catch
+## routes through _complete_gather), by anyone, in open play. HOME gathers it
+## (ASSISTED and FULL): the human is put straight onto the carrier, so you
+## control whoever has the ball without hunting for the switch button, with no
+## post-switch suppression window (a manual switch is itself just "get me to
+## the ball"). The opposition gathers it (FULL only): to our nearest player to
+## them. Only in the SINGLE_PLAYER scheme: TEAM_COMMAND has its own selection
+## model.
+func _on_ball_gathered(_ball_ref: Ball, carrier: PlayerController) -> void:
+	if GameState.phase != GameState.Phase.PLAY:
 		return
-	if ControlMode.scheme_for(Tuning.Team.HOME) != ControlMode.Scheme.SINGLE_PLAYER:
+	if carrier.team == Tuning.Team.HOME:
+		# Offence, ASSISTED and FULL: control is always on our ball carrier.
+		if _auto_switch_at_least(Settings.AutoSwitch.ASSISTED):
+			_assign_human_to(carrier, &"carrier")
+	elif _auto_switch_at_least(Settings.AutoSwitch.FULL):
+		# Defence, FULL: the opposition has it, so to whoever is nearest them.
+		_switch_to_nearest_defender(carrier.global_position)
+
+
+## What AUTO SWITCH allows (Settings.AutoSwitch's own comment is the
+## definition): true when automatic switching is on at `mode` or above, in a
+## match where it applies at all: FULL TEAM control on the one-player scheme.
+## OFF is 0, so every automatic hand-over starts with this and none of them
+## can run under OFF. Pressing the switch button (or a bound SWITCH ON DEFENCE)
+## is not automatic and never asks.
+func _auto_switch_at_least(mode: Settings.AutoSwitch) -> bool:
+	return _full_team_control() 		and ControlMode.scheme_for(Tuning.Team.HOME) == ControlMode.Scheme.SINGLE_PLAYER 		and Settings.auto_switch >= mode
+
+
+## FULL on defence: the HOME player nearest `point` (the opposition's carrier,
+## or the loose ball), or the human's own player if nobody is more than
+## Tuning.AUTO_SWITCH_DEFENCE_MARGIN closer than them. Null if there is no one.
+func _defender_for(point: Vector3, human: PlayerController) -> PlayerController:
+	var flat := Vector3(point.x, 0.0, point.z)
+	var best: PlayerController = null
+	var best_d := INF
+	for player in _home_players:
+		if not _can_take_control(player):
+			continue
+		var d := Vector3(player.global_position.x, 0.0, player.global_position.z).distance_to(flat)
+		if d < best_d:
+			best_d = d
+			best = player
+	if best == null or not is_instance_valid(human) or not _can_take_control(human):
+		return best
+	var human_d := Vector3(human.global_position.x, 0.0, human.global_position.z).distance_to(flat)
+	return human if human_d <= best_d + Tuning.AUTO_SWITCH_DEFENCE_MARGIN else best
+
+
+## Moves the human onto `_defender_for(point)` if it isn't them, when they are
+## free to leave: not carrying, not mid-action (_can_switch_now), and not just
+## after a hand-picked switch (AUTO_SWITCH_MANUAL_GRACE).
+func _switch_to_nearest_defender(point: Vector3) -> void:
+	var human := ControlMode.controlled_player(Tuning.Team.HOME)
+	if is_instance_valid(human) and (human.is_carrying() or not _can_switch_now(human)):
 		return
-	if carrier.team != Tuning.Team.HOME or GameState.phase != GameState.Phase.PLAY:
+	if _manual_switch_age < Tuning.AUTO_SWITCH_MANUAL_GRACE:
 		return
-	_assign_human_to(carrier)
+	var target := _defender_for(point, human)
+	if target != null and target != human:
+		_assign_human_to(target, &"defence")
+
+
+## FULL on defence, between gathers: every AUTO_SWITCH_DEFENCE_INTERVAL, while
+## the opposition holds the ball or it is loose in play, keep the human on
+## the nearest player to it (_switch_to_nearest_defender's margin stops it
+## trading between two defenders at about the same distance). A ball in the
+## air is the kick-follow's (_update_auto_switch), and our own carrier is the
+## gather's.
+func _update_defence_follow(delta: float) -> void:
+	if not _auto_switch_at_least(Settings.AutoSwitch.FULL):
+		return
+	_defence_follow_timer -= delta
+	if _defence_follow_timer > 0.0:
+		return
+	_defence_follow_timer = Tuning.AUTO_SWITCH_DEFENCE_INTERVAL
+	if GameState.phase != GameState.Phase.PLAY or _pause_timer > 0.0 or _ball.is_kick_flight():
+		return
+	var carrier := _ball.holder() as PlayerController
+	if carrier != null and carrier.team == Tuning.Team.HOME:
+		return
+	_switch_to_nearest_defender(carrier.global_position if carrier != null else _ball.global_position)
 
 
 # ── Call for the ball (SINGLE_PLAYER player-control mode) ────────────

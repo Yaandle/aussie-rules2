@@ -111,13 +111,25 @@ var player_control_mode: PlayerControlMode = PlayerControlMode.FULL_TEAM:
 		player_control_mode = value as PlayerControlMode
 
 
-## FULL_TEAM automatic switching (pre-Day-5 W3). OFF: control never moves by
-## itself, only when you press switch (2026-12-08; it used to follow every
-## HOME gather and mark; the stoppage hand to the ruckman and the bare right-stick flick in FULL SIDE follow it OFF too). ASSISTED
-## (default): onto a HOME player who gathers or marks the ball, and also after your own kick (to whoever is nearest the drop, the old
-## behaviour) and after an opposition kick (to whoever is best placed for
-## it, unless you're already contesting it). FULL: as ASSISTED, sooner, and
-## for an AI teammate's kick too. See FullGame._on_auto_switch_kick.
+## FULL_TEAM automatic switching: what moves control without a button press
+## (FullGame._auto_switch_at_least gates every one of them; defined by the
+## 2026-12-09 playtest report, "define what each one means").
+##  OFF: control never moves by itself. Only the SWITCH PLAYER button does
+##    (and the right stick while that button is held), nothing else: not a
+##    gather, a mark, a kick, a stoppage, or a stick movement.
+##  ASSISTED (default): OFFENCE only. Control is always on our ball carrier:
+##    onto a HOME player the moment they gather or mark the ball, so a handball
+##    or a kick that a teammate catches hands control to them. Your own kick
+##    does NOT move control: you stay on the kicker until a teammate has the
+##    ball. Nothing happens on defence (switch by hand), and at a stoppage
+##    (centre bounce, ball-up, throw-in) control goes to the ruckman.
+##  FULL: everything ASSISTED does, and it also moves control ahead of the
+##    ball, on offence and defence. After a kick (yours, an AI teammate's or
+##    the opposition's) to the player best placed to receive or contest it, the
+##    one nearest where it will come down, unless you are already the one.
+##    On defence, while the opposition has the ball, to the player nearest
+##    their carrier, and to the player nearest a loose ball. Never within a
+##    couple of seconds of a switch you made yourself, and never mid-action.
 ## Append only: the saved value is the index.
 enum AutoSwitch { OFF, ASSISTED, FULL }
 
