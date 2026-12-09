@@ -267,6 +267,14 @@ change should fit them.
   step but not its scripts, so the next tick runs them twice. Cap
   `Engine.max_fps` to the tick rate, or `_process` (the animation tree) runs
   several frames per tick.
+- **Shared `Animation` resources (2026-12-09):** every rig built from one glb
+  shares its imported Animations, and `Animation.track_set_path` and
+  `loop_mode =` emit `changed` even when the value is unchanged. Rewriting them
+  per rig woke every earlier rig's AnimationTree, so the 32 MB message queue
+  filled and Godot segfaulted at ~84 players spawned in one frame
+  (`contact_sweep` with all 45 pairs). `HumanoidRig` now writes only when the
+  value differs; spawn cost is linear. Guard any per-instance write to a
+  shared resource the same way.
 
 ## Verification that works here
 

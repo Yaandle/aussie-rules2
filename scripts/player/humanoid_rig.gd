@@ -625,7 +625,8 @@ func _extract_imported_animations(imported: Node) -> Dictionary:
 			# cycle continuously under the BlendSpace2D for as long as the
 			# player keeps moving, same as the procedural clip it replaces
 			# (_build_gait always assembles those with loop = true).
-			if HumanoidAnimations.GAITS.has(String(anim_name)):
+			if HumanoidAnimations.GAITS.has(String(anim_name)) \
+					and anim.loop_mode != Animation.LOOP_LINEAR:
 				anim.loop_mode = Animation.LOOP_LINEAR
 			out[String(anim_name)] = anim
 	var player_parent := player.get_parent()
@@ -643,10 +644,19 @@ func _extract_imported_animations(imported: Node) -> Dictionary:
 ## rig itself) regardless of whatever node path the source scene happened to
 ## nest it under — only the bone name (the path's subname) is ever real
 ## here, so that's all this keeps.
+##
+## Only writes a path that differs. The imported Animation resources are
+## shared by every rig built from the same glb, so only the first rig has
+## anything to change, and Animation.track_set_path emits `changed` even for
+## an identical path. Every later rig then woke the AnimationPlayer/Tree of
+## every rig built before it, once per track: the message queue (32 MB) filled
+## and Godot segfaulted at about 84 players spawned in one frame.
 func _retarget_tracks_to_skeleton(anim: Animation) -> void:
 	for i in anim.get_track_count():
 		var bone_name := anim.track_get_path(i).get_concatenated_subnames()
-		anim.track_set_path(i, NodePath("Skeleton3D:" + String(bone_name)))
+		var path := NodePath("Skeleton3D:" + String(bone_name))
+		if anim.track_get_path(i) != path:
+			anim.track_set_path(i, path)
 
 
 # ── Construction helpers ─────────────────────────────────────────────
