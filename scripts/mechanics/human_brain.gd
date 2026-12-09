@@ -133,6 +133,12 @@ func wants_bump_stance() -> bool:
 	return Input.is_action_pressed(&"bump_stance")
 
 
+## The right stick's flick this frame (juke / spin, carrying). The same raw
+## gesture the bump reads; LB is not held for it, and a carrier can't bump.
+func evade_flick() -> Vector2:
+	return InputManager.flick_vector()
+
+
 ## LT held (the spoil's trigger; a tap still spoils a ball in reach).
 func wants_shepherd() -> bool:
 	return Input.is_action_pressed(&"spoil")

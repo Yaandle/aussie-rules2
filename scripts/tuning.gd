@@ -1821,6 +1821,54 @@ const FEND_SHOVE_SPEED := 3.0         # m/s back, at even mass
 const FEND_SHOVE_MASS_RATIO := Vector2(0.7, 1.35)
 const FEND_SHOVE_STUN := 0.4          # s
 
+# Juke and spin (2026-12-09; MECHANICS_AUDIT B3, "Madden's juke"). A carrier
+# flicks the RIGHT stick: sideways to the heading = a juke (a hard cut off
+# the run), back toward where they came from = a spin. Forward does nothing.
+# Both are ball-carrier only, need a run to cut off (EVADE_MIN_SPEED), and
+# are committed: a velocity override like Slide's dive or the bump dash, not
+# a nudge on the stick. Neither is a roll; both are a timing window against
+# the tackle that lands inside it, which is how a human beats a dive that's
+# already committed (a Slide dive's line is frozen at launch).
+#  JUKE: the heading swings EVADE_ANGLE_DEG onto the cut at EVADE_TURN_RATE
+#  and holds EVADE_SPEED_KEEP of the run for EVADE_DURATION. A tackle landing
+#  from EVADE_SLIP_FROM to EVADE_SLIP_TO into the cut, from in front or the
+#  side (inside EVADE_SLIP_ARC_DEG of the run before the cut) and not from
+#  the side the carrier is cutting into (EVADE_SLIP_MAX_SIDE = how far round
+#  to that side counts, as a dot), whiffs. A Slide whiff stuns the tackler
+#  (TACKLE_SLIDE_MISS_STUN_DURATION), the reward for the read. A tackler
+#  behind, or on the cut side, still gets there.
+#  SPIN: the body turns a full circle (the rig's yaw, PlayerAnimation) while
+#  the path curves SPIN_CURVE_DEG toward the side away from the nearest
+#  opponent within SPIN_AWAY_RANGE (else the side the flick leans) at
+#  SPIN_SPEED_KEEP of the run. A tackle landing from SPIN_ROLL_FROM to
+#  SPIN_ROLL_TO has its balance loss b cut by SPIN_B_CUT from ANY direction
+#  and is judged as a strip (like a fended Slide), so it breaks rather than
+#  holds. Costs more than the juke: slower, longer, a long cooldown, and a
+#  mistimed one is 0.5 s of lost pace.
+# All unplaytested feel guesses.
+const JUKE_ENABLED := true
+const EVADE_MIN_SPEED := 2.0           # m/s: below this there's no run to cut
+const EVADE_FORWARD_DEAD_DEG := 30.0   # a flick this close to the heading does nothing
+const SPIN_BACK_DEG := 140.0           # a flick this far round from the heading is a spin
+const EVADE_ANGLE_DEG := 60.0
+const EVADE_TURN_RATE := 720.0         # deg/s onto the cut
+const EVADE_DURATION := 0.30           # s
+const EVADE_SPEED_KEEP := 0.85
+const EVADE_COOLDOWN := 1.0            # s
+const EVADE_SLIP_FROM := 0.04          # s into the cut
+const EVADE_SLIP_TO := 0.26
+const EVADE_SLIP_ARC_DEG := 100.0
+const EVADE_SLIP_MAX_SIDE := 0.5
+const SPIN_DURATION := 0.5             # s
+const SPIN_SPEED_KEEP := 0.7
+const SPIN_CURVE_DEG := 35.0
+const SPIN_COOLDOWN := 2.5             # s
+const SPIN_ROLL_FROM := 0.08           # s into the spin
+const SPIN_ROLL_TO := 0.40
+const SPIN_B_CUT := 0.55
+const SPIN_AWAY_RANGE := 6.0           # m
+const SPIN_YAW_FOLLOW := 30.0          # 1/s: how tightly the rig's yaw follows the spin (PlayerAnimation)
+
 # Fist the ball away (6Y: "RB in a mark contest you might not win is a
 # fist-away, like the ruck tap"). The ruck tap's own leap (HIT_OUT, with its
 # drift under the ball) and reach, then a punch: harder and flatter than the

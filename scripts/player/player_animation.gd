@@ -576,6 +576,7 @@ func drive(blend: Vector2, delta: float, speed := -1.0) -> void:
 	_stride_rate = _stride_rate_for(speed)
 	_tree.set(_stride_parameter, _stride_rate)
 	_update_lean(speed, delta)
+	_update_spin_yaw(delta)
 	_update_jelly_accel(delta)
 	if _carry_layer:
 		var controller := get_parent() as PlayerController
@@ -691,6 +692,47 @@ func lean_degrees() -> float:
 ## bank".
 func bank_degrees() -> float:
 	return _bank_deg
+
+
+## ── Spin ────────────────────────────────────────────────────────────
+## A carrier's spin (Tuning's "Juke and spin") turns the body a full circle
+## while the run carries on along its curve, so it's the rig that turns, not
+## the body: the capsule, the facing and the locomotion blend stay put (the
+## legs keep running forward) and the rig's yaw goes round on top. It follows
+## PlayerController.spin_yaw at SPIN_YAW_FOLLOW rather than copying it, so a
+## spin cut short (a disposal, a hit) eases back to square instead of
+## snapping. The rig isn't touched at all unless a spin has been, and not
+## while a ragdoll has it.
+var _spin_yaw := 0.0
+var _spin_yaw_set := false
+
+
+func _update_spin_yaw(delta: float) -> void:
+	var body := get_parent() as PlayerController
+	if _rig == null or body == null:
+		return
+	if ragdoll_active:
+		# The ragdoll places the skeleton itself: square the rig up for it.
+		if _spin_yaw_set:
+			_spin_yaw = 0.0
+			_rig.rotation.y = 0.0
+			_spin_yaw_set = false
+		return
+	var wanted := body.spin_yaw()
+	if not _spin_yaw_set and absf(wanted) < 0.0001:
+		return
+	_spin_yaw = lerp_angle(_spin_yaw, wanted, 1.0 - exp(-Tuning.SPIN_YAW_FOLLOW * delta))
+	_rig.rotation.y = _spin_yaw
+	_spin_yaw_set = true
+	if absf(wanted) < 0.0001 and absf(wrapf(_spin_yaw, -PI, PI)) < 0.01:
+		_spin_yaw = 0.0
+		_rig.rotation.y = 0.0
+		_spin_yaw_set = false
+
+
+## The rig's spin yaw right now, radians (for checks).
+func spin_yaw_applied() -> float:
+	return _spin_yaw
 
 
 ## Runs on the render frame (AnimationTree's own default process timing,

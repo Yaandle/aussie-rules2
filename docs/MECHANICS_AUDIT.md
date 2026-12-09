@@ -203,6 +203,16 @@ Leads out of B1 (know the bone/anim budget first).
 
 ### B3. New control — B = Evade / fend, double-tap = spin
 
+**Status (2026-12-09): built, on the right stick, not on B.** B is the tackle
+button and RB is the fend (2026-11-11), so the evade went to the free stick, the
+way Madden's juke is: a right-stick flick while carrying, sideways = juke, back
+= spin (`PlayerController._update_evade`, `Tuning`'s "Juke and spin",
+`scripts/dev/juke_check.gd`). The text below is the original brief, kept for
+the reasoning. What differs from it: no double-tap detector (the flick direction
+picks the move), no new `Tuning.Action` values or animation clips (the spin is
+the rig's yaw over a running body), and the i-frames are a timing window read by
+the tackle gate rather than a flag.
+
 Not yet designed or implemented (grep confirms "fend" appears nowhere in
 `scripts/`). Intended: ball-carrier only, `B` tap = a fend/evade (brief
 lateral break + push-off), **double-tap `B` = a spin** off the tackle.

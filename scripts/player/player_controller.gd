@@ -561,6 +561,21 @@ var _fend_timer := 0.0
 var _fend_cooldown := 0.0
 ## This fend has already shoved someone (_update_fend_contact): one per press.
 var _fend_shoved := false
+## The juke and the spin (Tuning's "Juke and spin"). A timer runs while the
+## move owns the body (_update_locomotion); the direction is fixed at the
+## flick, so what the player does with the stick afterwards can't re-aim it.
+var _evade_timer := 0.0
+var _evade_cooldown := 0.0
+## The cut's direction and the run it was cut off (evade_slips reads both).
+var _evade_dir := Vector3.ZERO
+var _evade_from := Vector3.ZERO
+var _evade_speed := 0.0
+var _spin_timer := 0.0
+var _spin_cooldown := 0.0
+## +1 spins (and curves) to the left of the run, -1 to the right.
+var _spin_side := 1.0
+var _spin_from := Vector3.ZERO
+var _spin_speed := 0.0
 
 ## Kicking foot (6Z): which way a snap or banana bends. No player has a
 ## stored foot yet (no attribute, no UI), so everyone kicks right-footed
@@ -655,6 +670,10 @@ func _physics_process(delta: float) -> void:
 	_bump_cooldown = _tick_down(_bump_cooldown, delta)
 	_fend_cooldown = _tick_down(_fend_cooldown, delta)
 	_fend_timer = _tick_down(_fend_timer, delta)
+	_evade_cooldown = _tick_down(_evade_cooldown, delta)
+	_evade_timer = _tick_down(_evade_timer, delta)
+	_spin_cooldown = _tick_down(_spin_cooldown, delta)
+	_spin_timer = _tick_down(_spin_timer, delta)
 	_slide_dive_cooldown = _tick_down(_slide_dive_cooldown, delta)
 	_lunge_tap_cooldown = _tick_down(_lunge_tap_cooldown, delta)
 	_smother_dive_cooldown = _tick_down(_smother_dive_cooldown, delta)
@@ -687,6 +706,7 @@ func _physics_process(delta: float) -> void:
 	_update_ruck_contest(delta)
 	_update_bump(delta)
 	_update_fend()
+	_update_evade()
 	_update_tackle_hold(delta)
 	_update_slide_dive(delta)
 	_update_smother(delta)
@@ -904,6 +924,28 @@ func _update_locomotion(delta: float) -> void:
 	if _bump_dash_timer > 0.0:
 		_heading = _bump_dash_direction
 		_speed = Tuning.BUMP_DASH_SPEED
+		velocity.x = _heading.x * _speed
+		velocity.z = _heading.z * _speed
+		return
+
+	# The carrier's juke and spin own the body the same way (_update_evade):
+	# a committed cut or curve, fixed at the flick rather than following the
+	# stick. The juke swings the heading onto the cut at EVADE_TURN_RATE (so
+	# the body's own facing lags and the legs read as a plant and a cut); the
+	# spin carries the run on a curve at a lower pace.
+	if _evade_timer > 0.0:
+		var swing := deg_to_rad(Tuning.EVADE_TURN_RATE) * delta
+		var to_cut := _heading.signed_angle_to(_evade_dir, Vector3.UP)
+		_heading = _heading.rotated(Vector3.UP, clampf(to_cut, -swing, swing)).normalized()
+		_speed = _evade_speed
+		velocity.x = _heading.x * _speed
+		velocity.z = _heading.z * _speed
+		return
+	if _spin_timer > 0.0:
+		var done := 1.0 - _spin_timer / Tuning.SPIN_DURATION
+		_heading = _spin_from.rotated(Vector3.UP,
+			_spin_side * deg_to_rad(Tuning.SPIN_CURVE_DEG) * done).normalized()
+		_speed = _spin_speed
 		velocity.x = _heading.x * _speed
 		velocity.z = _heading.z * _speed
 		return
@@ -1824,6 +1866,10 @@ func _complete_gather(ball: Ball) -> void:
 ## is what the tackler hits with — _tackle_velocity, not their raw velocity.
 func _resolve_tackle_contact(tackler: PlayerController, target: PlayerController, is_slide: bool,
 		tackler_velocity: Vector3) -> bool:
+	# A carrier whose juke has cleared the tackler's line isn't there (Tuning's
+	# "Juke and spin"): a whiff, before the numbers are even looked at.
+	if target.evade_slips(tackler):
+		return false
 	var to_target := target.global_position - tackler.global_position
 	to_target.y = 0.0
 	if to_target.length_squared() < 0.0001:
@@ -1963,11 +2009,15 @@ func _try_tackle() -> void:
 		impact = target.fend_impact(self, impact)
 		# A fended Slide (6Y) can't get its arms round: judged as a strip,
 		# on the Lunge's threshold (Tuning's "Fend-off").
-		var slide_break_p := Tuning.TACKLE_LUNGE_BREAK_P if impact.get("fended", false) \
+		# A spun one (the roll-off) the same: a body turning through it gives
+		# the arms nothing to close on.
+		var slide_break_p := Tuning.TACKLE_LUNGE_BREAK_P \
+			if impact.get("fended", false) or impact.get("spun", false) \
 			else Tuning.TACKLE_SLIDE_BREAK_P
 		last_tackle = impact.merged({"slide": true, "held": float(impact.p_break) < slide_break_p})
 	else:
-		last_tackle = {"slide": true, "held": false, "missed": true}
+		last_tackle = {"slide": true, "held": false, "missed": true,
+			"slipped": target.evade_slips(self)}
 	if last_tackle.held:
 		_slide_connect(target, impact, true)
 	else:
@@ -2307,6 +2357,11 @@ func _land_lunge(target: PlayerController) -> void:
 	# At arm's length the wrap always lands (Tuning's TACKLE_LUNGE_SURE_RANGE);
 	# the gate only judges a lunge from further out.
 	var point_blank := _flat_distance_to(target) <= Tuning.TACKLE_LUNGE_SURE_RANGE
+	# A juke that has cleared the line beats even an arm's-length lunge.
+	if target.evade_slips(self):
+		last_tackle = {"slide": false, "held": false, "missed": true, "slipped": true}
+		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		return
 	if not point_blank and not _resolve_tackle_contact(self, target, false, hit_velocity):
 		last_tackle = {"slide": false, "held": false, "missed": true}
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
@@ -2683,6 +2738,8 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 	_bump_dash_timer = 0.0
 	_smother_dive_timer = 0.0
 	_lunge_dash_timer = 0.0
+	_evade_timer = 0.0
+	_spin_timer = 0.0
 	_knockback = Vector3.ZERO
 	_stun_timer = maxf(_stun_timer, 0.1)
 	var partner := hit.get("partner") as PlayerController
@@ -5413,7 +5470,15 @@ func _nearest_opponent_within(radius: float) -> PlayerController:
 ## fending, or from behind. The caller still compares p_break with its
 ## tackle type's threshold: a fend shifts the comparison, it rolls nothing.
 func fend_impact(tackler: PlayerController, impact: Dictionary) -> Dictionary:
-	if impact.is_empty() or not is_fending():
+	if impact.is_empty():
+		return impact
+	# The spin's roll-off goes on top of a fend (both can be up at once).
+	return _spin_impact(_fend_cut(tackler, impact))
+
+
+## The fend's own cut (see fend_impact).
+func _fend_cut(tackler: PlayerController, impact: Dictionary) -> Dictionary:
+	if not is_fending():
 		return impact
 	var to_tackler := tackler.global_position - global_position
 	to_tackler.y = 0.0
@@ -5437,6 +5502,138 @@ func _fended_off(impact: Dictionary) -> void:
 		return
 	var line: Vector3 = impact.direction
 	take_knock(-line * Tuning.FEND_PUSH_SPEED, 0.5)
+
+
+# ── Juke and spin (Tuning's "Juke and spin") ─────────────────────────
+
+## The right stick flicked while carrying: a flick sideways to the run is a
+## juke, one back toward where the run came from is a spin, one ahead does
+## nothing. The flick is read camera-relative (_flick_world_direction), the
+## same as the bump's, then against the heading the body has now. A flick
+## while the kick or handball is being set up, or in any action, is left for
+## that (the right stick aims the kick).
+func _update_evade() -> void:
+	if not Tuning.JUKE_ENABLED:
+		return
+	# One already running: it ends if the body stops being free to run it (a
+	# tackle's hold, a knock, the ground), or the moment a disposal begins
+	# (so a juke into a handball hands the body straight back).
+	if _evade_timer > 0.0 or _spin_timer > 0.0:
+		if not _juke_free() or _action != Tuning.Action.NONE:
+			_evade_timer = 0.0
+			_spin_timer = 0.0
+		return
+	if not _juke_free() or _action != Tuning.Action.NONE or _charging or _mark_readying:
+		return
+	var flick := _brain.evade_flick()
+	if flick == Vector2.ZERO or _speed < Tuning.EVADE_MIN_SPEED:
+		return
+	var run := Vector3(_heading.x, 0.0, _heading.z)
+	if run.length_squared() < 0.0001:
+		return
+	run = run.normalized()
+	var off := rad_to_deg(run.signed_angle_to(_flick_world_direction(flick), Vector3.UP))
+	if absf(off) < Tuning.EVADE_FORWARD_DEAD_DEG:
+		return
+	if absf(off) >= Tuning.SPIN_BACK_DEG:
+		_begin_spin(run, signf(off))
+	else:
+		_begin_evade(run, signf(off))
+
+
+## Carrying, on the feet and free: not stunned, down, held, or being knocked.
+func _juke_free() -> bool:
+	return is_carrying() and _stun_timer <= 0.0 and _shove_free() and _frozen_timer <= 0.0
+
+
+func _begin_evade(run: Vector3, side: float) -> void:
+	if _evade_cooldown > 0.0:
+		return
+	_evade_from = run
+	_evade_dir = run.rotated(Vector3.UP, side * deg_to_rad(Tuning.EVADE_ANGLE_DEG)).normalized()
+	_evade_speed = _speed * Tuning.EVADE_SPEED_KEEP
+	_evade_timer = Tuning.EVADE_DURATION
+	_evade_cooldown = Tuning.EVADE_COOLDOWN
+
+
+## `side` is the way the flick leaned (+1 left of the run), the fallback for
+## which way to spin when nobody is near; with a defender within
+## Tuning.SPIN_AWAY_RANGE the spin goes the other side to them.
+func _begin_spin(run: Vector3, side: float) -> void:
+	if _spin_cooldown > 0.0:
+		return
+	var away := side if side != 0.0 else 1.0
+	var opponent := _nearest_opponent_within(Tuning.SPIN_AWAY_RANGE)
+	if opponent != null:
+		var to_opponent := opponent.global_position - global_position
+		to_opponent.y = 0.0
+		var their_side := signf(run.signed_angle_to(to_opponent, Vector3.UP))
+		if their_side != 0.0:
+			away = -their_side
+	_spin_side = away
+	_spin_from = run
+	_spin_speed = _speed * Tuning.SPIN_SPEED_KEEP
+	_spin_timer = Tuning.SPIN_DURATION
+	_spin_cooldown = Tuning.SPIN_COOLDOWN
+
+
+func is_evading() -> bool:
+	return _evade_timer > 0.0 and is_carrying()
+
+
+func is_spinning() -> bool:
+	return _spin_timer > 0.0 and is_carrying()
+
+
+## How far round the spin the body is, radians (signed with the spin's
+## side), for PlayerAnimation to turn the rig by. Zero when not spinning.
+func spin_yaw() -> float:
+	if not is_spinning():
+		return 0.0
+	return _spin_side * TAU * (1.0 - _spin_timer / Tuning.SPIN_DURATION)
+
+
+## Whether this carrier's juke has them out of `tackler`'s reach right now
+## (Tuning's "Juke and spin"): into the cut's quick part, the tackler in
+## front or alongside (inside EVADE_SLIP_ARC_DEG of the run before the cut)
+## and not out on the side being cut into. A tackler behind, or already on
+## the cut side, still gets there. Read by the tackle gate
+## (_resolve_tackle_contact) and a Lunge's landing, so a whiff costs the
+## tackler what any whiff does.
+func evade_slips(tackler: PlayerController) -> bool:
+	if _evade_timer <= 0.0 or not is_carrying():
+		return false
+	var into := Tuning.EVADE_DURATION - _evade_timer
+	if into < Tuning.EVADE_SLIP_FROM or into > Tuning.EVADE_SLIP_TO:
+		return false
+	var to_tackler := tackler.global_position - global_position
+	to_tackler.y = 0.0
+	if to_tackler.length_squared() < 0.0001:
+		return false
+	var line := to_tackler.normalized()
+	if rad_to_deg(_evade_from.angle_to(line)) > Tuning.EVADE_SLIP_ARC_DEG:
+		return false
+	var cut_side := _evade_dir - _evade_from * _evade_dir.dot(_evade_from)
+	if cut_side.length_squared() > 0.0001 and line.dot(cut_side.normalized()) > Tuning.EVADE_SLIP_MAX_SIDE:
+		return false
+	return true
+
+
+## `impact` with the spin's roll-off applied: through SPIN_ROLL_FROM to
+## SPIN_ROLL_TO the balance loss b is cut by SPIN_B_CUT from any direction (a
+## body turning through the hit gives the arms nothing to close on), p_break
+## follows, and the callers judge a spun tackle as a strip (impact.spun).
+func _spin_impact(impact: Dictionary) -> Dictionary:
+	if not is_spinning():
+		return impact
+	var into := Tuning.SPIN_DURATION - _spin_timer
+	if into < Tuning.SPIN_ROLL_FROM or into > Tuning.SPIN_ROLL_TO:
+		return impact
+	var out := impact.duplicate()
+	out.b = float(impact.b) * (1.0 - Tuning.SPIN_B_CUT)
+	out.p_break = 1.0 - float(out.b)
+	out.spun = true
+	return out
 
 
 ## RB in a live mark contest (6Y): the ruck tap's leap, then a punch
