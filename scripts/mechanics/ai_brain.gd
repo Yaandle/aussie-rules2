@@ -263,13 +263,6 @@ func request_handball_to(receiver: PlayerController) -> void:
 	_shot_frames = 0
 
 
-## True while an aimed disposal (a call for the ball, or the brain's own
-## target pick) is still winding up — keeps "is one in flight" answerable
-## without exposing the frame counter itself.
-func has_pending_call() -> bool:
-	return _call_frames > 0 and is_instance_valid(_call_receiver)
-
-
 func wish_direction(_controller: PlayerController) -> Vector3:
 	return _move_dir
 

@@ -1,91 +1,55 @@
 class_name HumanoidRig
 extends Node3D
 
-## A blocked-out 1.85m humanoid, built in code around a real Skeleton3D.
+## A 1.85 m humanoid built in code around a real Skeleton3D. Bone names and parent
+## chain match Godot 4's SkeletonProfileHumanoid core chain (Root, Hips, Spine,
+## Chest, Neck, Head, Left/RightShoulder, UpperArm, LowerArm, Hand, UpperLeg,
+## LowerLeg, Foot, Toes; finger/eye/jaw bones skipped), so a mocap glTF or
+## Mixamo-style rig retargeted through Godot's BoneMap lands on this skeleton with
+## no renaming. The primitive meshes (boxes/capsules/spheres, yoke, side panels,
+## sock trim) hang off BoneAttachment3D nodes, so one mesh set follows whatever
+## pose the skeleton is in. HumanoidAnimations writes bone tracks against this
+## skeleton via the "Skeleton3D:BoneName" track-path convention; nothing else in
+## this file drives animation.
 ##
-## Replaces PlaceholderRig. The old version hung primitive meshes off a
-## tree of bare Node3D "joints" and animated those nodes directly — which
-## worked for BlendSpace2D locomotion, but a Node3D hierarchy is not a
-## retarget target. This version builds an actual Skeleton3D whose bone
-## names and parent chain match Godot 4's built-in SkeletonProfileHumanoid
-## (Root, Hips, Spine, Chest, Neck, Head, Left/RightShoulder,
-## Left/RightUpperArm, Left/RightLowerArm, Left/RightHand,
-## Left/RightUpperLeg, Left/RightLowerLeg, Left/RightFoot,
-## Left/RightToes — the required core chain; finger/eye/jaw bones are
-## optional in the profile and are skipped here as placeholder-scope) —
-## so mocap glTF exports or a Mixamo-style rig, once retargeted through
-## Godot's own BoneMap tooling, land on this skeleton with no renaming.
+## â”€â”€ Import swap â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+## If selected_model() (character_model_override, else CharacterProfile.model_id,
+## see CHARACTER_MODELS below) names a real file, _build() loads it instead of the
+## primitive meshes and uses the Skeleton3D inside as this rig's skeleton(): same
+## call, same "Skeleton3D" child name, same bone names, so PlayerAnimation /
+## HumanoidAnimations / SkeletonWireframe need no changes (scripts/dev/rig_
+## export.gd round-trips the procedural rig out to Blender). The export contract
+## for a Blender-built model:
+## 1. Bone names and hierarchy match the BONES table below exactly (22 bones:
+##    Root -> Hips -> Spine -> Chest -> {Neck -> Head, Left/RightShoulder ->
+##    UpperArm -> LowerArm -> Hand}, Hips -> UpperLeg -> LowerLeg -> Foot ->
+##    Toes, left and right).
+## 2. Rest pose is identity rotation on every bone (pure translation at rest;
+##    humanoid_animations.gd's pose math assumes it). A hand-built mirrored
+##    armature is usually already this; check the N-panel per bone if an import
+##    looks sheared.
+## 3. Bake FK before export. IK constraints and control bones are a Blender
+##    posing aid only: Godot plays flat bone transform tracks. Select the deform
+##    bones in Pose Mode, Bake Action with Visual Keying on, then delete the IK
+##    constraints and control bones, so only the clean deform skeleton and its
+##    baked actions export. Skipping this is the likeliest cause of a twisted
+##    first export.
+## 4. Export glTF2 (.glb) with the Skeleton3D, skin and all actions to
+##    res://assets/characters/<name>.glb and add an entry to CHARACTER_MODELS;
+##    Godot imports it as a normal PackedScene.
+## Untested: retargeting a foreign mocap rig. This rig's "-Y hangs down the limb"
+## convention may need a 90Â° per-limb fixup there (BoneMap or a fixup in Blender).
 ##
-## The primitive meshes are unchanged in spirit from PlaceholderRig (boxes/
-## capsules/spheres, same silhouette tricks — yoke, side panels, sock
-## trim) but now hang off BoneAttachment3D nodes instead of driving their
-## own transforms, so a single mesh set follows whatever pose the skeleton
-## is in — procedural today, real mocap later — for free.
-##
-## HumanoidAnimations (formerly PlaceholderAnimations) writes bone tracks
-## against this skeleton via the "Skeleton3D:BoneName" track-path
-## convention; nothing else in this file drives animation.
-##
-## ── Import swap (4A) ─────────────────────────────────────────────────
-## If selected_model() (character_model_override, else CharacterProfile.
-## model_id — see CHARACTER_MODELS below) names a real file, _build() loads
-## it instead of building the primitive meshes below, and uses whatever
-## Skeleton3D it finds inside as this rig's skeleton() — same call, same
-## "Skeleton3D" child name, same bone names, so PlayerAnimation/
-## HumanoidAnimations/SkeletonWireframe need no changes either way (see
-## docs/ note below for the full contract wiring and scripts/dev/rig_
-## export.gd for round-tripping the current procedural rig out to Blender
-## in the meantime). THE EXPORT CONTRACT a Blender-built model must
-## satisfy to drop in here cleanly:
-##
-## 1. Bone names/hierarchy must match the BONES table below exactly (22
-##    bones: Root -> Hips -> Spine -> Chest -> {Neck -> Head,
-##    Left/RightShoulder -> Left/RightUpperArm -> Left/RightLowerArm ->
-##    Left/RightHand}, Hips -> Left/RightUpperLeg -> Left/RightLowerLeg ->
-##    Left/RightFoot -> Left/RightToes). These already match Godot's
-##    SkeletonProfileHumanoid, same reasoning as the header above.
-## 2. Rest pose must be identity rotation on every bone — this rig's bones
-##    are pure translation at rest (see BONES below), and humanoid_
-##    animations.gd's pose math assumes that convention. Blender's own
-##    rest pose for a mirrored armature built by hand is usually already
-##    this (bones pointing along one local axis with no twist); double-
-##    check in Blender's N-panel per bone if an import comes in looking
-##    sheared.
-## 3. **Bake FK before export.** IK constraints/control bones (forearm,
-##    shin, etc.) are a Blender posing aid only — Godot's AnimationPlayer
-##    plays back flat bone transform tracks, it has no constraint solver.
-##    Before exporting, select the deform bones in Pose Mode, Bake Action
-##    with "Visual Keying" on (bakes the IK-solved result into plain FK
-##    keys), then delete the IK constraints/control bones so only the
-##    clean deform skeleton and its baked actions export. Skipping this is
-##    the single most likely reason a first export comes in looking
-##    twisted/broken — the control-bone hierarchy exporting alongside (or
-##    instead of) the baked deform bones, or raw unbaked IK still "live".
-## 4. Export as glTF2 (.glb), with the Skeleton3D + skin + all actions, to
-##    res://assets/characters/<name>.glb and add an entry to
-##    CHARACTER_MODELS below pointing at it. Godot's own importer picks up
-##    the file as a normal PackedScene on the next project scan — no
-##    custom import code needed on that side.
-##
-## NOT YET VERIFIED: axis convention. This rig's "-Y hangs down the limb"
-## local convention (HANDOVER.md (archived, see docs/LESSONS.md)'s own "Rest-pose axis convention for
-## retargeting is also unverified" note) has never been checked against a
-## real Blender/glTF import land correctly without a 90-degree twist per
-## limb — if bone #2 above still looks wrong after a careful rest-pose
-## export, this is the next thing to check, via Godot's BoneMap retarget
-## UI or a manual per-bone rotation fixup in Blender before export.
-##
-## Kit colours (task board 4B): jersey/shorts/socks/boot resolve from the
-## kit_* overrides below, else TeamKit (HOME = the CHARACTER screen's kit,
-## AWAY = a preset picked to contrast with it). An imported mesh is
-## recoloured by material name (_recolour_imported: "Shirt"/"Jersey",
-## "Short", "Shoe"/"Boot", "Sock", "Skin", plus "Trim"/"Number" in a colour
-## contrasting with the jersey) and, unless it models its own socks (only
-## 7thbuild does), gets a sock tube per lower leg (_add_imported_socks).
-## 7thbuild is one surface on one "Kit" material instead: the kit shader
-## colours it per face and draws guernsey_number (_apply_kit_shader). Only
-## kit_stripes stays procedural-only, so Umpire still sets
-## allow_imported_character = false before add_child() to keep its stripes.
+## Kit colours: jersey/shorts/socks/boot resolve from the kit_* overrides below,
+## else TeamKit (HOME = the CHARACTER screen's kit, AWAY = a preset picked to
+## contrast with it). An imported mesh is recoloured by material name
+## (_recolour_imported: "Shirt"/"Jersey", "Short", "Shoe"/"Boot", "Sock", "Skin",
+## plus "Trim"/"Number" in a colour contrasting with the jersey) and, unless it
+## models its own socks (only 7thbuild does), gets a sock tube per lower leg
+## (_add_imported_socks). 7thbuild is one surface on one "Kit" material: the kit
+## shader colours it per face and draws guernsey_number (_apply_kit_shader). Only
+## kit_stripes stays procedural-only, so Umpire sets allow_imported_character =
+## false before add_child() to keep its stripes.
 
 const HIP_HEIGHT := 0.99
 const THIGH_LENGTH := 0.44

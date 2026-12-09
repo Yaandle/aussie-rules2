@@ -7,8 +7,8 @@ extends KeyHintBar
 ## Pulled out of character_screen.gd's `_hint_sets`/`_apply_hints`/
 ## `_on_device_changed` (the only screen that had it) so every screen with a
 ## control legend gets the same device-aware behaviour instead of printing
-## one combined "Enter / A" string that never actually swaps (ui_audit.md
-## finding #1). Call set_hint_sets() instead of the base class's set_hints()
+## one combined "Enter / A" string that never actually swaps.
+## Call set_hint_sets() instead of the base class's set_hints()
 ## directly — set_hints() still works for a one-off legend that genuinely
 ## is the same on every device (there is no such screen left after this
 ## pass, but nothing stops a future one).

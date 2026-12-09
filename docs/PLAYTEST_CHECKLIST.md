@@ -86,7 +86,6 @@ See `docs/ANIMATION_RAGDOLL_AUDIT.md` (last section). Numbers are Tuning's
 
 ## Dev tool screens (2026-11-10, branch `update`)
 
-Before and after captures are in `docs/review/devtools/` (720 and 1080).
 
 - [ ] **Animation viewer, CONTESTS:** RESULT sits beside the contest buttons with no scrolling at 1280×720 and 1920×1080; OUTCOME, the A/B lines and the formula lines are readable while the contest plays.
 - [ ] **ML page:** every stage's cards, chart and text show in the RESULTS column beside its controls; RUN, TRAIN, APPLY and SAVE still do what they did.
@@ -112,8 +111,7 @@ staminas) and reads out what the real tackle decided.
 
 ## Build 7 shoulders, idle and the character screen (2026-11-09, branch `build7-polish`)
 
-See `docs/BUILD7_MODEL.md` ("Shoulders, arms and idle") and the images in
-`docs/review/7thbuild/shoulders/`.
+See `docs/BUILD7_MODEL.md` ("Shoulders, arms and idle").
 
 - [ ] **Build 7 body:** square shoulders that run into the arms, slimmer arms and elbows, a V from chest to waist; it should read closer to Build 6's build.
 - [ ] **Armhole edge:** the trim band round each armhole reads as the guernsey's edge at match distance and doesn't flicker when the arms swing.

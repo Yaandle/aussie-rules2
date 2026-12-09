@@ -1,34 +1,25 @@
 class_name FieldScoreboard
 extends Node3D
 
-## The live score on the oval's own scoreboard (playtest 2026-10-29:
-## "update in the environment if possible"). Each oval's layout places a
-## scoreboard prop named "Scoreboard" north of centre (assets/blender/
-## scripts/build_park_props.py): Field 1 the park's Prop_Scoreboard, Field 2
-## since 2026-10-31 its own Prop_TimberScoreboard (playtest: "give one of
-## the fields a different design scoreboard"). OvalEnvironment puts one of
-## these on it, at the prop's own transform from the layout glb, in the
-## style its scene asks for.
-##
-## Two styles (playtest 2026-10-30: "keep the 7-seg on one oval, a retro
-## non-digital board on the other"):
+## The live score on the oval's own scoreboard. Each oval's layout places a
+## scoreboard prop named "Scoreboard" north of centre (assets/blender/scripts/
+## build_park_props.py): Field 1 the park's Prop_Scoreboard, Field 2 its own
+## Prop_TimberScoreboard. OvalEnvironment puts one of these on it, at the prop's
+## own transform from the layout glb, in the style its scene asks for.
 ##
 ## - DIGITAL (Field 1, the park): the HUD's old ScoreboardFace drawn into a
-##   SubViewport, on a quad just in front of the painted panel. The viewport
-##   only redraws when the face changes (a score, the quarter, the clock's
-##   second), not every frame. Unshaded, like a lit board: it reads the same
-##   in sun or shade.
-## - RETRO (Field 2, the bush oval): a country board the scorer changes by
-##   hand, on Prop_TimberScoreboard: the prop's timber-framed face is
-##   already painted dark green in Blender, and this adds painted HOME/AWAY
-##   and GOALS / BEHINDS / POINTS and real 3D number tiles (white numerals
-##   on black tin plates) hung off a rail, swapped when the score changes.
-##   No clock, since a hand-worked board doesn't have one; a quarter tile
-##   instead. Shaded, so it's lit and shadowed like the rest of the ground
-##   (the roof's eave shades the top of it).
+##   SubViewport, on a quad just in front of the painted panel. The viewport only
+##   redraws when the face changes (a score, the quarter, the clock's second), not
+##   every frame. Unshaded, like a lit board: it reads the same in sun or shade.
+## - RETRO (Field 2, the bush oval): a country board the scorer changes by hand.
+##   The timber-framed face is already painted dark green in Blender; this adds
+##   painted HOME/AWAY and GOALS / BEHINDS / POINTS and real 3D number tiles
+##   (white numerals on black tin plates) hung off a rail, swapped when the score
+##   changes. No clock, since a hand-worked board doesn't have one; a quarter tile
+##   instead. Shaded, so it's lit and shadowed like the rest of the ground.
 ##
-## Both show goals | behinds | total per team, zero-padded (00 | 00 | 000),
-## the same as the HUD card (Scoreboard).
+## Both show goals | behinds | total per team, zero-padded (00 | 00 | 000), the
+## same as the HUD card (Scoreboard).
 
 enum Style { DIGITAL, RETRO }
 

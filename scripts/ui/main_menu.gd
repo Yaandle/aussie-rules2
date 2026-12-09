@@ -243,9 +243,7 @@ var _util_labels: Array[Label] = []
 var _hints_bar: DeviceHintBar
 
 ## 0 = SETTINGS, 1 = EXIT GAME — left/right cycles between them, same
-## convention _util_index already uses for the row above (ui_audit.md
-## finding #3: these two were mouse-only, this file's own old comment on
-## _build_footer_action() said so directly).
+## convention _util_index already uses for the row above (these two were mouse-only).
 var _footer_index := 0
 var _footer_settings_icon: UIIcon
 var _footer_settings_label: Label
@@ -611,8 +609,7 @@ func _build_footer(parent: Control) -> void:
 	row.add_child(exit_widget)
 
 
-## SETTINGS / EXIT GAME, both reachable now (ui_audit.md finding #3 — this
-## used to be click-only, this file's own comment said so). Hover sets the
+## SETTINGS / EXIT GAME, both reachable now (they were click-only). Hover sets the
 ## cursor here the same as a keyboard/gamepad left-right move does (see
 ## `_footer_index`), and `_refresh()` is the one place that then colours
 ## whichever of the two is current — same "one state, every input method
@@ -958,9 +955,8 @@ func _refresh() -> void:
 		_footer_exit_label.add_theme_color_override(&"font_color",
 			RetroWindow.ACCENT if exit_focused else CHROME_INK)
 
-	# Dynamic hints reflect which row the cursor is on, per device (see
-	# ui_audit.md finding #1 — these used to be one combined "Enter / A"
-	# string that never actually swapped with the last-used device).
+	# Dynamic hints reflect which row the cursor is on, per device (these used to be one
+	# combined "Enter / A" string that never swapped with the last-used device).
 	if is_instance_valid(_hints_bar):
 		if _row == 2:
 			_hints_bar.set_hint_sets({

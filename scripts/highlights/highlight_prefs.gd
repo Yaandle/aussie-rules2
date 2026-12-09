@@ -144,21 +144,9 @@ static func full_match() -> bool:
 	return _full_match
 
 
-static func set_full_match(on: bool) -> void:
-	_ensure()
-	_full_match = on
-	_save()
-
-
 static func full_video() -> bool:
 	_ensure()
 	return _full_video
-
-
-static func set_full_video(on: bool) -> void:
-	_ensure()
-	_full_video = on
-	_save()
 
 
 static func match_camera() -> String:
@@ -236,13 +224,6 @@ static func ffmpeg_path() -> String:
 static func aspect() -> String:
 	_ensure()
 	return _aspect
-
-
-static func set_aspect(value: String) -> void:
-	_ensure()
-	if HighlightTable.ASPECTS.has(value):
-		_aspect = value
-		_save()
 
 
 static func framing() -> String:

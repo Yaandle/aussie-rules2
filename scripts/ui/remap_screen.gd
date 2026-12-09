@@ -1,8 +1,7 @@
 class_name RemapScreen
 extends CanvasLayer
 
-## Control-remapping screen (FEATURE_AUDIT.md (archived)'s control-
-## remapping item). Every action already supports keyboard+gamepad+mouse
+## Control-remapping screen. Every action already supports keyboard+gamepad+mouse
 ## through the InputMap (project.godot's [input] section); this screen
 ## lets a player change the keyboard key or the controller button on the
 ## discrete action buttons.

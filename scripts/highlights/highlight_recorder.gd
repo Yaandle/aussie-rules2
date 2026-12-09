@@ -162,10 +162,6 @@ func team_name(team: Tuning.Team) -> String:
 	return String(_team_names.get(team, "Home" if team == Tuning.Team.HOME else "Away"))
 
 
-func body_meta() -> Dictionary:
-	return _meta
-
-
 func _build_body_table() -> void:
 	var metas: Array = []
 	var counts := {Tuning.Team.HOME: 0, Tuning.Team.AWAY: 0}

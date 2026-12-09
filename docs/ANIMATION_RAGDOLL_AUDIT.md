@@ -425,9 +425,7 @@ Phase 2 left Build 7's tackle_sweep starting falls at 43 / 48 rad/s
   authored pole). Build 7's gaits use it; Build 6's clips don't (they
   re-author byte for byte as before). The wrists land where they did.
   Swivel is the visible cost: allowed 75°, the fit was near perfect but the
-  run's back swing lifted the elbow almost level behind the body
-  (`docs/review/7thbuild/phase3_arms_close_side.png` is the 20° version
-  against before).
+  run's back swing lifted the elbow almost level behind the body.
 
 Result on the 21 standard cases:
 
@@ -608,7 +606,7 @@ ground-impact item).
 
 ## 2026-11-10: the held-up wrestle and direction from the angle of contact
 
-Phase 2, steps 1-2 of `docs/prompts/fable_pass_1.md`. Whether a tackle
+Phase 2, steps 1-2 of the Fable pass-1 brief. Whether a tackle
 holds is still `TackleBalance`'s threshold; this moves the bodies by it.
 
 ### The wrestle (`PlayerController._step_wrestle`, Tuning's "The held-up wrestle")

@@ -598,11 +598,6 @@ func drive(blend: Vector2, delta: float, speed := -1.0) -> void:
 		_tree.set("parameters/%s/%s/blend_amount" % [layered, WRESTLE_LEGS_NODE], amount)
 
 
-## The locomotion playback rate right now — see "Stride matching".
-func stride_rate() -> float:
-	return _stride_rate
-
-
 ## clip -> {"speed", "cadence"} as measured — see "Stride matching".
 func stride_measurements() -> Dictionary:
 	return _strides
@@ -681,17 +676,6 @@ func _update_lean(speed: float, delta: float) -> void:
 		if running:
 			bank = clampf(rad_to_deg(atan(sideways / Tuning.GRAVITY)) * BANK_SHARE, -BANK_MAX_DEG, BANK_MAX_DEG)
 	_bank_deg = lerpf(_bank_deg, bank, 1.0 - exp(-(BANK_SMOOTHING if running else LEAN_SMOOTHING) * delta))
-
-
-## The drive lean right now, degrees — see "Drive lean".
-func lean_degrees() -> float:
-	return _lean_deg
-
-
-## The turn bank right now, degrees, positive toward the right — see "Turn
-## bank".
-func bank_degrees() -> float:
-	return _bank_deg
 
 
 ## ── Spin ────────────────────────────────────────────────────────────
@@ -1196,8 +1180,8 @@ func set_intercept(on: bool) -> void:
 ## The shepherd stance (LT) and the RB intercept, post-mix (playtest
 ## 2026-11-18). Shepherd: hips and knees bent SHEPHERD_CROUCH_DEG with the
 ## hips lowered to match (so the feet stay on the turf), trunk forward
-## SHEPHERD_LEAN_DEG, arms out SHEPHERD_ARMS_OUT_DEG. Intercept: the arms
-## out and forward, no crouch. Off in a ragdoll or an action clip, like the
+## SHEPHERD_LEAN_DEG, arms straight out (SHEPHERD_ARMS_DROP_DEG,
+## SHEPHERD_ARMS_AHEAD_DEG). Intercept: the arms out and forward, no crouch. Off in a ragdoll or an action clip, like the
 ## other layers. Only bones every locomotion clip writes (no stacking).
 func _apply_stance_pose(delta: float) -> void:
 	var live := not ragdoll_active and current_state() == LOCOMOTION_STATE

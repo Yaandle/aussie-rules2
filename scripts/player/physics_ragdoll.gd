@@ -1,95 +1,80 @@
 class_name PhysicsRagdoll
 extends RefCounted
 
-## The ragdoll behind docs/MECHANICS_AUDIT.md §B4, hung off an existing
+## The ragdoll behind docs/MECHANICS_AUDIT.md Â§B4, hung off an existing
 ## HumanoidRig's Skeleton3D. The body is posed (kinematic, following the
-## skeleton) until start() switches every bone to rigid, then gravity,
-## contacts and the joint limits below decide everything — plus, when
-## `strength` is above zero, the ACTIVE layer (stage 3+, see "Motors"
-## below): joint motors pulling toward a captured target pose, a balance
-## assist that tries to keep the body standing over its feet, and the
-## stage-5 protective reflexes (head held in line, arms braced into the
-## fall). `strength` is the one 0-1 dial on all of it, so a tackle's
-## balance loss b plugs straight in as 1 - b (PlayerRagdoll, TackleBalance).
-## At the default 0 this is exactly the stage-1 PASSIVE ragdoll, which is
-## what the lab's GO LIMP / PUSH / THROW and mark_landing_bake still use.
+## skeleton) until start() switches every bone to rigid; then gravity, contacts
+## and the joint limits below decide everything, plus, when `strength` is above
+## zero, the ACTIVE layer (see "Motors"): joint motors pulling toward a captured
+## target pose, a balance assist that tries to keep the body over its feet, and
+## the protective reflexes (head held in line, arms braced into the fall).
+## `strength` is the one 0-1 dial on all of it, so a tackle's balance loss b
+## plugs in as 1 - b (PlayerRagdoll, TackleBalance). At the default 0 this is the
+## PASSIVE ragdoll, which the lab's GO LIMP / PUSH / THROW and mark_landing_bake
+## still use. The lab (scripts/dev/physics_ragdoll_lab.gd) is where it's tuned.
 ##
-## Moved out of scripts/dev when live tackles started using it (stage 2,
-## PlayerRagdoll); the lab (scripts/dev/physics_ragdoll_lab.gd) is still
-## where it's tuned.
+## Built in code rather than with the editor's "Create Physical Skeleton" tool
+## because HumanoidRig assembles 6thbuild at runtime (it hoists the glb's
+## Skeleton3D into itself, _try_build_from_import), so no saved scene exists to
+## bake bodies into. This is that tool's recipe (one PhysicalBone3D per bone under
+## a PhysicalBoneSimulator3D, body_offset placing the shape along the bone, joint
+## pivot at the bone's origin) with its stubs filled in: per-bone shape types and
+## sizes, masses, and real joint types and limits instead of default pin joints.
 ##
-## Built in code rather than with the editor's Skeleton3D > "Create Physical
-## Skeleton" tool because HumanoidRig assembles 6thbuild at runtime (it
-## hoists the glb's Skeleton3D into itself — see _try_build_from_import), so
-## there is no saved scene for the editor tool to bake bodies into. This is
-## that tool's own recipe (one PhysicalBone3D per bone under a
-## PhysicalBoneSimulator3D, body_offset placing the shape along the bone,
-## joint pivot at the bone's origin) with the parts it leaves as a stub
-## filled in: per-bone shape types and sizes, masses, and real joint types
-## and limits instead of its default pin joints.
+## Written against 6thbuild's skeleton (see BODIES): Hips is the root (no Root
+## bone), "head" is lowercase, no Neck or Toes, and the clavicles and hands get no
+## body of their own (each follows its parent through its local pose), which keeps
+## the body count at 14 and avoids tiny, jittery links. Every bone's rest +Y
+## points at its child (Blender convention), so "span" below is measured along the
+## bone. The export (tools/blender/export_6thbuild.py) ships only the 18 deform
+## bones; the IK helpers (ikpole.*/iktarget.*) and the stray pelvis.001 root never
+## reach Godot.
 ##
-## Written against 6thbuild's skeleton specifically (see BODIES): Hips is the
-## root (there is no Root bone), "head" is lowercase, there is no Neck or
-## Toes, and the clavicles (Left/RightShoulder) and hands get no body of
-## their own — each follows its parent's body through its normal local pose,
-## which keeps the body count at 14 and avoids tiny, jittery links.
-## Every 6thbuild bone's rest +Y already points at its child (Blender bone
-## convention), which is what lets "span" below be measured simply along the
-## bone. The export (tools/blender/export_6thbuild.py) ships only the 18
-## deform bones; the IK helpers (ikpole.*/iktarget.*) and the stray
-## pelvis.001 root, whose weights are merged into Hips, never reach Godot.
-##
-## ── What the lab's headless checks turned up (60 Hz, default Jolt) ───
+## â”€â”€ What the lab's headless checks turned up (60 Hz, default Jolt) â”€â”€â”€
 ## * Ball joints are 6DOF, NOT PhysicalBone3D's CONE type. Under Jolt the
-##   cone-twist joint blew the whole chain apart (hundreds of m/s, limbs
-##   inverted) on any hit above ~250 N·s; the same limits as a 6DOF joint
-##   held to ~18 m/s peak on a 700 N·s push. Swapping cones for unlimited
-##   pins was also stable, which is what pinned it on the cone itself.
-## * A jointed chain lying on the floor never fully comes to rest on its own
-##   — the feet/forearms keep a ~0.3-0.7 rad/s contact buzz that stops Jolt
-##   ever putting the island to sleep (a lone box the same size as a foot
-##   sleeps fine; joint type, limits, self-collision and the simulator's
-##   pose write-back were each ruled out). step() ramps damping up once
-##   everything is slow (SETTLE_*), then puts it to sleep once nothing is
-##   actually going anywhere (SLEEP_*); rounded feet (see BODIES) took the
-##   worst of the buzz out in the first place.
-## * Hard landings sink a light link (a foot squashed under the leg, a
-##   forearm under the torso) 4-9 cm into the floor for a tick or two before
-##   contact recovers — up to ~15 cm on the hardest 700 N·s hit; resting
-##   penetration is ~1-1.5 cm, inside Jolt's 2 cm penetration slop.
-##   A 120 Hz physics tick roughly halves both — a project-wide change, left
-##   for whoever decides how this plugs into a match.
-## * A 6DOF joint's zero is the pose its two bodies were in when it was
-##   made, and asymmetric bend limits work (Jolt holds a spine pushed both
-##   ways at 35° forward / 15° back) — but a bend limit much past ~75° comes
-##   apart, and wide ranges cost stability in real falls. See build() and
-##   BODIES. scenes/dev/tackle_sweep.tscn is the regression check.
+##   cone-twist joint blew the chain apart (hundreds of m/s, limbs inverted) on
+##   any hit above ~250 NÂ·s; the same limits as a 6DOF joint held to ~18 m/s peak
+##   on a 700 NÂ·s push. Unlimited pins were also stable, which pinned it on the
+##   cone.
+## * A jointed chain lying on the floor never fully rests on its own: feet and
+##   forearms keep a ~0.3-0.7 rad/s contact buzz that stops Jolt sleeping the
+##   island (a lone foot-sized box sleeps fine; joint type, limits,
+##   self-collision and the simulator's pose write-back were each ruled out).
+##   step() ramps damping up once everything is slow (SETTLE_*), then sleeps it
+##   once nothing is going anywhere (SLEEP_*); rounded feet (see BODIES) took the
+##   worst of the buzz out.
+## * Hard landings sink a light link (a foot under the leg, a forearm under the
+##   torso) 4-9 cm into the floor for a tick or two, up to ~15 cm on the hardest
+##   700 NÂ·s hit; resting penetration is ~1-1.5 cm, inside Jolt's 2 cm slop. A
+##   120 Hz physics tick roughly halves both: a project-wide change, left open.
+## * A 6DOF joint's zero is the pose its bodies were in when it was made, and
+##   asymmetric bend limits work (a spine held pushed both ways at 35Â° forward /
+##   15Â° back), but a bend limit much past ~75Â° comes apart and wide ranges cost
+##   stability in real falls. See build() and BODIES; scenes/dev/tackle_sweep.tscn
+##   is the regression check.
 ##
-## ── Scaled rigs ──────────────────────────────────────────────────────
-## A match scales each player's Rig node by height (FullGame._apply_stats),
-## and a physics body can't carry scale (Jolt orthonormalises it away, so
-## the shapes would shrink back to rest size while the joints kept their
-## scaled spacing — a solver fight from the first tick). build() reads the
-## skeleton's global scale once and bakes it into the physical side
-## instead: shapes and joint anchors are sized in world metres, and each
-## body_offset carries the inverse scale, so skeleton * bone * body_offset
-## comes out orthonormal and the simulator's write-back (body *
-## body_offset⁻¹) lands the bone back in scaled skeleton space. The rig's
-## scale must not change after build().
+## â”€â”€ Scaled rigs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+## A match scales each Rig node by height (FullGame._apply_stats), and a physics
+## body can't carry scale (Jolt orthonormalises it away, so shapes would shrink
+## while the joints kept their scaled spacing: a solver fight from tick one).
+## build() reads the skeleton's global scale once and bakes it into the physical
+## side: shapes and joint anchors are sized in world metres and each body_offset
+## carries the inverse scale, so skeleton * bone * body_offset is orthonormal and
+## the simulator's write-back lands the bone back in scaled skeleton space. The
+## rig's scale must not change after build().
 ##
-## ── Motors (stage 3+) ────────────────────────────────────────────────
-## Velocity servos, not spring-dampers: each tick a joint's motor works out
-## the relative spin that would close its pose error at MOTOR_RATE, and
-## applies an equal-and-opposite angular impulse to child and parent sized
-## to close MOTOR_GAIN of the gap between that and the spin it has now.
-## With the gain under 1 that's stable at any stiffness, which a PD torque
-## at 60 Hz on a 2 kg forearm isn't. Equal and opposite means a joint
-## motor can't move the body as a whole — only the balance assist can, and
-## it's a deliberate cheat: a capsule-footed ragdoll can't make ankle
-## torque, so nothing else could keep it standing. It turns the whole body
-## as one rigid piece about the midpoint of its feet, toward upright, until
-## the lean passes an angle that grows with `strength` — past that, the
-## fall is committed and the assist lets go. Unplaytested feel guesses all
+## â”€â”€ Motors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+## Velocity servos, not spring-dampers: each tick a joint's motor works out the
+## relative spin that would close its pose error at MOTOR_RATE and applies an
+## equal-and-opposite angular impulse to child and parent sized to close
+## MOTOR_GAIN of the gap between that and its current spin. With the gain under 1
+## that is stable at any stiffness, which a PD torque at 60 Hz on a 2 kg forearm
+## isn't. Equal and opposite means joint motors can't move the body as a whole,
+## only the balance assist can, and it is a deliberate cheat: a capsule-footed
+## ragdoll can't make ankle torque, so nothing else could keep it standing. It
+## turns the whole body as one rigid piece about the midpoint of its feet toward
+## upright, until the lean passes an angle that grows with `strength`; past that
+## the fall is committed and the assist lets go. Unplaytested feel guesses all
 ## through; the lab's TACKLE mode is where they get tuned.
 
 enum Joint { NONE, BALL, HINGE }
@@ -1029,13 +1014,6 @@ func joint_report() -> Dictionary:
 		if reading.over > worst.over or worst.bone == "":
 			worst = reading
 	return worst
-
-
-func joint_readings() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for j: Dictionary in _joints:
-		out.append(_joint_reading(j))
-	return out
 
 
 ## Translucent copies of every collision shape, parented to each body so they

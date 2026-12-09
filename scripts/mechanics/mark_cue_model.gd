@@ -1,60 +1,53 @@
 class_name MarkCueModel
 extends RefCounted
 
-## Stage 3 of the ML Experiments page (docs/ML_AI_AUDIT.md §9): a small
-## 5 → 8 → 8 → 1 MLP that predicts WHEN to press a mark — never whether the
-## mark succeeds. Plain arrays, a hand-written forward pass and backprop with
-## a fixed seed, the same shape of code as TackleModel / TackleGA.
+## Stage 3 of the ML Experiments page (docs/ML_AI_AUDIT.md Â§9): a small
+## 5 â†’ 8 â†’ 8 â†’ 1 MLP that predicts WHEN to press a mark, never whether the mark
+## succeeds. Plain arrays, a hand-written forward pass and backprop with a fixed
+## seed, the same shape of code as TackleModel / TackleGA.
 ##
-## Output: seconds from now until the best press for this model's tier,
-## negative once that instant has passed. "Best" means the catching press
-## whose contact frame puts the ball nearest the hands — the brief's "the
-## clip's contact frame meets the ball". It's measured from real attempts
-## (scripts/dev/mark_cue_harness.gd _aggressive_label), and it's always a
-## press a real attempt caught on.
+## Output: seconds from now until the best press for this model's tier, negative
+## once that instant has passed. "Best" is the catching press whose contact frame
+## puts the ball nearest the hands, measured from real attempts
+## (scripts/dev/mark_cue_harness.gd _aggressive_label); it is always a press a
+## real attempt caught on. (The band's centre was the first label and the wrong
+## target: it caught as often but left the ball about twice as far from the hands,
+## because the contact minimum sits early in the band.)
 ##
-## The band's centre was this label's first version, and it was the wrong
-## target. It caught as often, but the contact minimum sits early in the
-## band, so it left the ball about twice as far from the hands at contact.
+## Two instances are trained, one per tier whose press is a timing decision.
+## MARK_AGGRESSIVE: the leap commits ACTION_CONTACT ahead of contact, so its cue is
+## a forward prediction. MARK_RUNNING: a tap that resolved on the frame it was read
+## when this was trained; since 2026-10-30 it opens a short catch window
+## (Tuning.MARK_RUNNING_CATCH_WINDOW) and its analytic cue leads the ball by
+## MARK_RUNNING_CUE_LEAD, so the trained Running labels are stale. Safe is a held
+## button that catches on reach entry anywhere inside a 0.55 s window, so there is
+## no press instant for a model to improve on.
 ##
-## Two instances are trained, one per tier whose press is a timing
-## decision. MARK_AGGRESSIVE: the leap commits ACTION_CONTACT ahead of
-## contact, so its cue is a forward prediction. MARK_RUNNING: a tap that
-## resolved on the frame it was read when this was trained; since
-## 2026-10-30 it opens a short catch window (Tuning.MARK_RUNNING_CATCH_
-## WINDOW) and its analytic cue leads the ball by MARK_RUNNING_CUE_LEAD, so
-## the trained Running model's labels are stale. Safe is a held button that catches on
-## reach entry anywhere inside a 0.55 s window, so there is no press
-## instant for a model to improve on.
+## Only the Aggressive model is used by default (see CueSource). Running is trained
+## and scored but didn't beat the analytic cue on the probe grid: inside its reach
+## the time-to-arrival input is pinned at 0 and nothing else in the five inputs
+## says how deep into the band the ball is (numbers: ML_AI_AUDIT.md Â§9).
 ##
-## Only the Aggressive model is used by default (see CueSource). The
-## Running one is trained and scored, but it didn't beat the analytic cue
-## on the probe grid. Inside Running's reach the time-to-arrival input is
-## pinned at 0, and nothing else in the five inputs says how deep into the
-## band the ball is. docs/ML_AI_AUDIT.md §9 has the numbers.
-##
-## Hard rule (RULES_REFERENCE.md §3, brief Part 2.4): this is a policy
-## input only. Nothing in contest resolution reads it — the catch is still
-## decided by _ball_in_catch_reach + _timing_reach_mult at the real press.
+## Hard rule (RULES_REFERENCE.md Â§3): a policy input only. Nothing in contest
+## resolution reads it; the catch is decided by _ball_in_catch_reach +
+## _timing_reach_mult at the real press.
 ##
 ## Inputs (all read from live state, no lookahead sim):
-##   1. ball height — m above ground
-##   2. ball distance — m, ball to the player's catch point
-##   3. player speed — m/s, horizontal
-##   4. time to arrival — -mark_timing_offset(ball, tier), the analytic
-##      estimate itself, capped at TTA_CAP; the not-closing sentinel reads
-##      as 0 (arrived / past). Giving the net the estimate it's correcting
-##      means it learns a correction, not ballistics from scratch.
-##   5. approach cos — cos of the bearing the flight comes FROM relative to
-##      the player's facing (APPROACH FROM's convention: 1 = from in front,
-##      0 = from the side, -1 = from behind). Chosen as the fifth because
-##      it's the one thing the other four can't see: the same distance,
-##      height, speed and ETA mean different things when the player runs
-##      INTO the flight (closing speeds add, the band is short) versus
-##      WITH it (the ball overtakes from behind, closing is slow and the
-##      ETA's constant-acceleration model is at its worst). cos rather than
-##      degrees: left/right are mirror images (the reach test is a sphere),
-##      and it's smooth through 0°/360°.
+##   1. ball height, m above ground
+##   2. ball distance, m, ball to the player's catch point
+##   3. player speed, m/s, horizontal
+##   4. time to arrival, -mark_timing_offset(ball, tier), the analytic estimate
+##      itself, capped at TTA_CAP; the not-closing sentinel reads as 0. Giving the
+##      net the estimate it's correcting means it learns a correction, not
+##      ballistics from scratch.
+##   5. approach cos, cos of the bearing the flight comes FROM relative to the
+##      player's facing (APPROACH FROM's convention: 1 = from in front, 0 = from
+##      the side, -1 = from behind). It is the one thing the other four can't see:
+##      the same distance, height, speed and ETA mean different things running
+##      INTO the flight (closing speeds add, the band is short) versus WITH it (the
+##      ball overtakes from behind, closing is slow, the ETA's constant-acceleration
+##      model is at its worst). cos rather than degrees: left and right are mirror
+##      images (the reach test is a sphere) and it is smooth through 0Â°/360Â°.
 
 const RAW_NAMES: Array[String] = ["ball_height", "ball_dist", "player_speed", "cos_bearing",
 	"offset_running", "offset_aggressive", "airborne", "flight_dist"]

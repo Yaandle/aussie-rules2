@@ -161,7 +161,7 @@ one to one.
 
 ## Full match
 
-Since 2026-11-16 (`docs/HIGHLIGHTS_FULLGAME_PLAN.md`, phase 1) the recorder
+Since 2026-11-16 the recorder
 also writes every frame of the match to `highlights/_recording/match.replay`
 as it plays (pref `full_match` in `user://highlights.cfg`, on by default;
 ~9 KB a frame, ~130 MB a match). The next match overwrites it; an export

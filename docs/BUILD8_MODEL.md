@@ -22,7 +22,7 @@ covers what changed.
 | Runtime asset | `assets/characters/8thbuild.glb` |
 | Godot entry | `HumanoidRig.CHARACTER_MODELS["8thbuild"]` |
 | Reference renders | `scenes/dev/reference_match.tscn` (run windowed): the model in the reference's kit, light and framing (`ref_*`) |
-| Review images | `docs/review/8thbuild/` (`.gdignore`d): `reference_vs_build8.png` side by side, `ref_*` reference-matched, `cmp_*` Build 7 vs 8 in Godot |
+| Review images | `docs/review/8thbuild/` (`.gdignore`d): `reference.webp`, `reference_turnaround.webp`, `reference_vs_build8.png`, `turnaround_vs_build8.png`, the close-ups and the motion strips. The `ref_*` and `cmp_*` renders were pruned 2026-12-09; the two commands here and below remake them |
 
 ```powershell
 & "F:\blender\blender.exe" assets/blender/8thbuild.blend --background --python tools/blender/build_8thbuild_mesh.py -- --save

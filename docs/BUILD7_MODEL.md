@@ -27,7 +27,6 @@ the first version (commit 467e256).
 | Godot entry | `HumanoidRig.CHARACTER_MODELS["7thbuild"]` |
 | In-game side-by-side | `scenes/dev/build_compare.tscn` (run windowed; takes `--models=`, `--shots=`) |
 | Render cost | `scenes/dev/model_cost.tscn` (run windowed; a grid of N bodies, or a real match) |
-| Review images | `docs/review/7thbuild/shoulders/` (2026-11-09), `docs/review/7thbuild/polish/` (2026-11-08), `docs/review/7thbuild/` (Build 7 before); `.gdignore`d |
 
 Build 6 still lives at `F:\dev\learning-&-development\New Folder\6thbuild.blend`
 (outside the repo) and `assets/characters/6thbuild.glb`. Neither was written to.

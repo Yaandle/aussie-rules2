@@ -290,9 +290,8 @@ func _ready() -> void:
 
 		top += ROW_HEIGHT + ROW_GAP
 
-	# DeviceHintBar, not a static caption (ui_audit.md finding #2 — this
-	# screen had no real KeyHintBar at all, just one combined-device line
-	# that never updated).
+	# DeviceHintBar, not a static caption (this screen's old line was one
+	# combined-device string that never updated).
 	_hints = DeviceHintBar.new()
 	_hints.position = Vector2(32.0, top + 8.0)
 	_settings_content.add_child(_hints)

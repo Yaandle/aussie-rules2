@@ -1,77 +1,58 @@
 class_name AnimationViewer
 extends Node3D
 
-## Dev-only viewer for the placeholder animation set (FEATURE_AUDIT.md (archived)
-## "unbuilt but planned" tooling): a bare HumanoidRig driven by the real
-## AnimationTree, standing still, with buttons to force each locomotion
-## blend point and fire each discrete action clip in isolation. Not reachable
-## from the main menu — open scenes/dev/animation_viewer.tscn directly in the
-## editor and press F6, same precedent as scenes/main.tscn's own sandbox.
+## Dev-only viewer for the animation set: a bare HumanoidRig driven by the real
+## AnimationTree, standing still, with buttons to force each locomotion blend
+## point and fire each discrete action clip in isolation. Not reachable from the
+## main menu: open scenes/dev/animation_viewer.tscn in the editor and press F6.
 ##
-## Locomotion is previewed "on the spot" by driving PlayerAnimation's blend
-## space directly rather than moving a CharacterBody3D — the locomotion
-## clips only ever write hip bob + joint rotation tracks (see
-## player_animation.gd's own "NOT YET WIRED: root motion" note), so nothing
-## about the rig's own position needs to change for a gait to read.
+## Locomotion is previewed on the spot by driving PlayerAnimation's blend space
+## directly rather than moving a CharacterBody3D (the clips only write hip bob and
+## joint rotation tracks, so the rig needn't move for a gait to read).
 ##
-## Deliberately shows only what has a real clip. Spoil stays a pure physics
-## reaction today (knockback — see PlayerController._try_spoil) with no
-## AnimationTree state behind it (and no Tuning.Action of its own to hang
-## one on); player_animation.gd's ACTION_STATES map is the source of truth
-## for which Tuning.Action values actually animate. It shows as a disabled
-## button here rather than being left out silently, so this screen stays an
-## honest map of what exists versus what's still physics-only.
+## It shows only what has a real clip. Spoil is a pure physics reaction (knockback,
+## PlayerController._try_spoil) with no AnimationTree state and no Tuning.Action;
+## player_animation.gd's ACTION_STATES map is the source of truth for which
+## Actions animate. Spoil shows as a disabled button rather than being left out, so
+## this screen stays an honest map of what exists versus what's physics-only.
 ##
-## Every tackle-family clip (TACKLED, TACKLE_GRAB, TACKLE_HELD, TACKLE_
-## TAKEDOWN, KNOCKED_BACK, SMOTHERED, SMOTHER_DIVE) is an OUTCOME of a real
-## contest, not a canned pose — none of them have their own button in the
-## plain ACTIONS list below. Instead the CONTESTS
-## group spawns a second, real PlayerController (design brief: "if I select
-## the tackle features just generate another character in and run the
-## simulation of the player doing the action") and runs a short, fixed,
-## non-interactive scripted approach through the same real gameplay code
-## every contest resolves through in a match (_resolve_tackle_contact,
-## _try_bump_contact, _try_smother_contact) — not a simplified stand-in.
-## This replaces the previous pass's free-roam "Tackle Sandbox" mode
-## entirely (full field, switch_player, live human input) — deliberately
-## removed per direct feedback: this screen is a fixed preview you click and
-## watch, the same shape as every other button here, not a second thing to
-## learn how to drive.
+## Every tackle-family clip (TACKLED, TACKLE_GRAB, TACKLE_HELD, TACKLE_TAKEDOWN,
+## KNOCKED_BACK, SMOTHERED, SMOTHER_DIVE) is an OUTCOME of a real contest, so none
+## has its own button in the plain ACTIONS list. The CONTESTS group spawns a second
+## real PlayerController and runs a short, fixed, non-interactive scripted approach
+## through the same gameplay code a match resolves contests through
+## (_resolve_tackle_contact, _try_bump_contact, _try_smother_contact): a fixed
+## preview you click and watch, not a sandbox to learn to drive.
 ##
-## The SEQUENCES group (same column as CONTESTS) covers the motions that
-## aren't a single clip and aren't an opponent contest either: a bounce on
-## the run (carrier + real ball, driven into the turf and re-gathered), the
-## walk-back off a legal mark (Tuning.MARK_RETREAT_*, run_back blend while
-## facing stays downfield), and the field Umpire's ball-up throw-up (its own
-## rig and hand-posed crouch/wind/toss — see umpire.gd — with a real Ball
-## riding the grip then launched at Tuning.BALL_UP_TOSS_SPEED, the same
-## release FullGame._begin_ruck_contest performs). All run through the real
-## gameplay code, same as the contests.
+## The SEQUENCES group (same column as CONTESTS) covers motions that aren't a single
+## clip or an opponent contest: a bounce on the run (carrier + real ball, driven
+## into the turf and re-gathered), the walk-back off a legal mark
+## (Tuning.MARK_RETREAT_*, run_back blend while facing stays downfield), and the
+## field Umpire's ball-up throw-up (its own rig and hand-posed crouch/wind/toss,
+## see umpire.gd, with a real Ball launched at Tuning.BALL_UP_TOSS_SPEED, the
+## release FullGame._begin_ruck_contest performs). All run through real gameplay
+## code.
 ##
-## MARK DELIVERY (CONTESTS tab, under APPROACH): a real kick-flight Ball
-## delivered to a real, scripted PlayerController (B) from a chosen bearing,
-## arriving at a chosen height, with B running at a chosen speed and an
-## optional opponent standing at B's shoulder — then the real marking code
-## (_update_aerial_contest, mark_timing_offset, the tier reach tests) decides
-## the catch, and PlayerAnimation picks the situational variant from it.
-## B's brain presses the way a human following the MarkPrompt cue would
-## (see MarkPreviewBrain), and is a HumanBrain so Safe is timing-graded the
-## human way too. VIEW orbits the camera around the catch, so every variant
-## can be watched from any side. CUE picks whose countdown the Aggressive
-## press and the real MarkPrompt ring over B follow — SHIPPED (the analytic
-## ring as in matches), GATED, or MLP (the ML page's trained marking-cue
-## model; see MarkCueModel) — and the readout gives how far the ball was
-## from B's hands on the leap's contact frame, which is what the cue is for. The ACTIONS tab's MARK VARIANTS buttons
+## MARK DELIVERY (CONTESTS tab, under APPROACH): a real kick-flight Ball delivered
+## to a real scripted PlayerController (B) from a chosen bearing, at a chosen
+## height, with B running at a chosen speed and an optional opponent at B's
+## shoulder; the real marking code (_update_aerial_contest, mark_timing_offset, the
+## tier reach tests) decides the catch and PlayerAnimation picks the situational
+## variant. B's brain presses the way a human following the MarkPrompt cue would
+## (MarkPreviewBrain) and is a HumanBrain so Safe is timing-graded the human way.
+## VIEW orbits the camera around the catch. CUE picks whose countdown the
+## Aggressive press and the real MarkPrompt ring follow: SHIPPED (the analytic ring
+## as in matches), GATED, or MLP (the ML page's trained model; see MarkCueModel).
+## The readout gives how far the ball was from B's hands on the leap's contact
+## frame, which is what the cue is for. The ACTIONS tab's MARK VARIANTS buttons
 ## play each variant clip on its own.
 ##
-## A CONTROL group sits above the three preview columns with a FREE MOVE
-## toggle: swaps the bare preview rig for a real, solo PlayerController
-## under real input (see _ensure_free_player_built), roaming a bigger
-## bounded grid built by the same code the pose-preview studio floor uses.
-## Solo only for now — no second body to kick to, no camera changes while
-## moving; both are natural follow-ups once this lands. Toggling off
-## routes back through the same _show_single_subject every other button
-## already uses.
+## A CONTROL group above the three preview columns has a FREE MOVE toggle: it
+## swaps the bare preview rig for a real, solo PlayerController under real input
+## (_ensure_free_player_built), roaming a bigger bounded grid built by the same
+## code as the pose-preview studio floor. Solo only: no second body to kick to, no
+## camera changes while moving. Toggling off routes back through the same
+## _show_single_subject every other button uses.
 
 const STAND_ON := Vector3.ZERO
 
@@ -1748,8 +1729,7 @@ func _ensure_contest_ball_built() -> void:
 	add_child(_contest_ball)
 
 
-## Same-frame-construction-race workaround (HANDOVER.md (archived, see docs/LESSONS.md), Tackle
-## Sandbox + TACKLED entries): a handful of throwaway PlayerControllers
+## Same-frame-construction-race workaround (docs/LESSONS.md): a handful of throwaway PlayerControllers
 ## spawned and freed first, ahead of any PlayerController that actually
 ## matters. Split into its own guarded function so whichever of contests
 ## or free-move builds first pays this cost exactly once, rather than it

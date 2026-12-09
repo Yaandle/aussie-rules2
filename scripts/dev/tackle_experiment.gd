@@ -80,10 +80,3 @@ static func fit(samples: Array, lr: float = 1.0, iters: int = 600):
 		m.w_stamina -= lr * g2 / n
 		m.bias -= lr * g3 / n
 	return m
-
-static func to_csv(rows: Array, path: String) -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_line("value,attempts,successes,rate,lo,hi,expected")
-	for r in rows:
-		f.store_line("%s,%d,%d,%.2f,%.2f,%.2f,%.2f" % [
-			r.value, r.attempts, r.successes, r.rate, r.lo, r.hi, r.expected])

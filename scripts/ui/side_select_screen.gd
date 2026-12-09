@@ -1,34 +1,28 @@
 class_name SideSelectScreen
 extends CanvasLayer
 
-## FULL GAME's first step (6AC, playtest 2026-11-11: "take TEAM off the
-## main menu; the FULL game menu gets side select (your team and the
-## opposition), then the TEAM page"). Since 2026-11-26 the TEAM page is
-## gone ("we don't need the team list screen ... move the team/players
-## table into the team select screen, with a simple toggle to show and hide
-## it"): its tactics rows and board already live on the pregame screen, and
-## its squad table now sits under the club pickers here. Flow:
+## FULL GAME's first step. Flow:
 ##   main menu FULL GAME -> here -> FullGamePregameScreen -> the match.
-## Back steps one screen at a time the other way.
+## Back steps one screen at a time the other way. (There is no separate TEAM page:
+## its tactics rows and board live on the pregame screen, and its squad table sits
+## under the club pickers here.)
 ##
-## Two rows, YOUR TEAM and OPPOSITION, each cycling through the quick-play
-## clubs (Settings.quick_team_names()). The two can't be the same club:
-## cycling skips whichever one the other row holds. The picks are display
-## only (scoreboard names, the squad table); see Settings' quick_home_team.
-## Career has its own clubs and never comes through here.
+## Two rows, YOUR TEAM and OPPOSITION, each cycling through the quick-play clubs
+## (Settings.quick_team_names()). The two can't be the same club: cycling skips
+## whichever one the other row holds. The picks are display only (scoreboard
+## names, the squad table); see Settings' quick_home_team. Career has its own
+## clubs and never comes through here.
 ##
-## ── Squad table ─────────────────────────────────────────────────────
-## A SHOW SQUAD / HIDE SQUAD button under the card (a third cursor stop, a
-## mouse click, or `team_menu` (T / RB) from anywhere) toggles a
-## SquadSheet below it. The sheet shows whichever row the cursor was last
-## on — your club with your profile stats, or the opposition's — and is
-## rebuilt every time a club changes, so each club shows its own players.
-## Shown or hidden is a view toggle, not a setting: it starts hidden.
-## With the sheet up, down from the button scrolls the page into it (the
-## old TEAM page's pattern); up from its top hands the cursor back.
+## â”€â”€ Squad table â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+## A SHOW SQUAD / HIDE SQUAD button under the card (a third cursor stop, a mouse
+## click, or `team_menu` (T / RB) from anywhere) toggles a SquadSheet below it. The
+## sheet shows whichever row the cursor was last on (your club with your profile
+## stats, or the opposition's) and is rebuilt every time a club changes. Shown or
+## hidden is a view toggle, not a setting: it starts hidden. With the sheet up,
+## down from the button scrolls the page into it; up from its top hands the cursor
+## back.
 ##
-## Same RetroWindow card and row language as remap_screen.gd /
-## settings_screen.gd.
+## Same RetroWindow card and row language as remap_screen.gd / settings_screen.gd.
 
 const CARD_WIDTH := 560.0
 const CARD_MARGIN := 32.0

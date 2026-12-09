@@ -99,27 +99,6 @@ func first_focus() -> Control:
 	return _first_focus
 
 
-## The MODEL page's current dialled-in weights (w1/w2/w3/bias), as a
-## fresh TackleModel instance — read by AnimationViewer's CONTESTS
-## simulation (_tackle_model_z_for_inputs/_tackle_model_p_for_inputs/
-## _compute_tackle_model_prediction) so dialling a weight in, or hitting
-## Stage 2's APPLY TO MODEL after a GA run, actually changes what the
-## live two-body contest predicts and rolls — previously those always
-## built a fresh default-weight TackleModel of their own and silently
-## ignored this page entirely, so nothing dialled in here (by hand or by
-## the GA) ever reached the simulation it looked like it was feeding.
-## Falls back to class defaults if asked before build() has run.
-func get_active_model() -> TackleModel:
-	var m := TackleModelScript.new()
-	if _lr_sliders.is_empty():
-		return m
-	m.w_speed = _lr_sliders.w1.value
-	m.w_angle = _lr_sliders.w2.value
-	m.w_stamina = _lr_sliders.w3.value
-	m.bias = _lr_sliders.bias.value
-	return m
-
-
 # =============================================================================
 # BUILD
 # =============================================================================

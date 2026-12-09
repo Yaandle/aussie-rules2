@@ -99,8 +99,7 @@ func _ready() -> void:
 	column.add_child(_build_leaderboard("TOP DISPOSALS", _entries("disposals")))
 	column.add_child(_build_return_button())
 
-	# No control legend existed on this screen at all (ui_audit.md
-	# finding #2).
+	# Control legend (hint bar).
 	var hints := DeviceHintBar.new()
 	column.add_child(hints)
 	hints.set_hint_sets({
@@ -201,7 +200,7 @@ func _build_return_button() -> Control:
 				and _input_ready():
 			_return_to_dashboard())
 	# Hover feedback — this was a static Panel with no state change at all
-	# before (ui_audit.md finding #3), only reachable via the global
+	# before, only reachable via the global
 	# ui_accept/pause fallback with nothing on screen showing it was the
 	# control that would respond.
 	panel.mouse_entered.connect(func() -> void:

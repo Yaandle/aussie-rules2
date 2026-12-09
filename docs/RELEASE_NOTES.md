@@ -128,8 +128,7 @@ a consistency and completion pass on top of it, not a redesign:
 - The real gaps were narrower and concrete: device-aware control prompts
   were wired up on only 2 of 11 player-facing screens, several controls
   were reachable by mouse only, one screen (`match_end_screen`) was a
-  visually-orphaned placeholder, and one gamepad binding never fired. Full
-  detail in `ui_audit.md` (archived).
+  visually-orphaned placeholder, and one gamepad binding never fired.
 
 ### Accessibility fixes
 
@@ -199,6 +198,3 @@ the project in a GUI.
   its own independent copy of the device-aware-hint pattern rather than
   using `DeviceHintBar`. Left alone — not worth the risk for consistency
   alone on a dev-only screen.
-
-See `ui_audit.md` (archived) and `HANDOVER.md`'s matching entry for
-full file-by-file detail.

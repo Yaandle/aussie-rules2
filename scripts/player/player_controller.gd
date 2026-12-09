@@ -3458,7 +3458,7 @@ func _apply_knockdown_hop() -> void:
 ## ground until this player disposes. Scoped to marks only, not free kicks/
 ## kick-ins: those already reuse _protected_timer for the taker's own
 ## immunity, but the broader "every other opponent retreats 10m" rule is a
-## separate, bigger piece of work (see FEATURE_AUDIT.md (archived)) left for when
+## separate, bigger piece of work left for when
 ## the rest of the free-kick/set-shot apparatus gets built.
 ## Free kicks now get a man on the mark too (6X): FullGame's
 ## _award_possession_at calls apply_stand_the_mark() with the free's spot.
@@ -3800,7 +3800,7 @@ func _try_spoil(ball: Ball) -> void:
 ## by how well the hold's timing lines up — see mark_timing_offset), an
 ## AIBrain gets the exact original unconditional-reach check, byte for
 ## byte. Deliberate, not an oversight: AI marking is a documented, minimal
-## stub (FEATURE_AUDIT.md (archived)) that this feature isn't meant to touch, and
+## stub that this feature isn't meant to touch, and
 ## AI never taps Running/Aggressive by default (AIBrain only does behind
 ## Tuning.AI_MARK_USE_CUE_MODEL, off — and those two tiers are graded the
 ## same for every brain anyway), so only Safe needs the split.

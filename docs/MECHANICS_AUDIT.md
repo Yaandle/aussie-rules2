@@ -1,7 +1,7 @@
 # Mechanics ("skills") code audit + next-features brief
 
-**Date:** 2026-08-30 · **Branch:** `debug` · Companion to `FEATURE_AUDIT.md (archived)`
-(feature inventory / roadmap) and `HANDOVER.md (archived, see docs/LESSONS.md)` (session log).
+**Date:** 2026-08-30 · **Branch:** `debug` · Written against the feature
+roadmap and session log that `docs/LESSONS.md` now summarises.
 
 ## Context
 
@@ -22,7 +22,7 @@ structural / performance / headroom findings.
 
 ## Part A — Code audit
 
-> **Progress (2026-08-30):** A1, A2, A6 done — see `HANDOVER.md (archived, see docs/LESSONS.md)`.
+> **Progress (2026-08-30):** A1, A2, A6 done; see `docs/LESSONS.md`.
 > `PlayerRegistry` + `SpatialQuery` (`scripts/ai/`) replaced every
 > `get_nodes_in_group(&"players")` gameplay scan; the `&"players"` group is
 > gone. `ACTION_DURATION`/`ACTION_CONTACT` are now enum-keyed Dictionaries.
@@ -154,8 +154,7 @@ on the 165×135 m oval — then rebuild the player model against that budget and
   RENDER_TOTAL_DRAW_CALLS_IN_FRAME / RENDER_TOTAL_PRIMITIVES_IN_FRAME)` into
   an on-screen readout.
 - Run it headless where possible for numeric capture, and in-editor for the
-  screenshots (this project has never had a GUI/screenshot pass — see
-  `FEATURE_AUDIT.md`).
+  screenshots (this project has never had a GUI/screenshot pass).
 - **Deliverable:** a short budget note (draw calls / triangles / bones /
   material passes per player that hold 60 fps at 72 bodies with headroom)
   and before/after screenshots of the current primitive rig vs a new one.

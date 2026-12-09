@@ -15,9 +15,8 @@ script = ExtResource("1_main")
 environment = ExtResource("7_env")
 
 ; Afternoon sun, travelling (-0.35, -0.72, -0.60) — downward at about 46
-; degrees. Replaces the transposed literal docs/HANDOVER.md warns about,
-; which aimed the sun upward and left every horizontal surface lit by sky
-; ambient alone. See full_game.tscn for the full note.
+; degrees. Replaces a transposed literal that aimed the sun upward and left every
+; horizontal surface lit by sky ambient alone. See full_game.tscn for the full note.
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=464142346]
 transform = Transform3D(0.8637, -0.3627, 0.3499, 0, 0.6943, 0.7197, -0.5039, -0.6216, 0.5998, 0, 40, 0)
 ; Eased down from 1.7 now that the sun actually reaches the ground: at

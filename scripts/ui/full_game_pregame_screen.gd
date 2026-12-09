@@ -1,96 +1,54 @@
 class_name FullGamePregameScreen
 extends CanvasLayer
 
-## Full Game pregame settings screen — the step between main_menu.gd's
-## FULL GAME card and full_game.tscn itself. main_menu.gd's FULL GAME
-## Entry now points its scene_path here, and this screen is what actually
-## calls SceneWipe.change_scene() on to the match once START MATCH is
-## confirmed.
+## Full Game pregame settings screen: the step between main_menu.gd's FULL GAME
+## card and full_game.tscn. START MATCH here calls SceneWipe.change_scene() on to
+## the match.
 ##
-## ── Why a card row and not another settings_screen.gd list ──────────
-## settings_screen.gd's plain vertical rows are the right shape for a
-## long list of unrelated global options. A pregame screen is a small,
-## fixed set of matchday choices you scan once and start, so this borrows
-## main_menu.gd's horizontal card row instead: a cursor that runs across
-## tiles, one tile visibly lifted, an icon glyph in the tile as the
-## cursor, and locked tiles greyed with a padlock (main_menu.gd's own
-## SCENARIO/GOAL KICKING treatment). Each tile shows a setting's name and
-## its current value rather than a mode name over artwork, so there is no
-## photo shader here — the tiles are plain RetroWindow parchment panels,
-## matching settings/pause/team-list/remap rather than the menu's photo
-## tiles.
+## Why a card row and not another settings_screen.gd list: a pregame screen is a
+## small, fixed set of matchday choices you scan once and start, so this borrows
+## main_menu.gd's horizontal card row: a cursor that runs across tiles, one tile
+## lifted, an icon glyph as the cursor, locked tiles greyed with a padlock. Each
+## tile shows a setting's name and current value, so there is no photo shader: the
+## tiles are plain RetroWindow parchment panels, like settings/pause/team-list/
+## remap.
 ##
-## ── Two-level cursor ────────────────────────────────────────────────
-## The row already spends left/right on moving the cursor, so a card's
-## own value picker cannot also live on left/right at the same time —
-## hence two modes, which is the whole interaction design of this screen:
-##
-##   ROW MODE   left/right   move the cursor across the 10 cards and the
-##                           trailing START MATCH button (11 stops, wraps)
-##              accept       open the focused card's picker (no-op on a
-##                           locked card, per main_menu.gd's locked-card
-##                           _select(); on START MATCH, accept starts the
-##                           match instead)
-##              down         jump straight to START MATCH — a spatial
-##                           "the button is below the cards" move, not a
-##                           value-picker gesture
-##              up           jump back from START MATCH to whichever card
-##                           was last selected (no-op from a card)
-##              cancel / pause  back to the main menu
-##
-##   CARD OPEN  left/right   cycle THAT card's value, live (see
-##                           SettingsScreen.Row.cycle() — the same
-##                           instant-apply cycling row this project
-##                           already uses everywhere)
+## Two-level cursor. The row spends left/right on moving the cursor, so a card's
+## value picker can't also live there:
+##   ROW MODE   left/right   move across the 10 cards and the trailing START
+##                           MATCH button (11 stops, wraps)
+##              accept       open the focused card's picker (no-op on a locked
+##                           card; on START MATCH it starts the match)
+##              down         jump to START MATCH ("the button is below the
+##                           cards", not a value-picker gesture)
+##              up           back from START MATCH to the last selected card
+##              cancel/pause back to the main menu
+##   CARD OPEN  left/right   cycle THAT card's value, live (SettingsScreen.Row.
+##                           cycle(), the same instant-apply row used elsewhere)
 ##              accept / cancel / up   close back to ROW MODE
+## Cancel is swallowed by an open card rather than exiting the screen: close the
+## picker first, then back out, so a stray B can never drop you out mid-edit.
 ##
-## Down used to open a card's picker; it now moves the cursor down to
-## START MATCH instead, since a controller/keyboard player reads "down"
-## as "go to the button underneath the cards", not "start editing this
-## card" — accept alone still opens a card. Cancel is deliberately
-## swallowed by an open card rather than exiting the screen — you close
-## the picker first, then back out, so a stray B press can never drop you
-## out of the pregame screen mid-edit.
+## Mouse: hovering a card or START MATCH moves the cursor there, a left click on a
+## card cycles its value one step, and a click on START MATCH starts the match
+## (ActionButton normally ignores the mouse; this screen overrides that). START
+## MATCH follows character_screen.gd's PLAY row / settings_screen.gd's REMAP
+## CONTROLS row convention (one extra index past the real rows), just on a
+## horizontal cursor, so it costs no new input binding.
 ##
-## Mouse: hovering a card or START MATCH moves the row cursor there (no
-## picker needed) and a left click on a card cycles its value one step,
-## live — the click-to-change path the keyboard/controller two-level
-## cursor exists to also support without a mouse. A left click on START
-## MATCH starts the match. ActionButton normally ignores the mouse
-## entirely (see its own header comment) — this screen overrides that
-## deliberately, since it is the one screen an ActionButton needs to be
-## clickable on.
+## Locked cards: DIFFICULTY / QUARTER LENGTH / VENUE / WEATHER are inert
+## placeholders (the settings_screen.gd SCREEN SHAKE pattern): a fixed value with
+## no on_change, and none has a Settings field, since inventing persisted state
+## nothing consumes is what settings_screen.gd's own header argues against.
 ##
-## The trailing START MATCH stop follows character_screen.gd's PLAY row /
-## settings_screen.gd's REMAP CONTROLS row convention ("one extra index
-## past the real rows, accept activates instead of cycling"), just on a
-## horizontal cursor instead of a vertical one — so it costs no new input
-## binding.
-##
-## ── Locked cards ───────────────────────────────────────────────────
-## DIFFICULTY / QUARTER LENGTH / VENUE / WEATHER are inert placeholders,
-## the settings_screen.gd SCREEN SHAKE pattern: a fixed value displayed
-## with no on_change and no second option to reach. Nothing in the
-## project reads any of them and, deliberately, none of them has a
-## Settings field — inventing persisted state for a value nothing
-## consumes is exactly what settings_screen.gd's own header argues
-## against.
-##
-## ── Camera preview ─────────────────────────────────────────────────
-## The CAMERA card's preview is a live CameraModePreview render (see that
-## class's own header) rather than the static fullside.png/3rdperson.png
-## screenshots this used to show — user ask: "update from the screenshot
-## to a live rendering of the field... adjust values and see it update".
-## The shared _readout_strip (MATCH SETUP's own heading/rows) swaps to a
-## CAMERA PREVIEW heading plus one ZOOM row (_build_zoom_readout_row) while
-## this is active, so the one setting adjustable directly here lands at
-## the exact size/position every other row already uses, rather than a
-## separate overlay. The preview activates whenever the cursor sits on the
-## CAMERA card, selected
-## or open, same trigger shape as settings_screen.gd's `_index == 2`
-## check, and always reflects Settings.full_game_camera_mode/camera_zoom
-## live — the same source of truth the
-## CAMERA card itself reads and writes.
+## Camera preview: the CAMERA card's preview is a live CameraModePreview render
+## (see that class), not static screenshots. While the cursor sits on the CAMERA
+## card (selected or open, the same trigger as settings_screen.gd's `_index == 2`)
+## the shared _readout_strip swaps its MATCH SETUP heading and rows for a CAMERA
+## PREVIEW heading plus one ZOOM row (_build_zoom_readout_row), so the one setting
+## adjustable here lands at the size and position every other row uses. It always
+## reflects Settings.full_game_camera_mode / camera_zoom, the same source the
+## CAMERA card reads and writes.
 
 # ── Layout ───────────────────────────────────────────────────────────
 # Design resolution is 1280x720 (project.godot [display], canvas_items
@@ -1256,8 +1214,7 @@ func _build_footer(parent: Control) -> void:
 ## The legend reflects the mode the cursor is actually in — an open card,
 ## a locked card, a functional card, or the START MATCH stop all offer
 ## genuinely different things, and one combined run-on legend would be
-## telling the player about three states they are not in. Per-device (see
-## ui_audit.md finding #1) rather than one "Enter / A" string that never
+## telling the player about three states they are not in. Per-device rather than one "Enter / A" string that never
 ## actually swaps with the last-used device.
 func _hints_for_state() -> Dictionary:
 	if _cam_adjust:

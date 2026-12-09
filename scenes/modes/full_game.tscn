@@ -17,8 +17,7 @@ environment = ExtResource("7_env")
 ; Afternoon sun, travelling (-0.35, -0.72, -0.60) — i.e. downward, at
 ; about 46 degrees of elevation.
 ;
-; The transform this replaces was the transposed one docs/HANDOVER.md
-; warns about: the 12 numbers in a Transform3D literal are the basis
+; The transform this replaces was a transposed one: the 12 numbers in a Transform3D literal are the basis
 ; ROWS, while basis.x/y/z are its COLUMNS, so writing an axis along a
 ; triple instead of down them yields the transpose. That is still
 ; orthonormal, so it loads without complaint and the light looks

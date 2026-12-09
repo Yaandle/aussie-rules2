@@ -262,10 +262,6 @@ func _stripe(surface: SurfaceTool, points: PackedVector3Array, closed: bool) -> 
 		surface.add_vertex(left[j])
 
 
-func _ellipse(semi_x: float, semi_z: float, segments: int) -> PackedVector3Array:
-	return _ellipse_at(Vector3.ZERO, semi_x, semi_z, segments)
-
-
 ## Oval boundary with flat ends: follows the ellipse arc along the long sides
 ## but replaces each pointed tip with a straight line at x = ±clip_x.
 ## Used so the goal posts (which sit at x = ±clip_x) lie visibly on the

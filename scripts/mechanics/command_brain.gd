@@ -31,10 +31,6 @@ func issue_command(target: Vector3) -> void:
 	_has_command = true
 
 
-func clear_command() -> void:
-	_has_command = false
-
-
 func update(controller: PlayerController, delta: float) -> void:
 	# Always run AIBrain's own think first, so the reflexes the class doc
 	# promises actually fire: it sets _mark_safe_wanted for a kick dropping

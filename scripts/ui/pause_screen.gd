@@ -130,8 +130,7 @@ func _ready() -> void:
 
 		top += ROW_HEIGHT + ROW_GAP
 
-	# No control legend existed on this screen at all (ui_audit.md
-	# finding #2) — RESUME/QUIT already had full keyboard/gamepad/mouse
+	# Control legend: RESUME/QUIT already had full keyboard/gamepad/mouse
 	# support via the row cursor above, nothing on screen just said so.
 	_hints = DeviceHintBar.new()
 	_hints.position = Vector2(32.0, top + 8.0)

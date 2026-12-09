@@ -25,85 +25,38 @@ extends RefCounted
 
 enum Team { HOME, AWAY, NONE }
 
-## Append new actions on the end (keeps int values stable for save data /
-## AnimationTree state names). ACTION_DURATION/ACTION_CONTACT below are
-## Dictionaries keyed by this enum, so reordering no longer silently
-## shifts every timing — but the enum ints are still worth keeping stable.
+## Append new actions on the end: the ints stay stable for save data and
+## AnimationTree state names (ACTION_DURATION / ACTION_CONTACT are keyed by this
+## enum). Most clips below are cosmetic: the outcome (ball spilled, mark taken)
+## is resolved before they start.
 ##
-## MARK_SAFE_MISS/MARK_RUNNING_MISS: the cosmetic reaction played when a
-## timing-graded attempt on that tier fails outside the window (see
-## PlayerController._attempt_running_mark and _update_marking's grounded
-## branch) — a distinct clip from the catch one, not a new gameplay
-## resolution path. MARK_AGGRESSIVE has no _MISS twin: its catch already
-## resolves mid-clip (see ACTION_CONTACT's own comment below), and there is
-## no cheap way to fork an already-playing AnimationNodeStateMachine state
-## without a visible pop, so its miss stays feedback-only (rumble/SFX/ring),
-## same clip either way. Later, animation-layer only: on a rig with
-## MarkVariants (6thbuild), PlayerAnimation cross-fades a missed leap into
-## mark_aggressive_miss at the contact instant — a state that plays from the
-## leap's own contact pose on (custom timeline start offset), so there's no
-## pop. Still no Action, no duration and no gameplay of its own.
-##
-## TACKLED: the cosmetic fall/recover reaction for anyone knocked flat by a
-## contest (PlayerController._knockdown) — a Lunge tackle connecting
-## (_get_tackled with is_slide=false), or a whiffed bump dash landing on
-## the bumper themselves (_resolve_bump_miss). Falls forward, in the
-## direction of travel — see _fall_toward(). A Slide connecting no longer
-## uses this (see TACKLE_HELD below) and a clean bump connect no longer
-## uses this either (see KNOCKED_BACK below) — both used to, until real
-## playtesting asked for a different read on each. Like the mark misses
-## above, the outcome (ball spilled, or not) is already resolved before
-## this ever starts; the clip is purely the visual consequence.
-##
-## TACKLE_GRAB: the TACKLER's own beat on a Slide connect, synced with the
-## target's TACKLE_HELD — playtest feedback wanted Slide to read as a wrap-
-## up hold (both stay standing) rather than a knockdown, so this clip
-## itself was softened to match (see HumanoidAnimations._build_tackle_
-## grab's own doc comment).
-##
-## TACKLE_HELD: the target's own reaction to a Slide connect — standing,
-## wrapped up, ball stripped, not knocked down. Distinct from TACKLED
-## (which Lunge's target still uses): playtest feedback specifically wanted
-## the two tackle types to read differently — Slide holds them up, Lunge
-## can take both players to the ground.
-##
-## TACKLE_TAKEDOWN: the TACKLER's own beat on a Lunge connect, synced with
-## the target's TACKLED fall — driving them down and ending low/kneeling
-## rather than standing untouched, since playtest feedback wanted "the
-## lunge tackle can take both players to the ground." The tackler
-## themselves doesn't get a hard stun or go fully prone (see
-## PlayerController._try_lunge_tackle's own doc comment) — this is a
-## cosmetic crouch, not a second knockdown.
-##
-## SMOTHERED: the reaction clip for a blocked kick (PlayerController.
-## _get_smothered) — a stumble/recoil, not a knockdown, so it does not
-## route through _knockdown() and gets its own (shorter, unstunned) slot.
-##
-## SMOTHER_DIVE: the beat on the SMOTHERER, not the smothered player — a
-## committed dive at the kicker's feet/boot (PlayerController._update_
-## smother), reworked after playtest feedback that the first version never
-## actually went to ground ("doesn't make the player dive at the ground
-## towards oppositions player feet"). Plays whether or not the dive
-## actually connects (see Tuning's own Smother section) — the dive itself
-## is the animation, the block is the separate game effect.
-##
-## KNOCKED_BACK: a clean Bump connect's own fall — playtest feedback: the
-## target was spinning 180° to face away before falling (TACKLED's own
-## "face the direction of the fall" convention, wrong for this case) when
-## a clean hit from the front should send them straight down onto their
-## back, still facing roughly where they were already facing. Mirrors
-## TACKLED's own pose data (see HumanoidAnimations._build_knocked_back's
-## doc comment) but skips _fall_toward()'s facing snap entirely — see
-## PlayerController._knockdown()'s own `snap_facing` parameter.
-##
+## MARK_SAFE_MISS / MARK_RUNNING_MISS: the reaction to a timing-graded mark that
+## fails outside its window, a distinct clip, not a new resolution path.
+## MARK_AGGRESSIVE has no _MISS twin: its catch resolves mid-clip and a state
+## can't be forked mid-play without a pop, so its miss is feedback-only (rumble,
+## SFX, ring). On a rig with MarkVariants, PlayerAnimation cross-fades a missed
+## leap into mark_aggressive_miss at the contact instant (animation layer only).
+## TACKLED: the fall/recover for anyone knocked flat (PlayerController.
+## _knockdown): a Lunge connect, or a whiffed bump landing on the bumper. Falls
+## forward, in the direction of travel (_fall_toward()).
+## TACKLE_GRAB / TACKLE_HELD: a Slide connect read as a wrap-up hold, both
+## standing: the tackler's beat and the target's reaction (ball stripped, not
+## knocked down). Lunge's target still falls with TACKLED, so the two tackle
+## types read differently.
+## TACKLE_TAKEDOWN: the tackler's beat on a Lunge connect, a cosmetic crouch
+## driving the target down (no stun, not a second knockdown; see
+## _try_lunge_tackle).
+## SMOTHERED: the recoil for a blocked kick (_get_smothered); not a knockdown,
+## so it skips _knockdown().
+## SMOTHER_DIVE: the smotherer's committed dive at the kicker's feet
+## (_update_smother). Plays whether or not it connects: the dive is the
+## animation, the block is the separate game effect.
+## KNOCKED_BACK: a clean Bump connect: straight down onto the back, still facing
+## where they were. Mirrors TACKLED's pose data but skips _fall_toward()'s
+## facing snap (_knockdown's snap_facing).
 ## TACKLE_SLING: the tackler's beat on a Slide that knocks the carrier over
-## (PlayerController._slide_connect). The tackler stays on their feet
-## (Slide is the tackle "closer to the bump") and swings the carrier down
-## across their body: wrap at the chest, twist and drive down to the left,
-## then rise. Replaced TACKLE_TAKEDOWN there after playtest 2026-10-27: "the
-## tackler animations needs more work because it looks like the old tackle
-## animation". The carrier's ragdoll is pushed the way the swing throws.
-## Appended last, so no other Action's index moves.
+## (_slide_connect): wrap at the chest, twist and drive down to the left, then
+## rise; the carrier's ragdoll is pushed the way the swing throws.
 enum Action { NONE, KICK, HANDBALL, BOUNCE, MARK_SAFE, MARK_RUNNING, MARK_AGGRESSIVE, HIT_OUT,
 	MARK_SAFE_MISS, MARK_RUNNING_MISS, TACKLED, TACKLE_GRAB, SMOTHERED, SMOTHER_DIVE,
 	TACKLE_HELD, TACKLE_TAKEDOWN, KNOCKED_BACK, TACKLE_SLING }
@@ -494,71 +447,33 @@ const KICK_SIDE_AIM_TURN_RATE := 14.0          # per s, as a blend fraction
 const KICK_SIDE_AIM_MIN_REACH := 0.15
 const KICK_SIDE_AIM_START_REACH := 0.5
 
-# Action timing, keyed by Action. CONTACT is when the ball actually
-# leaves — partway through the swing, not at either end of it. Read them
-# through action_duration() / action_contact_time(), never by raw key.
+# Action timing, keyed by Action. CONTACT is when the ball actually leaves,
+# partway through the swing. Read both through action_duration() /
+# action_contact_time(), never by raw key. Constants only because the clips are
+# generated from them (humanoid_animations.gd); with mocap, contact becomes a
+# call track and the CONTACT row goes.
 #
-# These are constants only because the placeholder animations are
-# generated from them (see humanoid_animations.gd). When real mocap/Mixamo
-# clips arrive, contact becomes a call track on the animation and the
-# CONTACT row is deleted; nothing else changes.
-## HIT_OUT's timing is a straight copy of MARK_AGGRESSIVE's, not a new
-## number — it is the identical jump (see PlayerController._begin_hit_out),
-## just resolved as a palm instead of a catch, so it should peak and land
-## on exactly the same clock.
-##
-## MARK_SAFE_MISS/MARK_RUNNING_MISS (indices 8/9): short on purpose — a
-## whiffed reach reads as a quick stumble-and-reset, not a settle-into-
-## carry, so both are noticeably shorter than the catch clips they sit
-## beside (MARK_SAFE/MARK_RUNNING at indices 4/5).
-##
-## TACKLED (index 10): matches TACKLE_STUN_DURATION exactly, on purpose —
-## see that constant's own comment. Contact (0.30) is where the body
-## actually hits the ground mid-clip, not a resolution instant (nothing
-## fires there — see _update_action's cosmetic-only branch); the clip
-## still needs *a* contact time for Tuning.action_contact_time's shared
-## bookkeeping the same way MARK_SAFE_MISS/MARK_RUNNING_MISS do.
-##
-## TACKLE_GRAB (index 11): a wrap-and-hold beat, synced with TACKLE_HELD
-## (index 14) — both share this same 1.0s length so tackler and target
-## settle together, not one finishing well before the other. No stun of
-## its own; the tackler is free to move again the moment it ends, but they
-## are physically pinned to the target for its duration (see
-## TACKLE_HOLD_DISTANCE and PlayerController._begin_tackle_hold).
-## Lengthened from 0.55s: rulebook §6 asks for the two players to be held
-## together for 1-2s, and 0.55s was short enough that the wrap read as a
-## flinch. Still clearly shorter than Lunge's own 1.3s takedown, so the
-## playtest decision that the two tackle types should *feel* different
-## survives — it's the gap that carried that read, not the absolute value.
-##
-## SMOTHERED (index 12): shorter than TACKLED — a recoil, not a fall — and
-## unstunned like MARK_SAFE_MISS/MARK_RUNNING_MISS, just gated off other
-## actions for its own short span by the usual _action != NONE guard.
-##
-## SMOTHER_DIVE (index 13): matches SMOTHER_DIVE_DURATION — the clip plays
-## for exactly as long as the physical dive itself overrides locomotion.
-## Lengthened from an original 0.4s alongside the rework into a genuine
-## ground dive (see HumanoidAnimations._build_smother_dive) — the extra
-## time is what gives the dive somewhere to actually go before snapping
-## back to base.
-##
-## TACKLE_HELD (index 14): see TACKLE_GRAB above — same 1.0s length,
-## deliberately shorter than TACKLED's own 1.3s since nobody goes to
-## ground here; TACKLE_HELD_STUN_DURATION matches it the same way
-## TACKLE_STUN_DURATION matches TACKLED.
-##
-## TACKLE_TAKEDOWN (index 15): matches TACKLED's own 1.3s so the tackler's
-## drive-down-and-rise finishes around the same time the target's fall-
-## and-recover does — two bodies moving through one shared beat, not two
-## independently-timed animations that happen to overlap.
-##
-## KNOCKED_BACK (index 16): matches TACKLED's own 1.3s/0.30 contact split
-## exactly — see that clip's own comment; this is a sign-mirrored variant
-## of the same fall, not a differently-paced one.
-##
-## TACKLE_SLING (index 17): 1.0 s, contact at the wrap (0.12 s): the
-## carrier's ragdoll is already going down by the time the swing peaks,
-## and the tackler is upright again as the carrier lands.
+# Why these lengths:
+# HIT_OUT copies MARK_AGGRESSIVE: it is the identical jump, resolved as a palm,
+#   so it peaks and lands on the same clock.
+# MARK_SAFE_MISS / MARK_RUNNING_MISS: short on purpose, a whiffed reach is a
+#   quick stumble-and-reset, not a settle-into-carry.
+# TACKLED (1.3, contact 0.30): matches TACKLE_STUN_DURATION. Contact is where
+#   the body hits the turf mid-clip, not a resolution instant (nothing fires
+#   there); the clip still needs one for the shared bookkeeping. KNOCKED_BACK
+#   and TACKLE_TAKEDOWN share the 1.3 so the tackler's drive-down-and-rise ends
+#   with the target's fall-and-recover.
+# TACKLE_GRAB / TACKLE_HELD (1.0 each): tackler and target settle together. The
+#   tackler has no stun of its own but is pinned to the target for the clip
+#   (TACKLE_HOLD_DISTANCE, _begin_tackle_hold). Rulebook Â§6 asks for 1-2 s held
+#   and 0.55 s read as a flinch; still shorter than Lunge's 1.3 so the two
+#   tackle types feel different. TACKLE_HELD_STUN_DURATION matches it.
+# SMOTHERED: shorter than TACKLED (a recoil, not a fall), unstunned like the
+#   mark misses.
+# SMOTHER_DIVE: matches SMOTHER_DIVE_DURATION, the physical dive's own span;
+#   0.55 s (from 0.4) gives the ground dive somewhere to go.
+# TACKLE_SLING: 1.0 s, contact at the wrap (0.12 s): the carrier is going down
+#   by the swing's peak and the tackler is upright as the carrier lands.
 const ACTION_DURATION := {
 	Action.NONE: 0.0,
 	Action.KICK: 0.78, Action.HANDBALL: 0.45, Action.BOUNCE: 0.50,
@@ -636,10 +551,9 @@ const CAM_DISTANCE := 4.5              # m behind the focus point
 ## ways to adjust the camera settings... just start with zoom in/out").
 ## Widened 0.8-1.4 -> 0.5-3.0 (2026-11-24 highlights audit: "much closer and
 ## much further"); the steps and named presets are CameraZoom's, which every
-## screen uses. CAM_ZOOM_STEP is kept for anything still stepping linearly.
+## screen uses.
 const CAM_ZOOM_MIN := 0.5
 const CAM_ZOOM_MAX := 3.0
-const CAM_ZOOM_STEP := 0.1
 const CAM_ZOOM_DEFAULT := 1.0
 
 const CAM_FOCUS_HEIGHT := 1.6          # m up the player's body that the rig frames
@@ -1592,7 +1506,7 @@ const PRIOR_OPPORTUNITY_GRACE := 0.5   # s
 # full free kick) must clear out to it. Simplified to a freeze rather than
 # an active retreat-and-return (see PlayerController.grant_protection) —
 # same MVP scope as everywhere else "possession + protection at the right
-# spot" has been the deliberate stopping point (see HANDOVER.md (archived, see docs/LESSONS.md)). This
+# spot" has been the deliberate stopping point. This
 # is a real, well-known rule number, unlike Bump's dangerous-contact
 # threshold below, which genuinely has none to use.
 const FREE_KICK_RETREAT_DISTANCE := 10.0   # m
@@ -1670,7 +1584,6 @@ const SHEPHERD_LEAN_DEG := 14.0        # trunk forward
 # forward, whatever the run clip's arms were doing (it was 62° added on top
 # of the clip's swinging, bent arms). Moving, the thighs spread a further
 # SHEPHERD_STANCE_SPREAD_DEG at full SHEPHERD_SPEED.
-const SHEPHERD_ARMS_OUT_DEG := 62.0    # (the intercept's arms; the shepherd now uses the T below)
 const SHEPHERD_ARMS_DROP_DEG := 8.0
 const SHEPHERD_ARMS_AHEAD_DEG := 6.0
 const SHEPHERD_STANCE_SPREAD_DEG := 11.0
@@ -1932,20 +1845,14 @@ const MARK_STAND_MIN_DISTANCE := 15.0   # m
 # dispose. RULES_REFERENCE.md's MARK_HOLD_DURATION.
 const MARK_HOLD_DURATION := 5.0         # s
 
-# Walking back from the mark. A player who takes a legal mark retreats
-# before they can kick it or play on, the way a real one backs away from
-# the contest to give themselves a run-up. Playtest request: "the player
-# catching the ball pushes back on the mark, so they basically have to
-# move backwards about 5m then they can do the rest of the kicking
-# animation or play on."
-#
-# Not an Aussie Rules rule with a number attached — the real rule is that the mark
-# is *taken* where it was caught and the kicker may retreat as far as they
-# like; 5m is the requested feel value for how far that retreat carries.
-# Retreat is along the team's own defensive direction (away from the goal
-# being attacked), which is what "backwards" means from a kicker's point
-# of view. Comfortably inside MARK_HOLD_DURATION above, so the protection
-# outlasts the walk-back with time left to actually use it.
+# Walking back from the mark. A player who takes a legal mark retreats before
+# they can kick or play on, backing away from the contest to give themselves a
+# run-up (playtest: "they basically have to move backwards about 5m then they
+# can do the rest of the kicking animation or play on"). Not a rule with a
+# number: the real rule is the mark is taken where it was caught and the kicker
+# may retreat as far as they like. The retreat is along the team's own
+# defensive direction (away from the goal being attacked). Comfortably inside
+# MARK_HOLD_DURATION above, so the protection outlasts the walk-back.
 #
 # Raised 5 -> 7.5 m, a touch brisker (3.4 -> 4.0 m/s, ~1.9 s): playtest
 # 2026-10-27, "make player come back a bit further so they don't kick into
@@ -2019,25 +1926,22 @@ const MARK_STAND_ARRIVE_RADIUS := 0.3      # m — close enough, snap and hold
 const MARK_CATCH_RADIUS := 1.15         # m
 
 ## Hands on the ball (playtest 2026-10-29: "I can mark it too easily and
-## sometimes I mark it without the players grabbing the ball"). The three
-## scales below had been widened over several "I cannot catch the ball"
-## passes, to 2.2 / 1.15 / 2.7 with a 0.5 m bonus. That's a Safe catch with
-## the ball 3.0 m from the chest and an Aggressive one at 3.6 m, and the
-## ball then appeared in the hands. A probe of MARK DELIVERY's cue-timed
-## presses (18 deliveries a row) caught every Safe ball even 2.6 m wide of
-## the player, with the ball 2.8 m from the hands when it was called.
-## Now each tier is about an arm's reach from the chest, and a catch shows
-## the ball going into the hands (PlayerAnimation's "Catch glide"). Safe
-## is a hold, so it catches as the ball comes in; reach no longer has to
-## absorb a delivery 1-2 m off target, and the player has to get to it.
-## The Aggressive leap is graded across the top of the jump
-## (MARK_AGGRESSIVE_CATCH_WINDOW) instead of one instant, which is what the
-## old 2.7 was making up for. Probe after: see the 2026-10-29 commit.
-## Then too hard (playtest 2026-10-30: "A and X marks are hard to
-## trigger"). Safe 0.9 -> 1.19 m and Running 0.8 -> 1.0 m, with Safe's hop
-## (MARK_SAFE_JUMP_SPEED) for a ball over the hands and Running's catch
-## window (MARK_RUNNING_CATCH_WINDOW). Probe numbers in that commit.
-## Unplaytested feel guesses; AI Safe marks use the same reach.
+## sometimes I mark it without the players grabbing the ball"). Several "I
+## cannot catch the ball" passes had widened the three scales to 2.2 / 1.15 / 2.7
+## with a 0.5 m bonus: a Safe catch with the ball 3.0 m from the chest, an
+## Aggressive one at 3.6 m, the ball then appearing in the hands. A probe of
+## MARK DELIVERY's cue-timed presses caught every Safe ball even 2.6 m wide of
+## the player. Now each tier is about an arm's reach from the chest and a catch
+## shows the ball going into the hands (PlayerAnimation's "Catch glide"). Safe
+## is a hold, so it catches as the ball comes in; reach no longer absorbs a
+## delivery 1-2 m off target. The Aggressive leap is graded across the top of
+## the jump (MARK_AGGRESSIVE_CATCH_WINDOW) instead of one instant, which is
+## what the old 2.7 was making up for.
+## Then too hard (playtest 2026-10-30: "A and X marks are hard to trigger"):
+## Safe 0.9 -> 1.19 m and Running 0.8 -> 1.0 m, with Safe's hop
+## (MARK_SAFE_JUMP_SPEED) for a ball over the hands and Running's catch window
+## (MARK_RUNNING_CATCH_WINDOW). Unplaytested feel guesses; AI Safe marks use the
+## same reach.
 const MARK_SAFE_REACH_SCALE := 0.95        # 1.19 m from CatchPoint with the bonus
 const MARK_RUNNING_REACH_SCALE := 0.78      # 1.0 m
 const MARK_AGGRESSIVE_REACH_SCALE := 0.87   # 1.1 m
@@ -2172,24 +2076,22 @@ const RUMBLE_MARK_MISS := Vector3(0.30, 0.10, 0.20)
 ## pressed" (weak tick) vs "this is the moment" (strong tick).
 const RUMBLE_MARK_TIMING_CUE := Vector3(0.0, 0.10, 0.06)
 
-## Which countdown the MarkPrompt ring (and so RUMBLE_MARK_TIMING_CUE) runs
-## on in real matches — a MarkCueModel.CueSource, as an int so this file
-## needn't depend on that class: 0 ANALYTIC (the ring as it shipped),
-## 1 GATED (same countdown, but Aggressive's ring won't complete until a
-## press could actually register — the shipped ring cues a press the
-## controller ignores on fast run-ins from in front), 2 MLP (Aggressive on
-## the trained MarkCueModel countdown + the same gate). Only ever a cue —
-## catch resolution never reads it (RULES_REFERENCE.md §3).
+## Which countdown the MarkPrompt ring (and so RUMBLE_MARK_TIMING_CUE) runs on
+## in real matches: a MarkCueModel.CueSource, as an int so this file needn't
+## depend on that class. 0 ANALYTIC (the original ring); 1 GATED (same
+## countdown, but Aggressive's ring won't complete until a press could
+## register: the original cued a press the controller ignores on fast run-ins
+## from in front); 2 MLP (Aggressive on the trained MarkCueModel countdown plus
+## the same gate). Only ever a cue, catch resolution never reads it
+## (RULES_REFERENCE.md Â§3).
 ##
-## Set to 1 (GATED) by the user's call on 2026-10-24, closing the ML page's
-## MLP stage (docs/ML_AI_AUDIT.md §9). On the 27-delivery probe grid, real
-## presses on each cue caught 23/27 (shipped), 24/27 (GATED) and 25/27
-## (MLP). Every one of the shipped ring's misses was a press that expired
-## before the range gate opened. GATED fixes that with no model in the
-## loop. MLP stays a dev-page option.
-##
-## The ML page and MARK DELIVERY still switch their own cue without
-## touching this. How GATED FEELS at match speed is still unplaytested.
+## 1 (GATED) by the user's call 2026-10-24, closing the ML page's MLP stage
+## (docs/ML_AI_AUDIT.md Â§9): on the 27-delivery probe grid real presses caught
+## 23/27 (analytic), 24/27 (GATED), 25/27 (MLP), and every analytic miss was a
+## press that expired before the range gate opened. GATED fixes that with no
+## model in the loop; MLP stays a dev-page option. The ML page and MARK
+## DELIVERY switch their own cue without touching this. How GATED feels at
+## match speed is unplaytested.
 const MARK_CUE_SOURCE := 1
 
 # Madden-style contest prompt (polish-pass brief: an (A)/(X)/(Y) icon over
@@ -2220,46 +2122,28 @@ const MARK_ASSIST_SLOW_AFTER := 0.2    # s
 const MARK_ASSIST_EASE := 0.12         # s, real time
 const MARK_ASSIST_WINDOW := 0.15       # s either side of the press instant
 
-# Timing-based skill mechanic (user brief): a graded press against the
-# ball's live arrival, synced to its actual flight rather than a fixed
-# timer — see PlayerController.mark_timing_offset(). Inside IDEAL_WINDOW is
-# a full-strength attempt; inside OK_WINDOW but outside IDEAL is a
-# contested one (reach narrowed by MARK_TIMING_OK_REACH_MULT, still
-# physically resolved, never a probability roll — RULES_REFERENCE.md §3:
-# "contests are decided by collision, timing and momentum, not by a
-# probability table"); outside OK_WINDOW entirely is a drop, same as a
-# missed contest today.
+# Timing-based skill mechanic: a graded press against the ball's live arrival
+# (PlayerController.mark_timing_offset()), synced to its flight, not a fixed
+# timer. Inside IDEAL_WINDOW is a full-strength attempt; inside OK_WINDOW but
+# outside IDEAL is a contested one (reach narrowed by MARK_TIMING_OK_REACH_MULT,
+# still physically resolved, never a probability roll, RULES_REFERENCE.md Â§3);
+# outside OK_WINDOW is a drop.
 #
-# SAFE's window is deliberately ~3x wider than RUNNING/AGGRESSIVE's, not
-# uniform across tiers: Safe's whole reason to exist is "generous, reliable
-# default, no timing skill required" (see this file's own comment on
-# MARK_SAFE_REACH_SCALE below) — a tight gate on a held button would either
-# punish the normal "plant early and wait" play style or, if graded
-# leniently enough not to, do nothing at all. At realistic ball closing
-# speeds a 0.65s window corresponds to a distance well outside any tier's
-# reach radius, so reach — not timing — stays the practical gate for Safe;
-# the window still bites at the genuine margins (a very late first hold, a
-# ball that's already grounding) without eroding the tier's identity.
-# Fundamentals-pass retune: RUNNING/AGGRESSIVE were 0.12/0.24 — tight
-# enough that a well-positioned player mistiming a press by what's a very
-# ordinary margin under real reaction pressure (more so while still
-# learning the mechanic) would drop a catch that needed no timing skill at
-# all before this feature existed. That's very likely a real chunk of
-# "catching feels unreliable even when positioned right" — the reach math
-# itself isn't at fault, the window it's being graded against was too
-# small. Widened, still meaningfully tighter than SAFE's 0.35/0.65 so the
-# tier spread survives.
-## Widened again (still "cannot catch ball" after the previous pass above) —
-## real numbers this time, not a guess: a scripted multi-trial harness (many
-## geometries, many press-timing offsets, real Field/Player/Ball physics)
-## found the *mark_timing_offset() estimate itself* still lands with real
-## error even after this file's other fixes (the quadratic-ETA correction in
-## mark_timing_offset(), the premature-sentinel-at-the-true-minimum fix —
-## see that function's own comments), on the order of several tenths of a
-## second for a typical delivery. A window has to be wider than the error
-## it's meant to absorb or it isn't absorbing it. Safe stays the widest of
-## the three (still "no timing skill required" by design), but all three
-## grew.
+# SAFE's window is ~3x wider than RUNNING/AGGRESSIVE's on purpose: Safe is the
+# generous "no timing skill required" default, and a tight gate on a held
+# button would punish the plant-early-and-wait style. A 0.65 s window is a
+# distance well outside any tier's reach at real closing speeds, so reach, not
+# timing, stays Safe's practical gate; the window still bites at the margins (a
+# very late first hold, a ball already grounding).
+#
+# Why the windows are this wide: RUNNING/AGGRESSIVE were 0.12/0.24, tight enough
+# that an ordinary mistiming dropped a catch that needed no timing skill before
+# this feature existed. A scripted harness (many geometries and press offsets,
+# real Field/Player/Ball physics) then showed mark_timing_offset()'s own
+# estimate still errs by several tenths of a second on a typical delivery, even
+# after the quadratic-ETA and premature-sentinel fixes in that function, and a
+# window has to be wider than the error it absorbs. All three grew; Safe stays
+# the widest.
 const MARK_SAFE_IDEAL_WINDOW := 0.55   # s
 const MARK_SAFE_OK_WINDOW := 0.95      # s
 const MARK_RUNNING_IDEAL_WINDOW := 0.35   # s
@@ -2647,7 +2531,7 @@ const AI_LEAD_GAIT := 0.9
 const AI_LEAD_RECHECK := 0.4           # s
 
 ## Off by default, and not to be turned on in real matches without the
-## user's say-so (NEXT_AGENT_MARKING_BRIEF.md (archived) Part 2.5). On, AIBrain
+## user's say-so. On, AIBrain
 ## stops being Safe-only. It leaps (Aggressive) for a contested kick, on
 ## the MarkCueModel countdown with its press gate. It taps Running in
 ## stride when it's moving at pace and the ball is in Running's reach.
@@ -2756,7 +2640,7 @@ const AI_LOOSE_BALL_CEDE_MARGIN := 2.0  # m — an opponent this much nearer the
 # Aussie Rules number — there's nothing to cite — just a placeholder distance long
 # enough to look like a real lead run and short enough to stay on-screen
 # from the follow cam. Expect this to move once someone actually plays the
-# mode; see HANDOVER.md (archived, see docs/LESSONS.md)'s control-mode entry.
+# mode.
 const COMMAND_LEAD_DISTANCE := 12.0     # m
 
 # Call for the ball (Settings.PlayerControlMode.SINGLE_PLAYER — see
