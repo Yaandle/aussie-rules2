@@ -294,7 +294,7 @@ def export_6thbuild():
 	kit_mats = {_kitify(dup_obj) for dup_obj in dup_mesh_objs}
 
 	# One mesh: the parts share Kit_Mat, so Godot gets one surface (as
-	# export_8thbuild.py does).
+	# export_build.py does).
 	if len(dup_mesh_objs) > 1:
 		override_join = _find_view3d_override()
 		for o in bpy.context.view_layer.objects:

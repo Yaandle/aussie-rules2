@@ -2698,7 +2698,7 @@ const CALL_FOR_BALL_MAX_CHANCE := 0.95
 # guess.
 const FULL_TEAM_KICK_SWITCH_HOLD := 0.2   # s
 
-# Switching, pre-Day-5 W3 (docs/PRE_DAY5_PLAN.md). FullGame owns all of it.
+# Switching, pre-Day-5 W3 (PRE_DAY5_PLAN, archived). FullGame owns all of it.
 # Switch presses this close together walk down the HOME list sorted by
 # distance to the ball (frozen at the first press), so a second press gets
 # you the second nearest, a third the third. Unplaytested feel guess.

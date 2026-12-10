@@ -56,7 +56,7 @@ instance parameters that HumanoidRig sets (docs/BUILD7_MODEL.md). The
 "number" faces on the back carry a planar projection of the number box in
 their "UVMap" UV, and the shader draws the player's own number there. The
 "Col" colour attribute is only the preview look (Blender, and the .glb if
-it's opened without the shader). export_8thbuild.py joins the five parts
+it's opened without the shader). export_build.py joins the five parts
 into one mesh, so a player is one skinned mesh and one draw.
 
 Gameplay doesn't read any of this. The skeleton (bone names, rests,
@@ -436,7 +436,7 @@ def ankle_foot(z):
 	upper bent like a sock at a pointed foot (kick, tackled, takedown):
 	squashed to 11% of its rest length in front of the ankle and stretched
 	1.9x behind it. Now 37% and 1.6x, and only at the collar's top edge;
-	check_8thbuild_deform.py finds no sock through the boot."""
+	check_deform.py finds no sock through the boot."""
 	return 1.0 - ramp(z, 0.110, 0.17)
 
 

@@ -115,8 +115,8 @@ build.
 
 `assets/blender/7thbuild.blend` is a copy of 6thbuild.blend with the same
 Armature and actions and a generated skin.
-`build_7thbuild_mesh.py` builds the meshes, `check_7thbuild_deform.py` runs
-every clip looking for skin through cloth, and `export_7thbuild.py` writes
+`build_7thbuild_mesh.py` builds the meshes, `check_deform.py` runs
+every clip looking for skin through cloth, and `export_build.py` writes
 `assets/characters/7thbuild.glb`. See `docs/BUILD7_MODEL.md`.
 
 ## Bone names

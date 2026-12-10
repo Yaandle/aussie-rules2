@@ -163,7 +163,7 @@ change should fit them.
 - **Jolt's 6DOF swing limits won't go wide.** Asymmetric limits work, but a
   bend limit past ~75° from the joint's zero comes apart. Wide ranges cost
   stability in real falls even when a push test holds, so check limit
-  changes with `scenes/dev/tackle_sweep.tscn`.
+  changes with `scenes/dev/scenario_batch.tscn -- --compare`.
 - **Check what else a Tuning constant feeds before changing it.**
   `RUCK_HIT_OUT_REACH` was defined as the Aggressive mark's reach, so
   cutting mark reach would have cut the ruck tap from 3.1 m to 1.4 m.
@@ -335,7 +335,7 @@ change should fit them.
   a match: two matches on the same model already end differently.
   Compare imported clips key for key; `Quaternion.angle_to` reads ~0.006 rad
   on a clip against itself. Check skin and cloth with
-  `tools/blender/check_7thbuild_deform.py` and by eye (`build_compare.tscn`):
+  `tools/blender/check_deform.py` and by eye (`build_compare.tscn`):
   a face crossing a crease can show with every vertex inside (Build 7).
 - **Test a poke by the line from the vertex's own bone, not the nearest
   face.** A vertex deep in a folded crease finds a face whose normal points
@@ -380,7 +380,7 @@ change should fit them.
   (`author_6thbuild_clips.solve_arm(..., hinge=True)`).
 - **A rigid foot rolls over its toe tip, not the ball.** With no toe bone,
   a heel-off pivoting on the ball sank the toe 6 cm into the turf.
-- **Ragdoll tackles:** `scenes/dev/tackle_sweep.tscn` runs real X, B and
+- **Ragdoll tackles:** `scenes/dev/scenario_batch.tscn -- --compare` runs real X, B and
   bump connects between running 6thbuild players and prints how every body
   fell. Its header holds the 2026-10-28 baseline.
 - **Knocks on the feet:** `scenes/dev/contact_sweep.tscn` (collisions,

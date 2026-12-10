@@ -51,7 +51,7 @@ own).
 
 ### Known follow-ups (not in this release)
 - Performance: a full match isn't a steady 60 fps yet (profiling notes in
-  `docs/PRE_DAY5_PLAN.md`).
+  `PRE_DAY5_PLAN.md`, archived 2026-12-11).
 - Camera smoothing and movement feel (speed curve, turning on the spot).
 
 ## v1.4.0 — Career seasons, active ragdoll tackles, new ovals

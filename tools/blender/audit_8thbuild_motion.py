@@ -1,6 +1,6 @@
 """Motion audit for Build 8's clips: does each clip MOVE well, as opposed to
 does the mesh deform well (audit_8thbuild_anim.py) or does one layer come
-through another (check_8thbuild_deform.py)?
+through another (check_deform.py)?
 
 Per clip, sampled at SUB subframes a frame (120 Hz at the scene's 24 fps):
 

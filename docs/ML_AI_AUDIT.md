@@ -226,7 +226,7 @@ Built on this audit's §5 readiness check:
   "one variable to tune" the brief calls out) and a secondary
   `mutation_strength`.
 - **`scripts/dev/tackle_ga_selftest.gd`** — headless CLI check (`godot
-  --headless --script res://scripts/dev/tackle_ga_selftest.gd
+  --headless --script res://scripts/dev/tackle_selftest.gd
   --quit-after 300`). Confirms a deliberately flat/zero-weight genome
   collapses to near-zero spread (a textbook dominant strategy), and that
   a default 40-genome/40-generation run recovers a genome hitting the
@@ -634,7 +634,7 @@ Retrain or re-probe before using the Running model for anything.
 
 ### Status check (2026-11-10)
 
-Re-run: `tackle_selftest`, `tackle_ga_selftest` and `mark_cue_selftest` all
+Re-run: `tackle_selftest` and `mark_cue_selftest` all
 pass. Stage 1/2 are live as described: `TackleBalance` evaluates
 `data/ml/tackle_weights.json` (the GA's weights, third input the mass
 ratio) on every real tackle, as a threshold, and since 2026-11-10 the same

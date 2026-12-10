@@ -17,8 +17,8 @@ the first version (commit 467e256).
 |---|---|
 | Blender source | `assets/blender/7thbuild.blend`: a byte copy of `6thbuild.blend` whose meshes are generated |
 | Mesh generator | `tools/blender/build_7thbuild_mesh.py` (the source of truth for the mesh) |
-| Exporter | `tools/blender/export_7thbuild.py`: `export_6thbuild.py` plus a join of the five parts |
-| Deformation check | `tools/blender/check_7thbuild_deform.py`: every clip, plus ragdoll-limit poses |
+| Exporter | `tools/blender/export_build.py`: `export_6thbuild.py` plus a join of the five parts |
+| Deformation check | `tools/blender/check_deform.py`: every clip, plus ragdoll-limit poses |
 | Review sheets from Blender | `tools/blender/render_7thbuild_review.py`: turnaround, poses, close-ups, wireframe |
 | Kit shader | `assets/shaders/player_kit.gdshader` |
 | Gait clips (Build 7 only) | `tools/blender/author_7thbuild_gaits.py` (walk, jog, run, diagonals); `fix_7thbuild_knee_flips.py` (IK pole re-key); motion notes in `ANIMATION_RAGDOLL_AUDIT.md` (2026-11-09) |
@@ -35,15 +35,15 @@ Build 6 still lives at `F:\dev\learning-&-development\New Folder\6thbuild.blend`
 
 ```powershell
 & "F:\blender\blender.exe" assets/blender/7thbuild.blend --background --python tools/blender/build_7thbuild_mesh.py -- --save
-& "F:\blender\blender.exe" assets/blender/7thbuild.blend --background --python tools/blender/check_7thbuild_deform.py
-& "F:\blender\blender.exe" assets/blender/7thbuild.blend --background --python tools/blender/export_7thbuild.py
+& "F:\blender\blender.exe" assets/blender/7thbuild.blend --background --python tools/blender/check_deform.py
+& "F:\blender\blender.exe" assets/blender/7thbuild.blend --background --python tools/blender/export_build.py
 & "D:\Downloads\Godot_v4.6-stable_win64.exe\Godot_v4.6-stable_win64_console.exe" --headless --path . --import
 ```
 
 Each step takes seconds. To iterate on the generator without saving, chain
 it in front of the checker or the review sheet in one Blender run:
 `--python tools/blender/build_7thbuild_mesh.py --python tools/blender/render_7thbuild_review.py -- out.png --close --wire`.
-`check_7thbuild_deform.py -- --only=tackled,rd_fetal` checks a few poses.
+`check_deform.py -- --only=tackled,rd_fetal` checks a few poses.
 
 In Godot, `build_compare.tscn` renders the in-game look (match lighting, the
 kit shader, the game's chase and full-side cameras). For a before/after,
@@ -124,7 +124,7 @@ Build 7 sweep would differ from the old one anyway. Build 6's is untouched.
 ## One mesh, one material, per-player kit
 
 The five generated parts (`B7_Body`, `B7_Hair`, `B7_Guernsey`, `B7_Shorts`,
-`B7_Boots`) share one material, `Kit_Mat`, and `export_7thbuild.py` joins
+`B7_Boots`) share one material, `Kit_Mat`, and `export_build.py` joins
 them, so a player is one skinned mesh with one surface. Each face carries a
 kit slot as the integer part of its second UV (Godot's `UV2`):
 
@@ -192,7 +192,7 @@ written from where it sits rather than guessed by Blender's heat diffusion:
 
 ## Deformation check
 
-`check_7thbuild_deform.py` samples every clip and twelve ragdoll poses
+`check_deform.py` samples every clip and twelve ragdoll poses
 (each joint at `PhysicsRagdoll.BODIES`' limits from the rest pose, with leg
 IK muted; the `_over` poses add the 10-45° a landing spine overshoots). A
 vertex counts as poking when the line from its own bone to it crosses the

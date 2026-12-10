@@ -35,7 +35,7 @@ the body's real speed over that, so a sprint's 8.4 m/s turns over ~4.8
 steps a second. The left foot lands at frame 1.
 
 GAITS below is the whole design: tune it and re-run, then export
-(export_7thbuild.py) and import. Gameplay never reads these clips' shapes;
+(export_build.py) and import. Gameplay never reads these clips' shapes;
 the ragdoll does read the pose a player is in when a tackle lands
 (PhysicsRagdoll builds from the animated pose), so tackle_sweep.tscn on
 Build 7 moves with any change here (Build 6's doesn't).

@@ -1,21 +1,12 @@
-"""Export assets/blender/8thbuild.blend's Armature + B8_* meshes to
-res://assets/characters/8thbuild.glb: Build 8, Build 7 retuned to the
-2026-11-20 reference image (docs/BUILD8_MODEL.md).
+"""Export assets/blender/{7,8}thbuild.blend's Armature + B<N>_* meshes to
+res://assets/characters/<N>thbuild.glb. One script for Build 7 and Build 8:
+the build number comes from the open .blend's file name. Both share the
+6thbuild rig (a copy of fifthbuild's), so the export is the same. See
+docs/BUILD7_MODEL.md and docs/BUILD8_MODEL.md.
 
-export_7thbuild.py with the names changed. That was a copy of export_6thbuild.py with this header, SOURCE_MESHES, EXPORT_PATH
-and one step changed: the five parts are joined into one mesh on the
-duplicate before export (they share one material, so Godot gets one
-surface). 8thbuild.blend is a byte copy of 7thbuild.blend, which started
-as a byte copy of 6thbuild.blend, so the
-Armature, its actions, BONE_RENAME, the pelvis.001 merge and CLIP_RENAME
-are 6thbuild's, unchanged: Godot gets the same skeleton and the same clips,
-and only the skin differs. Keep the maps in step with export_6thbuild.py if
-either rig grows a bone or a clip. The meshes come from
-build_8thbuild_mesh.py; see docs/BUILD8_MODEL.md and BUILD7_MODEL.md.
-
-Run from Blender's Scripting workspace (Open this file, Run Script) with
-8thbuild.blend open, or headless:
-    blender assets/blender/8thbuild.blend --background --python tools/blender/export_8thbuild.py
+Run from Blender's Scripting workspace with the build's .blend open, or
+headless:
+    blender assets/blender/8thbuild.blend --background --python tools/blender/export_build.py
 
 Never touches the open file's own objects/actions — everything below works
 on an in-memory duplicate that gets deleted again after export, so this is
@@ -30,11 +21,17 @@ Clip names: scripts/player/humanoid_animations.gd (GAITS keys plus every
             clip in-game; see player_animation.gd's _build_merged_library().
 """
 
+import os
+import re
+
 import bpy
 
 SOURCE_ARMATURE = "Armature"
-SOURCE_MESHES = ["B8_Body", "B8_Hair", "B8_Guernsey", "B8_Shorts", "B8_Boots"]
-EXPORT_PATH = r"F:\dev\aussie-rules2\assets\characters\8thbuild.glb"
+_m = re.match(r"(\d)thbuild", os.path.basename(bpy.data.filepath))
+assert _m and _m.group(1) in ("7", "8"), "open 7thbuild.blend or 8thbuild.blend"
+BUILD = _m.group(1)
+SOURCE_MESHES = ["B%s_%s" % (BUILD, n) for n in ("Body", "Hair", "Guernsey", "Shorts", "Boots")]
+EXPORT_PATH = r"F:\dev\aussie-rules2\assets\characters\%sthbuild.glb" % BUILD
 
 # Same map as export_fifthbuild.py's BONE_RENAME — 6thbuild's Armature is a
 # direct copy of fifthbuild's. NOTE: this rig has no separate ankle/toe
@@ -211,7 +208,7 @@ def _weights_off_deform_chain(mesh_obj, armature_data):
 	return bad
 
 
-def export_8thbuild():
+def export_build():
 	src_arm_obj = bpy.data.objects[SOURCE_ARMATURE]
 	src_mesh_objs = [bpy.data.objects[n] for n in SOURCE_MESHES if n in bpy.data.objects]
 	missing_src_meshes = [n for n in SOURCE_MESHES if n not in bpy.data.objects]
@@ -279,7 +276,7 @@ def export_8thbuild():
 				selected_editable_objects=dup_mesh_objs, **override_join):
 			bpy.ops.object.join()
 		joined = dup_mesh_objs[0]
-		joined.name = "B8_Player_EXPORT_TMP"
+		joined.name = "B%s_Player_EXPORT_TMP" % BUILD
 		joined_name = joined.name
 		keep = joined.data
 		dup_mesh_objs = [joined]
@@ -361,7 +358,7 @@ def export_8thbuild():
 	for copy in action_copies.values():
 		bpy.data.actions.remove(copy, do_unlink=True)
 
-	print("export_8thbuild: wrote", EXPORT_PATH)
+	print("export_build: wrote", EXPORT_PATH)
 	print("  meshes exported:", [o.name for o in src_mesh_objs], "joined into one" if joined_name else "")
 	print("  clips exported:", sorted(action_copies.keys()))
 	print("  stray weights merged (vertices per group):", merged)
@@ -378,4 +375,4 @@ def export_8thbuild():
 
 
 if __name__ == "__main__":
-	export_8thbuild()
+	export_build()

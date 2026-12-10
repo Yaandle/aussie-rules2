@@ -1,7 +1,7 @@
 # scripts/dev/mark_cue_selftest.gd
 extends Node
 ## Headless check for MarkCueModel / MarkCueTrainer (the ML page's MLP
-## stage). A scene, not a --script SceneTree like tackle_ga_selftest.gd:
+## stage). A scene, not a --script SceneTree like tackle_selftest.gd:
 ## MarkCueModel type-references PlayerController, which needs the
 ## autoloads a --script run doesn't load. Run with:
 ##   godot --headless --path . res://scenes/dev/mark_cue_selftest.tscn --fixed-fps 60

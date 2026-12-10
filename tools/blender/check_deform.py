@@ -1,4 +1,5 @@
-"""Deformation check for a skinned player mesh on the 6thbuild Armature.
+"""Deformation check for a skinned player mesh on the 6thbuild Armature (Build 7 or
+8: the build comes from the open .blend's file name).
 
 Plays every action on the Armature, samples it, then poses the skeleton at
 the ragdoll's joint limits (RAGDOLL_POSES), and counts what a viewer would
@@ -18,13 +19,13 @@ call a skinning bug:
 * stretch — faces over STRETCH of it.
 
 Run with the .blend open (Scripting tab, the Blender MCP, or headless):
-    blender assets/blender/7thbuild.blend --background --python tools/blender/check_7thbuild_deform.py
-    blender ... --python tools/blender/check_7thbuild_deform.py -- --only=tackled,rd_fetal
+    blender assets/blender/8thbuild.blend --background --python tools/blender/check_deform.py
+    blender ... --python tools/blender/check_deform.py -- --only=tackled,rd_fetal
 
 It reads PAIRS / MESHES below, so a replacement mesh (a scan, say) is
 checked the same way once its objects are named into them. Layers are
 told apart by kit slot (the generator's "slot_id" face attribute, the same
-numbers as SLOTS in build_7thbuild_mesh.py). Nothing is saved; the active
+numbers as SLOTS in build_<N>thbuild_mesh.py). Nothing is saved; the active
 action, the pose and the IK constraints are put back afterwards.
 
 Ragdoll poses: a match ragdoll can put a body further than any clip, so
@@ -37,6 +38,8 @@ those are a stress test, not a target.
 """
 
 import math
+import os
+import re
 import sys
 
 import bpy
@@ -44,13 +47,20 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 ARMATURE = "Armature"
-MESHES = ["B7_Body", "B7_Guernsey", "B7_Shorts", "B7_Boots", "B7_Hair"]
+_m = re.match(r"(\d)thbuild", os.path.basename(bpy.data.filepath))
+assert _m and _m.group(1) in ("7", "8"), "open 7thbuild.blend or 8thbuild.blend"
+BUILD = int(_m.group(1))
+B = "B%d_" % BUILD
+BODY, GUERNSEY, SHORTS, BOOTS, HAIR = [B + n for n in ("Body", "Guernsey", "Shorts", "Boots", "Hair")]
+MESHES = [BODY, GUERNSEY, SHORTS, BOOTS, HAIR]
 
-## Kit slot numbers, as build_7thbuild_mesh.py's SLOTS.
+## Kit slot numbers, as build_<N>thbuild_mesh.py's SLOTS.
 SLOTS = {
 	"skin": 0, "jersey": 1, "number": 2, "trim": 3, "shorts": 4, "socks": 5,
 	"boot": 6, "sole": 7, "studs": 8, "hair": 9, "eyes": 10, "mouth": 11,
 }
+if BUILD == 8:
+	SLOTS.update({"accent": 12, "eyewhite": 13})
 
 ## (inner object, outer object, inner slots or None, min z, max z, bones
 ## to skip): only the inner object's vertices in those slots and height
@@ -59,20 +69,22 @@ SLOTS = {
 ## the deltoids come out over its shoulder line by design (a sleeveless
 ## guernsey).
 PAIRS = [
-	("B7_Body", "B7_Guernsey", ("skin",), 1.40, 1.86, ("upperarm.l", "upperarm.r")),
-	("B7_Body", "B7_Shorts", ("skin",), 0.88, 1.30, ()),
-	("B7_Guernsey", "B7_Shorts", None, 1.0, 1.27, ()),
-	("B7_Body", "B7_Boots", ("socks",), -1.0, 0.13, ()),
+	(BODY, GUERNSEY, ("skin",), 1.40, 1.86, ("upperarm.l", "upperarm.r")),
+	(BODY, SHORTS, ("skin",), 0.88, 1.30, ()),
+	# Build 8's guernsey is worn out over the shorts, so the shorts' top is
+	# the inner layer, under the guernsey down to its hem. Build 7 tucks it in.
+	(SHORTS, GUERNSEY, None, 1.12, 1.30, ()) if BUILD == 8 else (GUERNSEY, SHORTS, None, 1.0, 1.27, ()),
+	(BODY, BOOTS, ("socks",), -1.0, 0.13, ()),
 ]
 ## Pairs whose outer layer is two separate pieces, one per side: a vertex
 ## is only tested against its own side's piece (a sock against its own
 ## boot, not the other foot's when the legs cross in a sling).
-SAME_SIDE = {("B7_Body", "B7_Boots")}
+SAME_SIDE = {(BODY, BOOTS)}
 ## (inner object, outer object, inner bones): inner faces mostly on those
 ## bones that cross an outer face. Reported as "cross".
 CROSSINGS = [
-	("B7_Body", "B7_Shorts", ("upperleg.l", "upperleg.r")),
-	("B7_Body", "B7_Boots", ("lowerleg.l", "lowerleg.r")),
+	(BODY, SHORTS, ("upperleg.l", "upperleg.r")),
+	(BODY, BOOTS, ("lowerleg.l", "lowerleg.r")),
 ]
 POKE_TOLERANCE = 0.004   # m outside the outer surface before it counts
 POKE_REACH = 0.10        # only look this far for the outer surface (the hidden
@@ -80,6 +92,8 @@ POKE_REACH = 0.10        # only look this far for the outer surface (the hidden
 CRUSH = 0.15
 STRETCH = 3.0
 STEP = 2                 # sample every STEP frames
+## --verbose: print each poking vertex's rest position and bone.
+VERBOSE = "--verbose" in sys.argv
 
 FWD = Vector((0.0, -1.0, 0.0))
 BACK = Vector((0.0, 1.0, 0.0))
@@ -338,6 +352,9 @@ def sample(rest, tests):
 			if hit is not None and d > POKE_TOLERANCE:
 				n += 1
 				deepest = max(deepest, d)
+				if VERBOSE:
+					print("  poke %s v%d (rest %s, %s) %.1f mm" % (inner, v,
+						tuple(round(x, 3) for x in iob.data.vertices[v].co), bone, d * 1000.0))
 		if n:
 			# Reported as count + depth in mm, so a ranking still sorts by
 			# count but the depth says whether anyone would see it.

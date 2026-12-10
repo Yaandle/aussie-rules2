@@ -291,7 +291,7 @@ Pick `8THBUILD`. Compare with `docs/review/8thbuild/turnaround_vs_build8.png`.
 - [ ] **LT shepherd:** arms straight out like a T, elbows straight, standing and moving; feet wider once moving (`docs/review/getup/shepherd_t_build8.png`).
 
 
-## Build 8 motion pass (2026-12-03, docs/BUILD8_ANIMATION_AUDIT.md)
+## Build 8 motion pass (2026-12-03, archived BUILD8_ANIMATION_AUDIT.md)
 
 Pick `8THBUILD`. Before/after strips: `docs/review/8thbuild/motion_before.png` and `motion_after.png`.
 

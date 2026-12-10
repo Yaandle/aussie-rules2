@@ -18,7 +18,7 @@ covers what changed.
 |---|---|
 | Blender source | `assets/blender/8thbuild.blend`: a byte copy of `7thbuild.blend`, meshes regenerated (`B8_*`) |
 | Mesh generator | `tools/blender/build_8thbuild_mesh.py` (Build 7's, retuned; each change is marked "Build 8") |
-| Exporter, checker, review sheets | `export_8thbuild.py`, `check_8thbuild_deform.py`, `render_8thbuild_review.py` in `tools/blender/` |
+| Exporter, checker, review sheets | `export_build.py`, `check_deform.py`, `render_8thbuild_review.py` in `tools/blender/` |
 | Runtime asset | `assets/characters/8thbuild.glb` |
 | Godot entry | `HumanoidRig.CHARACTER_MODELS["8thbuild"]` |
 | Reference renders | `scenes/dev/reference_match.tscn` (run windowed): the model in the reference's kit, light and framing (`ref_*`) |
@@ -26,8 +26,8 @@ covers what changed.
 
 ```powershell
 & "F:\blender\blender.exe" assets/blender/8thbuild.blend --background --python tools/blender/build_8thbuild_mesh.py -- --save
-& "F:\blender\blender.exe" assets/blender/8thbuild.blend --background --python tools/blender/check_8thbuild_deform.py
-& "F:\blender\blender.exe" assets/blender/8thbuild.blend --background --python tools/blender/export_8thbuild.py
+& "F:\blender\blender.exe" assets/blender/8thbuild.blend --background --python tools/blender/check_deform.py
+& "F:\blender\blender.exe" assets/blender/8thbuild.blend --background --python tools/blender/export_build.py
 & "D:\Downloads\Godot_v4.6-stable_win64.exe\Godot_v4.6-stable_win64_console.exe" --headless --path . --import
 ```
 
@@ -83,13 +83,13 @@ edge). The skin under it is a shell `V_SHELL_INSET` under the guernsey,
 weighted by the guernsey point over it (by its own position, a raised arm
 moved them apart). Below the strap it's front-only: under the armholes a
 raised arm folds the side wall and skin there read as coming through
-(`check_8thbuild_deform.py -- --verbose` names the vertex).
+(`check_deform.py -- --verbose` names the vertex).
 
 `torso_w`'s share of the upper arm at the armhole's top is 10% (was 30%):
 with no cap to round over the deltoid, 30% pulled the strap's end down off
 the deltoid in the idle and left a notch.
 
-Checks after the pass: `check_8thbuild_deform.py` prints the same as
+Checks after the pass: `check_deform.py` prints the same as
 before for every clip and ragdoll pose, except the diagonal runs' hidden
 body-against-shorts crossings, down from 7 to 3 (slimmer thighs). The
 animation audit's bones and rigid parts stay 0.00. New in the audit: the
@@ -125,7 +125,7 @@ deltoid. At 1.6 mm the guernsey's curve came up between the shell's flat
 faces (red flecks under the sash). The pecs and shoulder blades are also a
 little fuller (`PECS`, `BLADES`).
 
-Checks: `check_8thbuild_deform.py` unchanged except `rd_fetal_over`'s
+Checks: `check_deform.py` unchanged except `rd_fetal_over`'s
 crushed guernsey faces (4 -> 8, a stress pose past any clip). The shell
 adds ~530 triangles (7,830 in all, one surface).
 
@@ -161,7 +161,7 @@ the game's light with `reference_match.tscn`'s new `side_close` shot
   rest). The armhole's top cut in to 0.196 m and the trapezius slope
   gentler, so the shoulder line runs from the collar out to the deltoid.
 
-`check_8thbuild_deform.py`: rest pose clean, every clip and ragdoll pose
+`check_deform.py`: rest pose clean, every clip and ragdoll pose
 as before this pass. `audit_8thbuild_anim.py` flags the new
 clavicle-to-arm blend at the top of the deltoid (strain 0.53-1.88x,
 volume to 0.06 in `mark_aggressive`), right under the strap's end;
@@ -190,7 +190,7 @@ this (the idle arm from four sides, two bent elbows, the body side on).
   the chest's front edge, the palm forward and the fingers curling ahead.
 - **Boots** `BOOT_FRONT_SCALE` 0.72 (~0.32 m long).
 
-`check_8thbuild_deform.py` prints the same as after the side-by-side
+`check_deform.py` prints the same as after the side-by-side
 pass. `author_6thbuild_idle.py` is shared with Build 6: Build 6's idle
 gets the same arm and wrist the next time it's authored and exported.
 
@@ -214,7 +214,7 @@ Matched again against the turnaround, side by side in the game's renderer
 `reference_match.tscn`'s skin is a deeper tan (`#a8714c`); it still renders
 paler than the reference under that scene's sun.
 
-Checks: `check_8thbuild_deform.py` prints the same as the committed Build 8
+Checks: `check_deform.py` prints the same as the committed Build 8
 for every clip and ragdoll pose except: the diagonal runs' hidden
 body-in-shorts crossings 3 -> 6; one sock vertex 7 mm through the boot in
 `smother_dive` frame 11; one crushed boot face in `kick`; boot crossings in

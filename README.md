@@ -78,8 +78,8 @@ Each demo was recorded by `scenes/dev/demo_recorder.tscn` on the game's own
 grounds (marking and tackling on the bush oval, the ruck and the kick on the
 park) under the match's sun. It runs the real gameplay code on real players,
 not canned poses. The recorder only presses the buttons and moves the
-camera; its header lists the staging. Clean 1600×900, 30 fps copies for
-video are in `docs/media/video/`, and `docs/media/demos.json` describes each
+camera; its header lists the staging. Clean 1600×900, 30 fps video copies were archived out of the repo
+(2026-12-11; regenerate with the recorder), and `docs/media/demos.json` describes each
 one.
 
 ### Marking
@@ -476,9 +476,9 @@ catch assist.)
   const TACKLE_SLIDE_BREAK_P := 0.95              # unplaytested feel guess
   ```
 
-- Changes are verified headless. `scenes/dev/tackle_sweep.tscn` runs real
-  wrap, sling and bump connects and prints how every body fell. Its header
-  holds the baseline.
+- Changes are verified headless. `scenes/dev/scenario_batch.tscn -- --compare`
+  runs real wrap, sling and bump connects and checks how every body fell
+  against `docs/baselines/`.
 - Costs scale with what's happening, not with team size. Ragdolls are built
   on a player's first tackle ("never all 36 up front") and parked between
   tackles. Only players in the contact are simulated. Field props are
@@ -624,7 +624,7 @@ None of these are on the main menu. Open the scene in the editor and press
 | `scenes/dev/demo_recorder.tscn` | Records the demos above on a real ground (`-- demo=marking`, `tackling`, `ruck` or `kicking`, and `field=bush` or `park`); `tools/make_demo_gifs.py` builds the GIFs and the MP4s. Its header has the commands. |
 | `scenes/dev/mark_contest_check.tscn` | Headless regression check for contested marks |
 | `scenes/dev/physics_ragdoll_lab.tscn` | One ragdoll you can push, throw at or tackle |
-| `scenes/dev/tackle_sweep.tscn` | Headless regression check for ragdoll tackles |
+| `scenes/dev/scenario_batch.tscn` | Headless regression check for ragdoll tackles (`-- --compare`) |
 | `scenes/dev/mark_cue_harness.tscn` | Records marking attempts for the ML datasets |
 | `scenes/dev/rig_export.tscn` | Bakes the rig and clips to a skinned `.glb` for Blender |
 

@@ -49,7 +49,7 @@ instance parameters that HumanoidRig sets (docs/BUILD7_MODEL.md). The
 "number" faces on the back carry a planar projection of the number box in
 their "UVMap" UV, and the shader draws the player's own number there. The
 "Col" colour attribute is only the preview look (Blender, and the .glb if
-it's opened without the shader). export_7thbuild.py joins the five parts
+it's opened without the shader). export_build.py joins the five parts
 into one mesh, so a player is one skinned mesh and one draw.
 
 Gameplay doesn't read any of this. The skeleton (bone names, rests,
