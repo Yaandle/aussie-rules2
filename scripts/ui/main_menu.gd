@@ -95,7 +95,6 @@ const UTIL_ENTRIES := [
 	{"label": "CHARACTER", "scene": "res://scenes/ui/character_screen.tscn"},
 ]
 const UTIL_ROW_HEIGHT := 28.0
-const UTIL_SEPARATION := 48
 
 const IMAGE_DIR := "res://assets/textures/images/"
 const IMAGE_EXTENSIONS := ["jpg", "jpeg", "png", "webp"]

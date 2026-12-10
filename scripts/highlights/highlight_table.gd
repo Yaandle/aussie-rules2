@@ -201,7 +201,6 @@ const MOMENT_PROTECT_TAIL := 1.0
 ## Which shapes an export renders. "both" draws every frame twice, so 16:9
 ## or 9:16 alone is half the render.
 const ASPECTS := ["both", "16x9", "9x16"]
-const ASPECT_LABELS := {"both": "16:9 + 9:16", "16x9": "16:9 only", "9x16": "9:16 only"}
 
 
 ## A one-line caption for a moment, from its type and the facts the

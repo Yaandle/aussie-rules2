@@ -212,11 +212,6 @@ static func cue_press_now(player: PlayerController, ball: Ball, for_tier: Tuning
 	return not is_nan(t) and t <= 0.0
 
 
-## Live: seconds until the best press for this tier, from the real state.
-func predict(player: PlayerController, ball: Ball) -> float:
-	return forward(inputs(raw_state(player, ball)))
-
-
 func predict_raw(raw: PackedFloat64Array) -> float:
 	return forward(inputs(raw))
 

@@ -127,10 +127,6 @@ const ACTIONS := [
 	["HIT-OUT", Tuning.Action.HIT_OUT],
 ]
 
-## No AnimationTree state exists for this yet (see class doc) — listed so
-## the gap is visible on the screen itself rather than a silent omission.
-const UNIMPLEMENTED := ["SPOIL"]
-
 ## Contest scenarios: label -> ContestKind. Each spawns/reuses a second real
 ## PlayerController and runs a short scripted approach ending in the real
 ## contest resolver, exactly the "generate another character and run the
@@ -222,12 +218,6 @@ const MARK_CUE_NAMES: Array[String] = ["SHIPPED", "GATED", "MLP"]
 ## the same stepping), spin-free so Magnus is zero.
 const MARK_FLIGHT_SIM_STEP := 1.0 / 120.0
 
-## Seconds a BOUNCE_RUN / MARK_RETREAT carrier runs (or holds) before the
-## scripted trigger fires, so the action has real motion behind it rather
-## than firing from a standstill. UMPIRE_BALLUP uses its own release point
-## instead (Tuning.BALL_UP_THROW_DURATION * Umpire.THROW_RELEASE_END).
-const SEQUENCE_TRIGGER_DELAY := 0.9
-
 ## How long a sequence runs before it stops being _step_sequence's problem
 ## and the bodies are just left to settle (same intent as CONTEST_TIMEOUT).
 const SEQUENCE_TIMEOUT := 4.5
@@ -302,14 +292,6 @@ const BUMP_MISS_CONTEST_DASH_SCALE := 0.5
 ## up and holding anyway (a missed cue shouldn't hang the screen forever).
 const CONTEST_TIMEOUT := 3.0
 
-## Synthetic vertical hop, independent of the skeleton — there is no jump
-## clip to preview (MARK — AGGRESSIVE is the only clip with a jump built
-## in, and it already has its own button). Arbitrary dev-tool timing, not
-## a gameplay number — does not touch Tuning.
-const JUMP_HEIGHT := 0.45
-const JUMP_RISE_TIME := 0.28
-const JUMP_FALL_TIME := 0.32
-
 ## The docked control panel (UIStyle's "Dev tool shell"). 560 wide is what
 ## the five-button control row needs; the contest camera's sidestep above
 ## already frames for a panel over the left half of a 1280-wide window.
@@ -342,7 +324,6 @@ var _current_blend := Vector2.ZERO
 var _state_label: Label
 var _blend_label: Label
 var _model_label: Label
-var _jump_tween: Tween
 
 var _preview_columns: Control
 var _studio_floor: MeshInstance3D

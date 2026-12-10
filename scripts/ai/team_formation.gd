@@ -102,23 +102,11 @@ static func position_label(slot: Dictionary) -> String:
 	return label
 
 
-## World position (Y=0, ground plane) for `slot` (a SLOTS entry, or the
-## first `count` of them — see world_positions) given a team's
+## World position (Y=0, ground plane) for `slot` (a SLOTS entry) given a team's
 ## attack_direction (+1 attacks +X, -1 attacks -X — same convention as
 ## ai_brain.gd's attack_direction).
 static func world_position(slot: Dictionary, attack_direction: float) -> Vector3:
 	var x := attack_direction * float(slot["depth"]) * Tuning.FIELD_HALF_LENGTH
 	var z := float(slot["lateral"]) * Tuning.FIELD_HALF_WIDTH
 	return Vector3(x, 0.0, z)
-
-
-## The first `count` slots' world positions, in SLOTS order (back line
-## first). Used by a testing mode spawning fewer than 18 a side — taking a
-## prefix rather than resampling keeps every team-size a strict subset of
-## the full 18, so shrinking the roster never reshuffles who's left.
-static func world_positions(count: int, attack_direction: float) -> Array[Vector3]:
-	var positions: Array[Vector3] = []
-	for i in mini(count, SLOTS.size()):
-		positions.append(world_position(SLOTS[i], attack_direction))
-	return positions
 

@@ -65,7 +65,6 @@ var _experiment_results: Label
 var _experiment_open := false
 var _experiment_layer_tween: Tween
 var _experiment_w2 := 0.2
-var _experiment_attempts := 1000
 var _experiment_seed := 1
 var _experiment_cube: Node3D
 var _experiment_success_label: Label

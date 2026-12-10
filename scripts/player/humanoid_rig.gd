@@ -64,7 +64,6 @@ const SPINE_HEIGHT := 0.06       # Hips -> Spine
 const CHEST_HEIGHT := 0.22       # Spine -> Chest
 
 const COLOUR_GUERNSEY := Color("#e9c95e")
-const COLOUR_GUERNSEY_AWAY := Color("#c95f55")
 const COLOUR_SKIN := Color("#ecc9a0")
 const COLOUR_SHORTS := Color("#2a2c33")
 const COLOUR_HAIR := Color("#2c241d")

@@ -59,7 +59,6 @@ extends CanvasLayer
 ## dial so the next "smaller / bigger" note is a one-number change.
 const CUE_SCALE := 0.88
 const BADGE_RADIUS := 18.0 * CUE_SCALE
-const LABEL_SIZE := 17   ## 19 * CUE_SCALE, rounded (a font size is an int)
 
 ## Fixed ring radius (no longer animated in/out — see this file's own
 ## header) and how many seconds of live offset the sweep's full lap spans.
@@ -83,10 +82,7 @@ const RING_SEGMENTS := 48
 ## countdown. It shrinks to RING_RADIUS, landing on the target ring at
 ## press-now.
 const RING_CLOSE_START_RADIUS := RING_RADIUS + 58.0 * CUE_SCALE
-const TARGET_RING_THICKNESS := 2.0
 const TARGET_RING_ALPHA := 0.55
-## Ink outline drawn under the closing ring so it reads over turf.
-const RING_OUTLINE_EXTRA := 3.0 * CUE_SCALE
 ## How dim the incoming cue is: the badge, its target ring and the closing
 ## ring all draw at this fraction of their live alpha.
 const INCOMING_ALPHA := 0.7   ## 0.45 -> 0.7 (playtest 2026-11-18: see the cue early)
@@ -121,13 +117,11 @@ const MARK_CUE_SHADER := preload("res://assets/shaders/mark_cue_ring.gdshader")
 ## gather_cooldown — which is exactly what makes live_mark_prompt() stop
 ## recommending anything the instant the outcome lands).
 const FLASH_DURATION := 0.30
-const FLASH_RING_GROW := 10.0 * CUE_SCALE      ## px the ring briefly pops outward by on a hit
 
 ## The completion pop — distinct from FLASH_RING_GROW above (that one is
 ## the catch/miss *outcome*; this one is "the sweep just finished", before
 ## the outcome is even known).
 const CUE_DURATION := 0.18
-const CUE_RING_GROW := 6.0 * CUE_SCALE
 
 var player: PlayerController = null:
 	set(value):

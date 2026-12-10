@@ -39,15 +39,6 @@ const RETRO_FACE_CENTRE := Vector3(0.0, 5.25, 0.30)
 ## of the ground and still a small texture (880 x 363).
 const PIXELS_PER_METRE := 110.0
 
-## ── Retro board ─────────────────────────────────────────────────────
-## Layout in metres on the face (x across from its centre, y up from the
-## ground), worked so seven tiles, two painted bars and a quarter column
-## fit the 8 m panel with a painted name column on the left. Tiles are
-## about the size the old prop's block digits were (1.3 m), a touch smaller
-## so two rows and the painted heads fit 3.3 m.
-## The board's paint, sign-writer's dark green. Painted in Blender now
-## (PropBoardGreen), kept here as the record of the colour.
-const RETRO_PAINT := Color("#1F3A2B")
 const RETRO_TILE := Color("#141618")       ## a black tin plate
 const RETRO_LETTERING := Color("#F1ECDF")  ## white paint, a little warm
 const RETRO_RAIL := Color("#4A4A46")
