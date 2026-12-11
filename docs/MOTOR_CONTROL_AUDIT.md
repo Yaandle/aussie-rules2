@@ -575,3 +575,32 @@ settings, so read these rows as a band, not a trend).
 **Still open:** the ground-impact overshoot, the stand/stumble hand-back pop and
 the elbow tear are not touched; the ragdoll cost (2d) and the stride and
 speed-curve polish (2b) are not started.
+
+### 7c. Ragdoll cost (2026-12-11, measured, nothing changed)
+
+Headless, 16 Build 8 players standing in one scene (no brain input), N of them
+hit at once with `_begin_ragdoll`; wall time per 60 Hz physics frame, averaged
+over 0.5 s slots (this machine; the 16-player baseline is 3.7 ms/frame):
+
+| down at once | build frame (first hit only) | falling, ~1.5 s | lying/asleep | after the get-up |
+|---|---|---|---|---|
+| 1 | max 5.3 ms (about +1.3) | not visible | not visible | baseline |
+| 8 | max 12 ms | avg 4.9 | avg 3.9 (+0.1-0.2) | baseline |
+| 16 | max 19 ms | avg 5.6-5.9 (+1.9, ~8 us per body) | avg 4.1-4.3 | +0.4 (see below) |
+
+A match has two to four players down at once, so the fall costs under +0.5 ms for
+about a second and a half, then the settle/sleep logic (SETTLE_*, SLEEP_*) takes
+a lying body to near zero. The one-off build (about 1.3 ms per player, once per
+player per match) is the only spike; spread over a match it is not a hitch.
+The +0.4 ms that stays after all 16 have got up is not the ragdoll: freeing the
+simulator node, disabling the bodies and zeroing their collision layers each move
+it by under 0.1 ms (inside the noise); it follows the players' own animation
+state after a get-up, not physics.
+
+**Tried and dropped:** `jolt_physics_3d/simulation/velocity_steps` 10 -> 5: no
+change to the fall cost (5.5 vs 5.6 ms) and the Build 8 sweep was identical, so
+it is not worth carrying a project setting that every other body would share.
+Pre-building ragdolls in idle frames would remove the first-hit build and its
+PENDING wait, but moves the cost to every player and changes when a first tackle
+lands, so it was left alone. No code change for 2d: the measured cost does not
+justify one.
