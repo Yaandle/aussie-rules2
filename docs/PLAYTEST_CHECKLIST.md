@@ -377,3 +377,4 @@ Definitions are on the settings screen (select AUTO SWITCH and the side panel sp
 - [ ] FULL SIDE camera, opposition has the ball: a bare right-stick flick switches control to the teammate that way (any AUTO SWITCH mode). With your team on the ball, or in 3RD PERSON, the stick alone still switches nothing.
 - [ ] Highlights > Export window on a small window: the clip list scrolls (wheel, or ↑/↓ follows the highlighted row) and EXPORT / CLOSE stay on screen.
 - [ ] Settings with many rows: ↑/↓ or the mouse wheel scrolls the rows inside the card; the title and hint bar stay put.
+- [ ] Play a Full Game with the highlights recorder on and, with a second game open at the same time, check the first one's match video still renders (the second logs "another game is recording" and records moments only).

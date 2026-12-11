@@ -307,6 +307,8 @@ func _commit_frame() -> void:
 		var t0 := Time.get_ticks_usec()
 		_full.store_32(buf.data_array.size())
 		_full.store_buffer(buf.data_array)
+		if _frame_index % 60 == 0:
+			_touch_lock(_full_dir)
 		_full_times.append(_t)
 		_full_quarters.append(MatchState.quarter)
 		write_usec += Time.get_ticks_usec() - t0
@@ -432,8 +434,30 @@ func _exit_tree() -> void:
 
 # ── Full-match recording ───────────────────────────────────────────
 
+const LOCK_FILE := "recording.lock"
+const LOCK_STALE_S := 10.0
+
+
+func _touch_lock(dir: String) -> void:
+	var lock := FileAccess.open(dir.path_join(LOCK_FILE), FileAccess.WRITE)
+	if lock != null:
+		lock.store_string(str(Time.get_unix_time_from_system()))
+		lock.close()
+
+
 func _open_full() -> void:
 	var dir := HighlightPaths.recording_dir()
+	# One game records the match at a time. Two processes opening match.replay
+	# truncate and overwrite each other, which left a real match's recording
+	# with a hole of zeros (2026-12-11: a dev run started while a match was
+	# being played). A second game keeps its moments but skips the full match.
+	# The lock is a heartbeat (refreshed every couple of seconds while
+	# recording): a lock more than LOCK_STALE_S old is a game that died.
+	if FileAccess.file_exists(dir.path_join(LOCK_FILE)) \
+			and Time.get_unix_time_from_system() - float(FileAccess.get_modified_time(dir.path_join(LOCK_FILE))) < LOCK_STALE_S:
+		push_warning("HighlightRecorder: another game is recording the match; this run records moments only")
+		return
+	_touch_lock(dir)
 	var path := dir.path_join(HighlightPaths.MATCH_REPLAY)
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -462,6 +486,7 @@ func _close_full() -> void:
 		return
 	_full.close()
 	_full = null
+	DirAccess.remove_absolute(_full_dir.path_join(LOCK_FILE))
 	var frames := _full_times.size()
 	var events: Array = []
 	for ev in _full_events:
