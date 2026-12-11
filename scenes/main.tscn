@@ -30,13 +30,16 @@ light_energy = 1.05
 ; It is not a post effect — the directional soft-shadow filter is already
 ; on (project.godot sets soft_shadow_filter_quality=3) and was simply
 ; being handed a zero-radius source to filter.
-light_angular_distance = 2.2
+light_angular_distance = 0.0
+shadow_bias = 0.05
+shadow_normal_bias = 1.0
+directional_shadow_mode = 1
 ; Shadows sit at three-quarter strength rather than fully occluding, so
 ; the shaded side of the ground keeps its colour instead of going to a
 ; grey silhouette.
-shadow_opacity = 0.72
+shadow_opacity = 0.9
 shadow_enabled = true
-directional_shadow_max_distance = 120.0
+directional_shadow_max_distance = 100.0
 directional_shadow_blend_splits = true
 
 [node name="Field" parent="." unique_id=1385961451 instance=ExtResource("2_field")]

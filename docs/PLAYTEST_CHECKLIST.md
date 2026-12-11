@@ -370,3 +370,6 @@ Definitions are on the settings screen (select AUTO SWITCH and the side panel sp
 - [ ] **FULL, defence:** when they have the ball, you are on your player nearest their carrier, and on the nearest to a loose ball; it should not flip between two defenders at about the same distance (`AUTO_SWITCH_DEFENCE_MARGIN` 3 m) or jump away within 2.5 s of a switch you made. Too twitchy, too sticky?
 - [ ] **FULL, kicks:** their kick, or your teammate's: you move to whoever is nearest where it comes down.
 
+
+## Player shadows (2026-12-11)
+- [ ] Full Game, Kick to Kick and a highlight replay show a solid shadow under every player and the ball; no flicker or shimmer on the shadow edges while the camera pans.
