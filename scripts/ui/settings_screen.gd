@@ -25,6 +25,8 @@ extends CanvasLayer
 
 const CARD_WIDTH := 560.0
 const ROW_HEIGHT := 48.0
+## The card never grows past this (720 px screen): longer lists scroll.
+const MAX_CARD_HEIGHT := 690.0
 const ROW_GAP := 10.0
 ## A row's text sits this far down from its top edge.
 const ROW_TEXT_TOP := 12.0
@@ -71,6 +73,11 @@ class Row:
 
 var _rows: Array[Row] = []
 var _index := 0
+## Rows scroll when the card would be taller than the screen (_apply_scroll).
+var _scroll_y := 0.0
+var _row_base_y: Array[float] = []
+var _rows_top := 112.0
+var _rows_bottom := 0.0
 var _busy := false
 
 var _row_panels: Array[Panel] = []
@@ -170,7 +177,8 @@ func _ready() -> void:
 
 	# +56 below the rows (was +40): the hint bar sits 8px under the last row
 	# and is ~32px tall, so 40 left it touching the card's bottom border.
-	var card_height := 110.0 + _row_count() * (ROW_HEIGHT + ROW_GAP) + 56.0
+	var card_height := minf(110.0 + _row_count() * (ROW_HEIGHT + ROW_GAP) + 56.0, MAX_CARD_HEIGHT)
+	_rows_bottom = card_height - 56.0
 	var card_size := Vector2(CARD_WIDTH, card_height)
 
 	_card_wrapper = Control.new()
@@ -216,6 +224,7 @@ func _ready() -> void:
 		panel.size = Vector2(CARD_WIDTH - 64.0, ROW_HEIGHT)
 		_settings_content.add_child(panel)
 		_row_panels.append(panel)
+		_row_base_y.append(top)
 
 		var title_label := SoftBrutalist.label(
 			row.title,
@@ -262,6 +271,7 @@ func _ready() -> void:
 		action_panel.size = Vector2(CARD_WIDTH - 64.0, ROW_HEIGHT)
 		_settings_content.add_child(action_panel)
 		_row_panels.append(action_panel)
+		_row_base_y.append(top)
 
 		var action_label := SoftBrutalist.label(
 			String(action.title),
@@ -293,7 +303,7 @@ func _ready() -> void:
 	# DeviceHintBar, not a static caption (this screen's old line was one
 	# combined-device string that never updated).
 	_hints = DeviceHintBar.new()
-	_hints.position = Vector2(32.0, top + 8.0)
+	_hints.position = Vector2(32.0, minf(top + 8.0, card_height - 48.0))
 	_settings_content.add_child(_hints)
 	_hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: [
@@ -322,6 +332,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel") \
 			or event.is_action_pressed(&"decline"):
 		_back()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		_move(-1)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		_move(1)
 	elif event.is_action_pressed(&"move_forward") or event.is_action_pressed(&"ui_up"):
 		_move(-1)
 	elif event.is_action_pressed(&"move_back") or event.is_action_pressed(&"ui_down"):
@@ -671,8 +685,26 @@ func _refresh() -> void:
 		if i < _rows.size():
 			_value_labels[i].text = _rows[i].value()
 
+	_apply_scroll()
 	_set_preview_active(_index == 2 or _index == _auto_row)
 	_sync_camera_preview()
+
+
+## Slides the rows so the selected one is inside the card; rows outside it
+## are hidden rather than drawn over the title and hint bar.
+func _apply_scroll() -> void:
+	if _row_base_y.is_empty():
+		return
+	var base := _row_base_y[_index]
+	if base - _scroll_y < _rows_top:
+		_scroll_y = base - _rows_top
+	elif base - _scroll_y + ROW_HEIGHT > _rows_bottom:
+		_scroll_y = base + ROW_HEIGHT - _rows_bottom
+	_scroll_y = maxf(_scroll_y, 0.0)
+	for i in _row_panels.size():
+		var y := _row_base_y[i] - _scroll_y
+		_row_panels[i].position.y = y
+		_row_panels[i].visible = y >= _rows_top - 1.0 and y + ROW_HEIGHT <= _rows_bottom + 1.0
 
 
 func _sync_camera_preview() -> void:

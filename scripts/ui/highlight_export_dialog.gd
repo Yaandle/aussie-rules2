@@ -64,6 +64,7 @@ var _cameras: Array = []
 const AMOUNT_X := 190.0
 const CAMERA_X := 370.0
 var _list: VBoxContainer
+var _scroll: ScrollContainer
 var _actions: HBoxContainer
 var _status: Label
 var _count: Label
@@ -108,9 +109,15 @@ func _init(moments: Array[Dictionary]) -> void:
 	_rule(column)
 
 	column.add_child(StudioStyle.text("CLIPS IN THE HIGHLIGHT VIDEO", 11, StudioStyle.INK_SOFT, StudioStyle.mono_font()))
+	# The rows scroll: with every option listed the window is taller than a
+	# small screen, which cut off the bottom rows and the EXPORT button.
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override(&"separation", 4)
-	column.add_child(_list)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_list)
 	_rule(column)
 
 	_count = StudioStyle.text("", 12, StudioStyle.INK, StudioStyle.body_font())
@@ -175,6 +182,18 @@ func _rebuild() -> void:
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cursor = clampi(_cursor, 0, _entries.size() - 1)
 	_refresh()
+	_fit_scroll.call_deferred()
+
+
+## Caps the list's height to what's left of the screen after the title, the
+## text above and the buttons below, and keeps the highlighted row in view.
+func _fit_scroll() -> void:
+	if not is_inside_tree() or not is_instance_valid(_scroll):
+		return
+	var room := get_viewport_rect().size.y - 330.0
+	_scroll.custom_minimum_size = Vector2(0.0, clampf(_list.get_combined_minimum_size().y, 80.0, maxf(room, 80.0)))
+	if _cursor >= 0 and _cursor < _rows.size() and _scroll.is_ancestor_of(_rows[_cursor]):
+		_scroll.ensure_control_visible(_rows[_cursor])
 
 
 func _add_entry(parent: Control, entry: Dictionary) -> Panel:
@@ -336,6 +355,7 @@ func handle_input(event: InputEvent) -> bool:
 		return false
 	if is_inside_tree() and not is_queued_for_deletion():
 		_refresh()
+		_fit_scroll.call_deferred()
 	return true
 
 

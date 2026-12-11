@@ -375,3 +375,5 @@ Definitions are on the settings screen (select AUTO SWITCH and the side panel sp
 - [ ] Full Game, Kick to Kick and a highlight replay show a solid shadow under every player and the ball; no flicker or shimmer on the shadow edges while the camera pans.
 - [ ] The ball has a soft shadow on the turf that shrinks and fades as it goes up, and disappears while someone holds it.
 - [ ] FULL SIDE camera, opposition has the ball: a bare right-stick flick switches control to the teammate that way (any AUTO SWITCH mode). With your team on the ball, or in 3RD PERSON, the stick alone still switches nothing.
+- [ ] Highlights > Export window on a small window: the clip list scrolls (wheel, or ↑/↓ follows the highlighted row) and EXPORT / CLOSE stay on screen.
+- [ ] Settings with many rows: ↑/↓ or the mouse wheel scrolls the rows inside the card; the title and hint bar stay put.
