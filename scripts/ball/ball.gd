@@ -31,6 +31,26 @@ const HULL_SEGMENTS := 14
 @onready var _collision: CollisionShape3D = $CollisionShape3D
 @onready var _mesh: MeshInstance3D = $MeshInstance3D
 
+## A soft blob under the ball. The sun's shadow map is too coarse to show a
+## 0.3 m ball from the broadcast camera, so the ball's shadow is drawn on the
+## turf instead: one flat quad, no shadow-map cost. It shrinks and fades with
+## height, and hides while someone holds the ball.
+const BLOB_SIZE := 0.62
+const BLOB_ALPHA := 0.45
+const BLOB_FADE_HEIGHT := 12.0
+const BLOB_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float strength = 0.45;
+void fragment() {
+	float d = length(UV * 2.0 - 1.0);
+	ALBEDO = vec3(0.0);
+	ALPHA = strength * smoothstep(1.0, 0.25, d);
+}
+"""
+var _blob: MeshInstance3D
+var _blob_material: ShaderMaterial
+
 ## "Not available to be played" rather than literally "in a player's
 ## hands" — a carrier is holding it, and so is the umpire before a
 ## throw-up (see lock_at()). Every reader of this wants the same answer in
@@ -131,6 +151,35 @@ func _ready() -> void:
 
 	_collision.shape = _build_hull()
 	_shape_mesh()
+	_build_blob()
+
+
+func _build_blob() -> void:
+	var shader := Shader.new()
+	shader.code = BLOB_SHADER
+	_blob_material = ShaderMaterial.new()
+	_blob_material.shader = shader
+	var quad := QuadMesh.new()
+	quad.size = Vector2(BLOB_SIZE, BLOB_SIZE)
+	_blob = MeshInstance3D.new()
+	_blob.mesh = quad
+	_blob.material_override = _blob_material
+	_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_blob.top_level = true
+	add_child(_blob)
+
+
+func _process(_delta: float) -> void:
+	var height := maxf(global_position.y, 0.0)
+	_blob.visible = not is_held
+	if not _blob.visible:
+		return
+	var grow := 1.0 + height * 0.05
+	_blob.global_transform = Transform3D(
+			Basis(Vector3.RIGHT, -PI * 0.5).scaled(Vector3(grow, grow, grow)),
+			Vector3(global_position.x, 0.03, global_position.z))
+	_blob_material.set_shader_parameter("strength",
+			BLOB_ALPHA / (1.0 + height / BLOB_FADE_HEIGHT * 4.0))
 
 
 func _physics_process(delta: float) -> void:

@@ -373,3 +373,4 @@ Definitions are on the settings screen (select AUTO SWITCH and the side panel sp
 
 ## Player shadows (2026-12-11)
 - [ ] Full Game, Kick to Kick and a highlight replay show a solid shadow under every player and the ball; no flicker or shimmer on the shadow edges while the camera pans.
+- [ ] The ball has a soft shadow on the turf that shrinks and fades as it goes up, and disappears while someone holds it.
