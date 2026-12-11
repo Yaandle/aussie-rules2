@@ -428,3 +428,92 @@ it becomes much smaller to split).
   (today's output is the SUMMARY line at the top of this file).
 - Knocks: `scenes/dev/contact_sweep.tscn`, in chunks (`-- --cases=...`), per LESSONS.
 - Animation: `scenes/dev/anim_audit.tscn`.
+
+## 7. Animation and motor audit, Part 1 and the first fix (2026-12-11)
+
+Scope: player model, animation, locomotion feel, ragdoll hand-off. Build 8 is
+the default; every number is from `scenes/dev/anim_audit.tscn --model=8thbuild`
+(`--trace` prints planted-foot frames and any one-frame jump over 9 rad/s with
+the planter's state) unless stated. **Part 1 is partial:** locomotion is
+measured in full; the action, contest and ragdoll rows are the clip numbers the
+audit already prints, not re-measured this session. What is not yet measured is
+listed under "Not done".
+
+### State table (what was measured, what it says)
+
+| Pose / transition | Evidence | Verdict |
+|---|---|---|
+| Idle | clip peak 0.1 rad/s | fine |
+| Walk | slip 0.33 m/s, 14% of planted frames over 0.5 | ok; fixed to 0.11 |
+| Jog | slip 0.75, 55% over 0.5 | skates; fixed to 0.29 |
+| Sprint | slip 1.24, p90 3.99 | skates; 0.81 now (touchdown frames remain, see below) |
+| Start / stop | slip 0.45, pop 13.9 | ok; 0.29 |
+| Cut 90 / 180 | slip 1.20 / 2.20 | worst locomotion row; 0.73 / 1.63 |
+| Turn on the spot (pivot, 110 deg at 720 deg/s) | slip mean 0.44, p90 3.93, feet ride round with the body | no turn-in-place existed; slip 0.09, p90 0.02 now |
+| Backpedal / strafe | clips peak 3.2 / 2.8 rad/s | smooth, not changed |
+| Kick, handball, bounce | peaks 21.6 / 18.1 / 10.9 rad/s | within a fast swing, not changed |
+| Leaping mark | `mark_aggressive` arm 39.6 rad/s at 0.07 s | as authored, not changed |
+| Smother flinch | `smothered` 29.3 rad/s at 0.04 s | not changed |
+| Tackled / knocked clips | `tackled` feet 38.4 rad/s | not changed (Part 2c) |
+| Get-ups | peaks 14.9 / 14.1 rad/s, out-pose 0 deg | clean |
+| Tackle ragdolls, Build 6 | worst spin 82 / 47, joint overshoot 38 / 42 deg | baseline kept |
+| **Tackle ragdolls, Build 8** (new finding) | worst spin **108 / 118**, joint overshoot **94 / 35 deg**, hip_back 46 / 53 | far worse than Build 6 on the spin and the carrier's joint; Part 2c target (needs the limb-velocity hand-off) |
+
+Foot-slip cause, measured: in a jog a foot is within 15 mm of the turf for
+only 3-4 frames a stride, and slip there is the difference between the body's
+speed and the clip's authored stance sweep; the foot clamp only lifts the rig.
+
+### Fixed: `FootPlanter` (scripts/player/foot_planter.gd, `Tuning.FOOT_PLANT_*`)
+
+Per-leg two-bone IK after the mix, on Builds 7 and 8 only (Build 6's baseline
+is untouched by construction, and `scenario_batch -- --compare` still prints
+`21 scenarios match ... (0 notes)`). Moving: the sole point that is down is
+held at its touchdown spot (soft-saturating pull, ramped on and off).
+Standing: both feet hold their spot while the body turns, past 38 deg one
+foot steps (lift arc), then the other.
+
+| Move (slip mean m/s, before -> after) | |
+|---|---|
+| walk 0.33 -> 0.11, jog 0.75 -> 0.29, sprint 1.24 -> 0.81 | |
+| weave 0.82 -> 0.27, start_stop 0.45 -> 0.29, cut90 1.20 -> 0.73, cut180 2.20 -> 1.63 | |
+| pivot 0.44 -> 0.09 (p90 3.93 -> 0.02) | |
+| turn_spot (a walking dab) 1.51 -> 1.21 | |
+
+One-frame pop (rad/s): jog 6.2 -> 7.7, sprint 16.4 -> 16.4, cut180 16.7 -> 16.7,
+start_stop 13.9 -> 15.7; walk and weave read 11.5-12 in a full run against 4.5
+and 6.1 but 5.1 when the walk is run alone (the pop is a start-from-idle phase
+that depends on the object's idle-life seed). turn_spot rises 2.0 -> 19.8: that
+is the thighs counter-rotating against a body that begins to turn at 720
+deg/s, measured in the body's frame; it is the price of a held foot.
+Cost: 30 jogging players, 0.85 ms per frame (28 us a player, 5.0 -> 5.8 ms
+process); AI players past 28 m from the camera skip it (`FOOT_PLANT_MAX_DISTANCE`),
+so a match pays for the dozen near ones. Checks: `scenario_batch -- --compare`
+Build 6 matches; Build 8 identical with the planter on or off (tackles hand
+off from the ragdoll, not the planter); `contact_sweep` chunks 0-17 are
+identical to a clean tree with the idle-life seed pinned (LESSONS 2026-12-08).
+Looked at: a windowed 30 fps render of a standing 100-degree pivot, planter on
+vs off (feet hold, one steps, then the other; no tearing or T-pose); the
+oblique camera cropped the off player, so the side-by-side was not judged.
+
+### Tried and dropped (this fix)
+- **Lock on the ankle's height** (clearance + 25 mm): the ankle is only that
+  low for ~1 frame; the pull never exceeded 3 cm. Lock the lowest sole point.
+- **Lock the lowest sole point without carrying it across a roll** (heel to
+  toe): the pull jumped 0.32 m in one frame (a 19 m/s "slip"). Carry the lock.
+- **Hard reach clamp on the target**, and a **height fade** on release: both
+  made the leg snap (thigh jerk 20-26 rad/s) because a leg near full stretch
+  swings its knee as the square root of the slack. A soft stretch limit in the
+  solver (`LEG_STRETCH`) fixed it.
+- **Linear engage/release ramps and a frozen pull after release**: the thigh
+  popped when the pull stopped following the contact. Keep following the old
+  spot while the weight fades; smoothstep the weight.
+- **Taking the stance while the legs are still settling to idle**: a 0.2 m
+  pull on the stance. The stance now waits for the blend to reach idle.
+
+### Not done (stated plainly)
+Parts 2b (stride/start-stop polish, the speed-curve taper), 2c (limb velocity
+at the hand-off, ground-impact overshoot, hand-back pop), 2d (ragdoll cost
+before/after) and the re-measure of every action and contest row are still
+open. The sprint's touchdown frames still show ~4 m/s slip: the clip lands its
+foot faster than the ground, which needs a late-swing ground-speed match, not a
+lock. The Build 8 ragdoll worst-case numbers above are the first target.

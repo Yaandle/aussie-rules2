@@ -378,3 +378,6 @@ Definitions are on the settings screen (select AUTO SWITCH and the side panel sp
 - [ ] Highlights > Export window on a small window: the clip list scrolls (wheel, or ↑/↓ follows the highlighted row) and EXPORT / CLOSE stay on screen.
 - [ ] Settings with many rows: ↑/↓ or the mouse wheel scrolls the rows inside the card; the title and hint bar stay put.
 - [ ] Play a Full Game with the highlights recorder on and, with a second game open at the same time, check the first one's match video still renders (the second logs "another game is recording" and records moments only).
+
+## Foot planting (2026-12-11, `Tuning.FOOT_PLANT_*`, Builds 7 and 8 only)
+- [ ] Stand still and flick the left stick round 90-180 degrees, then jog off and sprint-cut: the feet should step to the new facing (one, then the other) instead of the whole body spinning on sliding boots, and a jog/sprint should show no skating. Pass = no foot slides under a planted boot and no pop in the knees at the start or the stop; if it looks wrong, set `FOOT_PLANT_ENABLED` false.

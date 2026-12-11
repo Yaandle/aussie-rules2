@@ -739,6 +739,7 @@ func _process(delta: float) -> void:
 	_apply_contact_reaction(delta)
 	_apply_idle_life(delta)
 	_apply_stance_pose(delta)
+	_plant_feet(controller, delta)
 	_clamp_feet_to_ground()
 	_update_ball_hold()
 
@@ -1297,6 +1298,47 @@ static func _turn_bone(skeleton: Skeleton3D, bone: int, turn: Quaternion) -> voi
 		var to_parent := skeleton.get_bone_global_pose(parent).basis.orthonormalized().get_rotation_quaternion().inverse()
 		turn = to_parent * turn * to_parent.inverse()
 	skeleton.set_bone_pose_rotation(bone, turn * skeleton.get_bone_pose_rotation(bone))
+
+
+## Per-leg foot planting (FootPlanter): stance feet locked to the turf, a step
+## instead of a slide when the body turns on the spot. Locomotion only, for
+## near players on a model in Tuning.FOOT_PLANT_MODELS; anything else (an
+## action clip, a ragdoll, a spin, a far player) forgets its locks, so the next
+## time it's live it starts from the clip as it is.
+func _plant_feet(controller: PlayerController, delta: float) -> void:
+	var live := plant_feet and Tuning.FOOT_PLANT_ENABLED and controller != null and _rig != null \
+		and not ragdoll_active and not _lod_manual and current_state() == LOCOMOTION_STATE \
+		and not controller.is_ragdolled() and not _spin_yaw_set \
+		and Tuning.FOOT_PLANT_MODELS.has(_model_key())
+	if not live:
+		if _planter != null:
+			_planter.reset()
+		return
+	# Far from the camera a foot slide is a pixel: not worth ~30 us a player.
+	var camera := get_viewport().get_camera_3d()
+	if camera != null and not controller.brain() is HumanBrain \
+			and camera.global_position.distance_to(controller.global_position) > Tuning.FOOT_PLANT_MAX_DISTANCE:
+		if _planter != null:
+			_planter.reset()
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		return
+	if _planter == null:
+		_planter = FootPlanter.new()
+	var speed := Vector2(controller.velocity.x, controller.velocity.z).length()
+	_planter.update(skeleton, controller, controller.global_rotation.y, speed, _blend.length(), delta)
+
+
+## Per-player switch for the foot planter (dev scenes compare with and without).
+var plant_feet := true
+
+## The foot planter, built on first use (null while it has never been live).
+var _planter: FootPlanter = null
+
+
+func get_foot_planter() -> FootPlanter:
+	return _planter
 
 
 ## A deliberately simple ground-contact fix, not full per-leg IK: the

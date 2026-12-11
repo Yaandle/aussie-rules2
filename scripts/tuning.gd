@@ -2970,3 +2970,28 @@ const ANIM_LOD_NEAR_DISTANCE := 35.0
 const ANIM_LOD_FAR_DISTANCE := 70.0
 ## Master switch, so a playtest can compare.
 const ANIM_LOD_ENABLED := true
+
+
+# ── Foot planting (2026-12-11, MOTOR_CONTROL_AUDIT Phase 3 / task 6AG-b) ──
+# FootPlanter: per-leg two-bone IK that locks a stance foot to the turf while
+# the body moves over it, and steps (instead of sliding) when the body turns
+# on the spot. All unplaytested feel guesses; the master switch turns the whole
+# pass off and leaves the legs as the clips wrote them.
+## Master switch.
+const FOOT_PLANT_ENABLED := true
+## Models it runs on. Build 6 stays off so the tackle sweep's baseline holds
+## (its clips and the ragdoll hand-off were tuned without it).
+const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+## Most a planted ankle is pulled back to its spot, in metres (xz). A stance
+## foot at a sprint wants ~0.25 m.
+const FOOT_PLANT_REACH := 0.32
+## Seconds for the pull to come on once a foot is down, and to ease out once
+## the clip lifts it.
+const FOOT_PLANT_ENGAGE_TIME := 0.06
+const FOOT_PLANT_RELEASE_TIME := 0.12
+## Standing turn: degrees of twist between the body and a foot's spot before
+## that foot steps, and how long a step takes (shorter for a big turn).
+const FOOT_PLANT_STEP_DEG := 38.0
+const FOOT_PLANT_STEP_TIME := 0.22
+## Metres from the camera past which an AI player skips the planter (cost).
+const FOOT_PLANT_MAX_DISTANCE := 28.0

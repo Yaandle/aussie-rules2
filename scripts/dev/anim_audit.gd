@@ -47,6 +47,9 @@ var MOVES := [
 	# Standing, a dab of stick the other way every 1.2 s (0.3 s each).
 	["turn_spot", 4.8, 0.5, func(t): return [Vector3.FORWARD.rotated(Vector3.UP, PI * floorf(t / 1.2)),
 		0.1 if fmod(t, 1.2) < 0.3 else 0.0]],
+	# A pivot on the spot: no push, the body turned 110 degrees every 1.1 s at
+	# the standing turn rate (the third entry is a facing, see _process).
+	["pivot", 4.4, 0.3, func(t): return [Vector3.ZERO, 0.0, Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(110.0) * floorf(t / 1.1))]],
 	["walk", 5.0, 2.0, func(_t): return [Vector3.FORWARD, Tuning.GAIT_WALK]],
 ]
 
@@ -136,7 +139,7 @@ func _next_move() -> void:
 	_prev = {}
 	_prev_w = {}
 	_foot_prev = {}
-	_rows = {"slip": [], "pop": [], "arm_l": [], "arm_r": [], "chest_yaw": [], "hips_yaw": [],
+	_rows = {"moved": [], "slip": [], "pop": [], "arm_l": [], "arm_r": [], "chest_yaw": [], "hips_yaw": [],
 		"head_yaw": [], "head_pitch": [], "pop_at": 0.0, "pop_bone": ""}
 	_started = true
 
@@ -148,6 +151,10 @@ func _process(delta: float) -> void:
 	var cmd: Array = (move[3] as Callable).call(_t)
 	_brain.wish = cmd[0]
 	_brain.gait_value = cmd[1]
+	if cmd.size() > 2:
+		var want := atan2(-cmd[2].x, -cmd[2].z)
+		var yaw := rotate_toward(_player.rotation.y, want, deg_to_rad(Tuning.FACING_TURN_RATE) * delta)
+		_player._fall_toward(Vector3(-sin(yaw), 0.0, -cos(yaw)))   # sets heading and facing
 	if _t > 0.2:
 		_sample(delta, _t >= float(move[2]))
 	_t += delta
@@ -195,6 +202,9 @@ func _sample(delta: float, steady: bool) -> void:
 			if _prev_w.has(bone):
 				var jerk: float = (w - _prev_w[bone]).length()
 				_rows.pop.append(jerk)
+				if trace and jerk > 9.0:
+					var pl := (_player.get_node("PlayerAnimation") as PlayerAnimation).get_foot_planter()
+					print("POP %.3f %s jerk %.1f | moved %s w %s lock %s stat %s" % [_t, bone, jerk, pl.last_moved if pl else [], pl._weight if pl else [], pl._locked if pl else [], pl._stationary if pl else false])
 				if jerk >= (_rows.pop as Array).max():
 					_rows.pop_at = _t
 					_rows.pop_bone = String(bone)
@@ -279,6 +289,9 @@ func _report(name: String) -> void:
 	var fast := slip.filter(func(v): return v > 0.5).size()
 	var chest := _centred(_rows.chest_yaw)
 	var hips := _centred(_rows.hips_yaw)
+	var planter := (_player.get_node("PlayerAnimation") as PlayerAnimation).get_foot_planter()
+	print("PLANT %-10s ankle moved mean %.3f max %.3f m | steps %d" % [name, _mean(_rows.moved),
+		float(_rows.moved.max()) if not _rows.moved.is_empty() else 0.0, planter.steps_taken if planter != null else -1])
 	print("MOVE %-10s slip mean %.2f p90 %.2f >0.5 %3d%% | pop max %5.1f rad/s (%s @%.2fs) p99 %4.1f | arms %3d/%3d deg | counter chest %4.1f hips %4.1f corr %+.2f | head yaw sd %.1f pitch sd %.1f | speed %.1f" % [
 		name, _mean(slip), _pct(slip, 0.9), roundi(100.0 * fast / maxf(slip.size(), 1)),
 		float(_rows.pop.max()) if not _rows.pop.is_empty() else 0.0, _rows.pop_bone, _rows.pop_at, _pct(_rows.pop, 0.99),
