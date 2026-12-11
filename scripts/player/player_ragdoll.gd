@@ -229,13 +229,27 @@ func is_falling() -> bool:
 	return _phase == Phase.FALLING
 
 
+## Elbows and knees back on their hinges before the bodies take over (see
+## PhysicsRagdoll.fit_hinges_to_limits). Builds 7 and 8 only: Build 6's clips
+## were authored on the hinge and its sweep baseline stays as it is.
+func _fit_hinges() -> void:
+	if Tuning.RAGDOLL_HINGE_FIT and _animation != null \
+			and Tuning.RAGDOLL_HINGE_FIT_MODELS.has(_animation.model_key()):
+		_ragdoll.fit_hinges_to_limits(Tuning.RAGDOLL_HINGE_FIT_MARGIN)
+
+
 func _go_rigid() -> void:
+	_fit_hinges()
 	_ragdoll.track_pose = bool(_hit.get("track", false))
 	_ragdoll.capture_target_pose()
 	_ragdoll.strength = clampf(float(_hit.get("strength", 0.0)), 0.0, 1.0)
 	_ragdoll.support_share = float(_hit.get("support", PhysicsRagdoll.SUPPORT_SHARE))
 	_ragdoll.tilt_from_feet = bool(_hit.get("tilt_from_feet", false))
 	_ragdoll.start(_hit.get("velocity", Vector3.ZERO))
+	if Tuning.RAGDOLL_LIMB_HANDOFF and _animation != null:
+		_ragdoll.apply_limb_motion(_animation.limb_motion(), _hit.get("velocity", Vector3.ZERO),
+			Tuning.RAGDOLL_LIMB_HANDOFF_SHARE, Tuning.RAGDOLL_LIMB_HANDOFF_MAX_SPIN,
+			Tuning.RAGDOLL_LIMB_HANDOFF_MAX_SPEED)
 	_push = _hit.get("impulse", Vector3.ZERO) / Tuning.TACKLE_RAGDOLL_PUSH_DURATION
 	_push_left = Tuning.TACKLE_RAGDOLL_PUSH_DURATION if _push != Vector3.ZERO else 0.0
 	_time = 0.0
@@ -339,6 +353,7 @@ func _step_getting_up(delta: float) -> void:
 
 
 func _start_reacting() -> void:
+	_fit_hinges()
 	_ragdoll.track_pose = true
 	_ragdoll.capture_target_pose()
 	# The trunk starts at the velocity the body had before the contact

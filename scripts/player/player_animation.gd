@@ -742,6 +742,7 @@ func _process(delta: float) -> void:
 	_plant_feet(controller, delta)
 	_clamp_feet_to_ground()
 	_update_ball_hold()
+	_sample_limb_motion(controller, delta)
 
 
 ## Animation level of detail (Tuning.ANIM_LOD_*). A far free runner's tree
@@ -1300,6 +1301,85 @@ static func _turn_bone(skeleton: Skeleton3D, bone: int, turn: Quaternion) -> voi
 	skeleton.set_bone_pose_rotation(bone, turn * skeleton.get_bone_pose_rotation(bone))
 
 
+## ── Limb motion for the ragdoll hand-off ───────────────────────────
+## A ragdoll used to start every body at the player's velocity and no spin, so
+## a swinging leg or arm stopped dead (MOTOR_CONTROL_AUDIT F6). While an
+## opponent is close enough to tackle or bump, the final pose's bone origins
+## and orientations are sampled each frame; limb_motion() reports each bone's
+## world velocity and angular velocity from the last two samples, for
+## PhysicsRagdoll.apply_limb_motion. Models in Tuning.RAGDOLL_LIMB_HANDOFF_MODELS.
+const MOTION_BONES: Array[StringName] = [&"Hips", &"Spine", &"Chest", &"head", &"LeftUpperArm",
+	&"LeftLowerArm", &"RightUpperArm", &"RightLowerArm", &"LeftUpperLeg", &"LeftLowerLeg",
+	&"LeftFoot", &"RightUpperLeg", &"RightLowerLeg", &"RightFoot"]
+## Sample limb motion for every player, near an opponent or not (dev scenes).
+static var limb_sampling_always := false
+var _motion_prev := {}
+var _motion_cur := {}
+var _motion_prev_t := 0.0
+var _motion_cur_t := 0.0
+var _motion_clock := 0.0
+var _motion_near := false
+var _motion_check := 0
+
+
+func _sample_limb_motion(controller: PlayerController, delta: float) -> void:
+	_motion_clock += delta
+	if not Tuning.RAGDOLL_LIMB_HANDOFF or controller == null or ragdoll_active or _rig == null \
+			or not Tuning.RAGDOLL_LIMB_HANDOFF_MODELS.has(_model_key()):
+		_motion_cur.clear()
+		_motion_prev.clear()
+		return
+	_motion_check -= 1
+	if _motion_check <= 0:
+		_motion_check = 8
+		# Dev scenes that place the other player at the contact itself (the
+		# scenario runner) turn sampling on for everyone; a match samples only
+		# near an opponent.
+		_motion_near = limb_sampling_always \
+			or SpatialQuery.nearest_opponent_distance(controller) < Tuning.RAGDOLL_LIMB_HANDOFF_RANGE
+	if not _motion_near:
+		_motion_cur.clear()
+		_motion_prev.clear()
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		return
+	_motion_prev = _motion_cur
+	_motion_prev_t = _motion_cur_t
+	_motion_cur = {}
+	_motion_cur_t = _motion_clock
+	var to_world := skeleton.global_transform
+	var world_basis := to_world.basis.orthonormalized()
+	for bone in MOTION_BONES:
+		var idx := skeleton.find_bone(bone)
+		if idx < 0:
+			continue
+		var pose := skeleton.get_bone_global_pose(idx)
+		_motion_cur[bone] = [to_world * pose.origin, (world_basis * pose.basis.orthonormalized()).get_rotation_quaternion()]
+
+
+## bone -> {"v": Vector3, "w": Vector3} world velocity of the bone's origin and
+## its angular velocity, from the last two samples; empty if there aren't two
+## fresh ones (no opponent near, a model without it, a stale sample).
+func limb_motion() -> Dictionary:
+	var dt := _motion_cur_t - _motion_prev_t
+	if _motion_prev.is_empty() or _motion_cur.is_empty() or dt < 0.002 or _motion_clock - _motion_cur_t > 0.1:
+		return {}
+	var out := {}
+	for bone in _motion_cur:
+		if not _motion_prev.has(bone):
+			continue
+		var a: Array = _motion_prev[bone]
+		var b: Array = _motion_cur[bone]
+		var dq: Quaternion = (b[1] as Quaternion) * (a[1] as Quaternion).inverse()
+		if dq.w < 0.0:
+			dq = -dq
+		var angle := dq.get_angle()
+		var w := dq.get_axis() * angle / dt if angle > 1e-5 else Vector3.ZERO
+		out[bone] = {"v": ((b[0] as Vector3) - (a[0] as Vector3)) / dt, "w": w}
+	return out
+
+
 ## Per-leg foot planting (FootPlanter): stance feet locked to the turf, a step
 ## instead of a slide when the body turns on the spot. Locomotion only, for
 ## near players on a model in Tuning.FOOT_PLANT_MODELS; anything else (an
@@ -1822,6 +1902,11 @@ func _measure_grip() -> Dictionary:
 func _model_key() -> String:
 	var rig := _rig as HumanoidRig
 	return rig.selected_model() if rig != null and rig.is_imported() else "procedural"
+
+
+## Public name of the model whose clips this rig plays.
+func model_key() -> String:
+	return _model_key()
 
 
 ## Swaps `library`'s PHASE_LOCK_CLIPS for their phase-locked rebuilds — see

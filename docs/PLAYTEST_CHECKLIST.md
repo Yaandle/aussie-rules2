@@ -159,3 +159,6 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - `body_lab_check`: PASS (a step is one tick at 60 and 240 Hz, stop-before-contact, review leaves the live run alone, every contact type lands on 6th, 7th and 8thbuild).
 - `mark_cue_selftest`: PASS (0 failures). `kick_turnover_check`: runs (6 of 28 kicks turned over in 240 s). `chase_camera_audit`: 0 cuts, 0 arm jumps, 0 frames inside scenery in 60 s of chase and of FULL SIDE.
 - Boot, no script errors: main menu, settings, character, HUD style, remap, side select, pregame, highlights, training, all eight Career screens, match end, pause, Full Game, Kick to Kick, mark challenge, tackle tutorial, animation viewer, Body Lab, ragdoll lab, build compare.
+
+## Ragdoll hand-off, Builds 7 and 8 (2026-12-11, `Tuning.RAGDOLL_HINGE_FIT` and `RAGDOLL_LIMB_HANDOFF`)
+- [ ] Tackle a sprinting carrier (lunge or slide) and watch the first half second of the fall: arms and legs should carry on swinging into the fall rather than freezing, and no forearm should whip or bend backwards. Pass = no limb stops dead or snaps; if it looks worse, set the two switches false.

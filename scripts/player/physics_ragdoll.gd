@@ -707,6 +707,82 @@ func capture_target_pose() -> void:
 			* (rot[bone] as Quaternion)).normalized()
 
 
+## Puts every hinge (elbows, knees) of the CURRENT pose back on its hinge,
+## inside its limits, before the bodies take the pose over. An animated elbow
+## can be bent about the wrong axis or past its stop (Build 8's sprint holds the
+## elbow at 128 degrees against a 120 limit and up to 29 degrees off the
+## hinge's axis, MOTOR_CONTROL_AUDIT section 7): the joint then snaps it back in
+## one tick, which showed as a 94 degree overshoot and forearms at 100+ rad/s.
+## The forearm (and everything under it) is re-posed as the parent's frame times
+## a pure turn about the hinge axis, so the hand-off starts on the manifold the
+## joint allows. `margin` keeps it off the stop. Returns the worst correction in
+## degrees (for checks). Call while posed, before capture_target_pose().
+func fit_hinges_to_limits(margin := 4.0) -> float:
+	var worst := 0.0
+	for j: Dictionary in _joints:
+		if j.kind != Joint.HINGE:
+			continue
+		var child_bone := String(j.bone)
+		var child_idx := _skeleton.find_bone(child_bone)
+		var parent_pb: PhysicalBone3D = j.get("parent")
+		if child_idx < 0 or parent_pb == null:
+			continue
+		var parent_idx := _skeleton.find_bone(String(parent_pb.bone_name))
+		if _skeleton.get_bone_parent(child_idx) != parent_idx:
+			continue
+		var child_pb: PhysicalBone3D = bodies[child_bone]
+		var parent_off := parent_pb.body_offset.basis.orthonormalized()
+		var child_off := child_pb.body_offset.basis.orthonormalized()
+		var parent_bone := _skeleton.get_bone_global_pose(parent_idx).basis.orthonormalized()
+		var parent_body := parent_bone * parent_off
+		var child_body := _skeleton.get_bone_global_pose(child_idx).basis.orthonormalized() * child_off
+		var rel := parent_body.inverse() * child_body
+		var axis: Vector3 = j.axis_p
+		var dir_now := rel * (j.dir_c as Vector3)
+		var dir_zero: Vector3 = j.dir_p
+		var flat := (dir_now - axis * dir_now.dot(axis))
+		if flat.length() < 0.05:
+			continue
+		var bend := rad_to_deg(dir_zero.signed_angle_to(flat.normalized(), axis))
+		var limits: Vector2 = j.limits
+		var fitted := clampf(bend, limits.x + margin, limits.y - margin)
+		var off_axis := rad_to_deg(asin(clampf(dir_now.normalized().dot(axis), -1.0, 1.0)))
+		worst = maxf(worst, maxf(absf(fitted - bend), absf(off_axis)))
+		if absf(fitted - bend) < 0.01 and absf(off_axis) < 0.5:
+			continue
+		var rest_rel: Basis = (_rest_basis[String(parent_pb.bone_name)] as Basis).inverse() * (_rest_basis[child_bone] as Basis)
+		var want_rel := Basis(axis, deg_to_rad(fitted)) * rest_rel
+		var want_bone := parent_body * want_rel * child_off.inverse()
+		_skeleton.set_bone_pose_rotation(child_idx, (parent_bone.inverse() * want_bone).get_rotation_quaternion())
+	return worst
+
+
+## Gives each body the velocity and spin its animated limb had (from
+## PlayerAnimation.limb_motion), after start(): the bodies' linear velocity is
+## `base` plus the limb's velocity relative to the hips, and their spin is the
+## limb's, each scaled by `share` and capped. An empty `motion` (no samples, a
+## model without them) leaves start()'s uniform velocity alone.
+func apply_limb_motion(motion: Dictionary, base: Vector3, share: float, max_spin: float, max_speed: float) -> void:
+	if motion.is_empty() or not motion.has("Hips"):
+		return
+	var hips_v: Vector3 = motion["Hips"]["v"]
+	for bone: String in bodies:
+		if not motion.has(StringName(bone)):
+			continue
+		var m: Dictionary = motion[StringName(bone)]
+		var rel: Vector3 = ((m["v"] as Vector3) - hips_v) * share
+		if rel.length() > max_speed:
+			rel = rel.normalized() * max_speed
+		var spin: Vector3 = (m["w"] as Vector3) * share
+		if spin.length() > max_spin:
+			spin = spin.normalized() * max_spin
+		var pb: PhysicalBone3D = bodies[bone]
+		pb.linear_velocity = base + rel
+		pb.angular_velocity = spin
+		PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, base + rel)
+		PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, spin)
+
+
 func has_target_pose() -> bool:
 	return not _target_rel.is_empty()
 

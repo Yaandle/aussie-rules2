@@ -2995,3 +2995,24 @@ const FOOT_PLANT_STEP_DEG := 38.0
 const FOOT_PLANT_STEP_TIME := 0.22
 ## Metres from the camera past which an AI player skips the planter (cost).
 const FOOT_PLANT_MAX_DISTANCE := 28.0
+
+
+# ── Ragdoll hand-off (2026-12-11) ──────────────────────────────────────
+## Elbows and knees are put back on their hinges, inside their limits, as the
+## bodies take the animated pose over. Builds 7 and 8 only (Build 6's clips are
+## authored on the hinge; its baseline must not move). Margin is degrees kept
+## off the stop. Unplaytested feel guesses; the switch turns it off.
+const RAGDOLL_HINGE_FIT := true
+const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const RAGDOLL_HINGE_FIT_MARGIN := 4.0
+## Limb velocity at the hand-off: a ragdoll's bodies start with the velocity
+## and spin their animated limbs had (relative to the hips), not all at the
+## player's velocity with no spin, so a swinging leg doesn't stop dead. Spin is
+## capped, and only a share is carried (the pose is also being fitted to the
+## joints). Builds 7 and 8 only; unplaytested feel guesses.
+const RAGDOLL_LIMB_HANDOFF := true
+const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const RAGDOLL_LIMB_HANDOFF_RANGE := 7.0      ## m to the nearest opponent to sample at all
+const RAGDOLL_LIMB_HANDOFF_SHARE := 1.0
+const RAGDOLL_LIMB_HANDOFF_MAX_SPIN := 20.0   ## rad/s
+const RAGDOLL_LIMB_HANDOFF_MAX_SPEED := 4.0  ## m/s relative to the hips

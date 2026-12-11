@@ -517,3 +517,61 @@ before/after) and the re-measure of every action and contest row are still
 open. The sprint's touchdown frames still show ~4 m/s slip: the clip lands its
 foot faster than the ground, which needs a late-swing ground-speed match, not a
 lock. The Build 8 ragdoll worst-case numbers above are the first target.
+
+### 7b. Ragdoll hand-off on Builds 7 and 8 (2026-12-11)
+
+Cause found for the Build 8 tackle numbers: the skeleton's rest is identical on
+all three builds, so the bodies are too; the difference is the animated pose the
+ragdoll starts from. Sampled on a bare rig (elbow bend about the hinge axis, and
+how far the forearm sits off that axis), Build 8's `run_fwd` / `run_fwd_l/r`
+hold the elbow at **68-128 deg against a 120 deg stop and up to 29 deg off the
+axis**, `jog_fwd` 75-106 and 15 off; Build 6's gaits sit at 59-63 and 3 off. A
+tackle at a sprint therefore started with a forearm the joint snapped back in a
+tick. Two changes, both Builds 7 and 8 only and switchable in `Tuning`
+(`RAGDOLL_HINGE_FIT*`, `RAGDOLL_LIMB_HANDOFF*`):
+
+1. `PhysicsRagdoll.fit_hinges_to_limits`: before the bodies take the pose over,
+   each elbow and knee is re-posed as the parent's frame times a pure turn about
+   the hinge axis, clamped 4 deg inside its limits (worst correction ~23 deg on
+   a sprint's elbows, ~12 on the rest).
+2. `PlayerAnimation.limb_motion` + `PhysicsRagdoll.apply_limb_motion`: while an
+   opponent is within 7 m the final pose's bone origins and orientations are
+   sampled each frame; at the hand-off every body starts at the tackle velocity
+   plus its limb's velocity relative to the hips, with its own spin (capped 20
+   rad/s and 4 m/s). Before, all 14 bodies started at one velocity with no spin,
+   so a swinging leg or arm stopped dead (F6).
+
+`scenario_batch -- --model=8thbuild`, 21 scenarios (Build 6 still matches its
+baseline, `COMPARE: 21 scenarios match ... (0 notes)`):
+
+| Build 8, worst of 21 | before | hinge fit | + limb velocity (shipped) |
+|---|---|---|---|
+| carrier spin / tackler spin (rad/s) | 108.0 / 117.9 | 93.6 / 76.3 | **70.2 / 50.7** |
+| carrier / tackler joint overshoot (deg) | 93.8 / 35.1 | 75.7 / 20.9 | **27.1 / 27.9** |
+| carrier / tackler hip_back (deg) | 45.5 / 52.7 | 48.2 / 54.8 | 42.9 / 46.2 |
+| start spin, carrier / tackler (rad/s) | 17.5 / 18.0 | 20.1 / 18.3 | 25.7 / 18.6 |
+| tacklers down (of 12) | 10 | 11 | 11 |
+
+Rows that moved: one tackler (standing lunge from 90 deg, wrap) now ends down
+instead of up; several bodies lie face up where they lay face down (landings are
+chaotic). The carriers' start spin rises because the limbs now really swing at
+the hand-off: that is the intended carry, not a regression. A new Build 8
+baseline is `docs/baselines/tackle_sweep_8thbuild.json` (deterministic: compare
+matches). Build 7 gives 33.1 / 28.3 joint overshoot, 70.2 / 50.7 spin. The
+`contact_sweep` rows (0-17, idle-life seed pinned) are identical to the tree
+before this change.
+
+What is left on the elbow: the standing wrap lunge from 90 deg still shows a
+carrier elbow at -101 deg (hyperextended) during the fall: that is TackleWrap's
+arm aim, not the hand-off.
+
+**Tried and dropped:** limb velocity on the legs and trunk only (arms left at
+rest): worst spin went to 181 / 152 rad/s, because arms starting still against
+a spinning trunk fight the joints. Shares of 0.3-0.8 and spin caps of 5-14
+rad/s: no better than the full carry and noisier (every setting reshuffles the
+landings, and a worst-of-21 table moves 20 rad/s between runs of nearly equal
+settings, so read these rows as a band, not a trend).
+
+**Still open:** the ground-impact overshoot, the stand/stumble hand-back pop and
+the elbow tear are not touched; the ragdoll cost (2d) and the stride and
+speed-curve polish (2b) are not started.
