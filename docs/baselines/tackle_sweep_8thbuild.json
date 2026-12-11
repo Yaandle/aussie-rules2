@@ -943,10 +943,10 @@
 					"hips_min": 1.05,
 					"lean_max": 41.0,
 					"margin_min": -2.859,
-					"margin_neg_s": 4.5,
+					"margin_neg_s": 0.72,
 					"reaction_s": 1.72,
 					"slip_max": 16.62,
-					"unsupported_s": 0.05
+					"unsupported_s": 0.03
 				}
 			}
 		},
@@ -987,7 +987,7 @@
 					"hips_min": 1.05,
 					"lean_max": 39.3,
 					"margin_min": -2.884,
-					"margin_neg_s": 0.82,
+					"margin_neg_s": 0.8,
 					"reaction_s": 1.72,
 					"slip_max": 16.53,
 					"unsupported_s": 0.0

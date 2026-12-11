@@ -50,6 +50,8 @@ var MOVES := [
 	# A pivot on the spot: no push, the body turned 110 degrees every 1.1 s at
 	# the standing turn rate (the third entry is a facing, see _process).
 	["pivot", 4.4, 0.3, func(t): return [Vector3.ZERO, 0.0, Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(110.0) * floorf(t / 1.1))]],
+	# Back-pedalling: the body faces forward, the stick goes back.
+	["backpedal", 2.4, 0.4, func(_t): return [Vector3.BACK, 0.6, Vector3.FORWARD]],
 	["walk", 5.0, 2.0, func(_t): return [Vector3.FORWARD, Tuning.GAIT_WALK]],
 ]
 
@@ -140,7 +142,7 @@ func _next_move() -> void:
 	_prev_w = {}
 	_foot_prev = {}
 	_rows = {"moved": [], "slip": [], "pop": [], "arm_l": [], "arm_r": [], "chest_yaw": [], "hips_yaw": [],
-		"head_yaw": [], "head_pitch": [], "pop_at": 0.0, "pop_bone": ""}
+		"head_yaw": [], "head_pitch": [], "trunk": [], "foot_fwd": [], "pop_at": 0.0, "pop_bone": ""}
 	_started = true
 
 
@@ -212,6 +214,14 @@ func _sample(delta: float, steady: bool) -> void:
 		_prev[bone] = q
 	if not steady:
 		return
+	# Trunk pitch (+ = leaning forward over the toes) and how far each foot sits
+	# ahead of the hips, in the body's frame (forward = -Z).
+	var hips_w := _bone_world(&"Hips")
+	var up_dir := to_body * (_bone_world(&"head").origin - hips_w.origin)
+	(_rows.trunk as Array).append(rad_to_deg(atan2(-up_dir.z, up_dir.y)))
+	for foot: StringName in [&"LeftFoot", &"RightFoot"]:
+		var rel := to_body * (_bone_world(foot).origin - hips_w.origin)
+		(_rows.foot_fwd as Array).append(-rel.z)
 	# Arm swing: the upper arm's direction pitched fore-aft in the body frame.
 	for side: Array in [[&"LeftUpperArm", "arm_l"], [&"RightUpperArm", "arm_r"]]:
 		var a := _bone_world(side[0])
@@ -292,6 +302,12 @@ func _report(name: String) -> void:
 	var planter := (_player.get_node("PlayerAnimation") as PlayerAnimation).get_foot_planter()
 	print("PLANT %-10s ankle moved mean %.3f max %.3f m | steps %d" % [name, _mean(_rows.moved),
 		float(_rows.moved.max()) if not _rows.moved.is_empty() else 0.0, planter.steps_taken if planter != null else -1])
+	if (_rows.trunk as Array).size() > 0:
+		var tr: Array = _rows.trunk.duplicate()
+		var ff: Array = _rows.foot_fwd.duplicate()
+		tr.sort()
+		ff.sort()
+		print("POSE %-10s trunk pitch min %.1f mean %.1f max %.1f deg | foot ahead of hips min %.3f max %.3f m" % [name, tr[0], _mean(tr), tr[-1], ff[0], ff[-1]])
 	print("MOVE %-10s slip mean %.2f p90 %.2f >0.5 %3d%% | pop max %5.1f rad/s (%s @%.2fs) p99 %4.1f | arms %3d/%3d deg | counter chest %4.1f hips %4.1f corr %+.2f | head yaw sd %.1f pitch sd %.1f | speed %.1f" % [
 		name, _mean(slip), _pct(slip, 0.9), roundi(100.0 * fast / maxf(slip.size(), 1)),
 		float(_rows.pop.max()) if not _rows.pop.is_empty() else 0.0, _rows.pop_bone, _rows.pop_at, _pct(_rows.pop, 0.99),

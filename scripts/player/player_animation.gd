@@ -1385,10 +1385,14 @@ func limb_motion() -> Dictionary:
 ## near players on a model in Tuning.FOOT_PLANT_MODELS; anything else (an
 ## action clip, a ragdoll, a spin, a far player) forgets its locks, so the next
 ## time it's live it starts from the clip as it is.
+## Not while backpedalling: the body goes backward faster than run_back's feet
+## do, so a held foot stays put as the hips slide away from it and the feet end
+## up 0.2-0.4 m in front of the body (MOTOR_CONTROL_AUDIT 7e).
 func _plant_feet(controller: PlayerController, delta: float) -> void:
 	var live := plant_feet and Tuning.FOOT_PLANT_ENABLED and controller != null and _rig != null \
 		and not ragdoll_active and not _lod_manual and current_state() == LOCOMOTION_STATE \
 		and not controller.is_ragdolled() and not _spin_yaw_set \
+		and not _blend.y < -absf(_blend.x) \
 		and Tuning.FOOT_PLANT_MODELS.has(_model_key())
 	if not live:
 		if _planter != null:

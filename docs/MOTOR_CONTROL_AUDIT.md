@@ -627,3 +627,22 @@ notes) and `contact_sweep` rows 0-17 are identical. The taper is live in play.
 not changed (the audit rows above show no pop or slip there worth a new risk);
 the sprint touchdown slip (~4 m/s p90) needs a late-swing ground-speed match
 that was not attempted.
+
+### 7e. Backpedal: feet too far in front (2026-12-12, regression from 7)
+
+Playtest: Build 8's backpedal looked like leaning back with the feet well ahead
+of the body. Measured (`anim_audit` `backpedal`, body facing forward, stick back,
+foot origin ahead of the hips): Build 6 -0.11..+0.12 m, the bare `run_back` clip
+-0.20..+0.22, **Build 8 with the foot planter +0.20..+0.41 m, both feet in front
+all the time** (with the planter off: -0.11..+0.12). Cause: the body goes back
+faster (3 m/s) than `run_back`'s feet (authored 1.14 m/s), so a held foot stays
+on the turf while the hips slide away from it. Trunk pitch was never the
+problem (+4.5 deg forward on both builds); it looked like a lean because the
+feet were ahead of the hips. Fix: the planter is not live while the blend is
+going backwards (`_blend.y < -|x|`). Feet now +-0.11 m, as Build 6.
+
+Baseline: Build 8 `sling_run_000 t.obs.margin_neg_s` 4.5 -> 0.72 (an observation,
+no outcome moved); `tackle_sweep_8thbuild.json` rewritten. Build 6 unchanged.
+Still open and old: `run_back` skates (slip mean 3.7 m/s on both builds), because
+a 1.14 m/s shuffle is played at most 1.3x against a 3 m/s body; the fix is a
+faster-stepping clip, not a planter.
