@@ -164,7 +164,8 @@ func _report() -> void:
 	# Verdicts: nothing the mode does not allow, and the button did what it should.
 	var stray: Array[String] = []
 	for reason in _counts:
-		if not (ALLOWED[_auto] as Array).has(reason):
+		# A bare flick on defence in FULL-SIDE is allowed in every mode (SWITCH_DEFENCE_FLICK).
+		if not (ALLOWED[_auto] as Array).has(reason) and not (reason == &"flick" and _camera == 1):
 			stray.append("%s=%d" % [reason, _counts[reason]])
 	_verdict("only what %s allows" % ["OFF", "ASSISTED", "FULL"][_auto], stray.is_empty(),
 		"stray: %s" % ", ".join(stray) if not stray.is_empty() else "none")
@@ -290,6 +291,7 @@ func _run_probes() -> void:
 			_counts.clear()
 			_game.call("_assign_human_to", base, &"probe")
 			for action in _stick_actions:
+				MatchState.possession = Tuning.Team.NONE   # defence is the one place a bare flick switches
 				Input.action_press(action, 1.0)
 				for i in 4:
 					await get_tree().physics_frame
@@ -298,6 +300,24 @@ func _run_probes() -> void:
 					await get_tree().physics_frame
 			_verdict("a bare right-stick flick switches nothing (%s, %s)" % [["3RD PERSON", "FULL-SIDE"][cam], names[mode]],
 				int(_counts.get(&"flick", 0)) == 0, "flick switches: %d" % int(_counts.get(&"flick", 0)))
+	# On defence (the opposition has the ball) a bare flick switches in FULL-SIDE only.
+	for cam in 2:
+		_game.call("_apply_camera_mode", cam as Settings.FullGameCameraMode)
+		Settings.auto_switch = Settings.AutoSwitch.OFF
+		MatchState.possession = Tuning.Team.AWAY
+		_counts.clear()
+		_game.call("_assign_human_to", base, &"probe")
+		for action in _stick_actions:
+			Input.action_press(action, 1.0)
+			for i in 4:
+				await get_tree().physics_frame
+			Input.action_release(action)
+			for i in 8:
+				await get_tree().physics_frame
+		var got := int(_counts.get(&"flick", 0))
+		_verdict("a bare flick on defence switches in FULL-SIDE only (%s)" % ["3RD PERSON", "FULL-SIDE"][cam],
+			(got > 0) == (cam == 1), "flick switches: %d" % got)
+	MatchState.possession = Tuning.Team.NONE
 	# LB: no default switch any more.
 	var pad_events := 0
 	for event in InputMap.action_get_events(&"switch_player_defence"):

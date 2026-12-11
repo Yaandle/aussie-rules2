@@ -2734,6 +2734,13 @@ const AUTO_SWITCH_DEFENCE_MARGIN := 3.0    # m
 # the player was only trying to move the camera): the stick switches only
 # while the SWITCH PLAYER button is held (a directional switch).
 const SWITCH_BARE_FLICK := false
+# A bare right-stick flick switches the player on DEFENCE (the opposition has
+# the ball) in FULL-SIDE, whatever AUTO SWITCH says: the stick doesn't move
+# that camera, and chasing a carrier needs the quick switch. Offence and
+# 3RD PERSON are unchanged (the stick never switches there without the
+# SWITCH PLAYER button). Playtest 2026-12-11: the right stick had stopped
+# switching on defence.
+const SWITCH_DEFENCE_FLICK := true
 const AUTO_SWITCH_CONTEST_RADIUS := 8.0   # m from the predicted drop
 const AUTO_SWITCH_KEEP_MARGIN := 4.0      # m
 ## Hand height the auto-switch predicts the drop at (Ball.predicted_drop):

@@ -1728,7 +1728,9 @@ func _update_switch_input(delta: float) -> void:
 	# control, in both cameras. Tuning.SWITCH_BARE_FLICK brings it back.
 	var bare := Tuning.SWITCH_BARE_FLICK and _camera.mode == BroadcastCamera.Mode.FULL_SIDE \
 		and Settings.auto_switch != Settings.AutoSwitch.OFF
-	if not (_switch_button_down or bare):
+	var on_defence := Tuning.SWITCH_DEFENCE_FLICK and _camera.mode == BroadcastCamera.Mode.FULL_SIDE \
+		and MatchState.possession == Tuning.Team.AWAY
+	if not (_switch_button_down or bare or on_defence):
 		return
 	var current := ControlMode.controlled_player(Tuning.Team.HOME)
 	if not is_instance_valid(current) or current.is_carrying() or not _can_switch_now(current):
