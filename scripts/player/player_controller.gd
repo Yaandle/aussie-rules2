@@ -439,6 +439,9 @@ var _possession_held_seconds := 0.0
 ## complete stop — you keep facing where you were going.
 var _heading := Vector3.FORWARD
 var _wish_dir := Vector3.ZERO
+## Dev scenes that compare contact outcomes turn the top-speed taper off, so a
+## baseline measures the contact model and not the speed ramp before it.
+static var accel_taper_off := false
 var _speed := 0.0
 var _facing_yaw := 0.0
 
@@ -1170,6 +1173,14 @@ func _update_locomotion(delta: float) -> void:
 		accel = Tuning.ACCELERATION if target_speed > _speed else Tuning.BRAKING
 	if _turn_burst_timer > 0.0 and target_speed > _speed:
 		accel *= Tuning.TURN_BURST_ACCEL_MULT
+	# Speeding up used to hold full ACCELERATION to the target and then drop to
+	# zero in one tick: a corner in the speed curve that the stride and the
+	# lean read as a snap into top speed. Over the last ACCEL_TAPER_BAND m/s
+	# the push eases off in proportion to the gap left (floored, so it still
+	# arrives). Only when speeding up on the ground, not backpedalling.
+	if Tuning.ACCEL_TAPER_ENABLED and not accel_taper_off and target_speed > _speed and is_on_floor() and not _backpedaling:
+		var gap := target_speed - _speed
+		accel *= clampf(gap / Tuning.ACCEL_TAPER_BAND, Tuning.ACCEL_TAPER_FLOOR, 1.0)
 	_speed = move_toward(_speed, target_speed, accel * delta)
 
 	velocity.x = _heading.x * _speed

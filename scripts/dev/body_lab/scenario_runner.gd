@@ -173,6 +173,7 @@ var _scale := 1.0
 func _ready() -> void:
 	# The other player is placed at the contact, so nobody is "near" before it.
 	PlayerAnimation.limb_sampling_always = true
+	PlayerController.accel_taper_off = true
 	if scenarios.is_empty():
 		return
 	CharacterProfile.model_id = scenarios[0].model()

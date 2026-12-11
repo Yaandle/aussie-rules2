@@ -604,3 +604,26 @@ Pre-building ragdolls in idle frames would remove the first-hit build and its
 PENDING wait, but moves the cost to every player and changes when a first tackle
 lands, so it was left alone. No code change for 2d: the measured cost does not
 justify one.
+
+### 7d. Top-speed corner (2026-12-11, `Tuning.ACCEL_TAPER_*`)
+
+Speeding up held a flat 10.5 m/s^2 to the target and then dropped to zero in one
+tick, so speed against time had a corner at top speed. Over the last 1.2 m/s of
+a speed-up the acceleration now eases off with the gap left (floored at 30 % so
+it still arrives); ground, forward runs only, not braking, backpedal or a leap.
+Arithmetic on the speed curve (0 -> 8.4 m/s): 0.80 s -> 0.93 s to top speed,
+about 0.1 m behind a straight-ramp player once both are there. `anim_audit`
+Build 8 (sprint slip mean 0.81 -> 0.76, p90 3.98 -> 3.57 m/s; jog and start_stop
+within noise; no pop row worse). Unplaytested feel guess: sprint starts should
+feel the same, only the arrival at top speed softer.
+
+The scenario batch and `contact_sweep` start players from rest and make contact
+inside the ramp, so with the taper on 52 rows moved on each baseline (chaotic
+landings from a speed 0.05 m/s apart). They set `PlayerController.accel_taper_off`
+so they measure contacts, not the ramp: both baselines match unchanged (21 / 0
+notes) and `contact_sweep` rows 0-17 are identical. The taper is live in play.
+
+**Not done in 2b:** stride length matched to speed and the lean into turns were
+not changed (the audit rows above show no pop or slip there worth a new risk);
+the sprint touchdown slip (~4 m/s p90) needs a late-swing ground-speed match
+that was not attempted.

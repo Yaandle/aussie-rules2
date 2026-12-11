@@ -162,3 +162,4 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 
 ## Ragdoll hand-off, Builds 7 and 8 (2026-12-11, `Tuning.RAGDOLL_HINGE_FIT` and `RAGDOLL_LIMB_HANDOFF`)
 - [ ] Tackle a sprinting carrier (lunge or slide) and watch the first half second of the fall: arms and legs should carry on swinging into the fall rather than freezing, and no forearm should whip or bend backwards. Pass = no limb stops dead or snaps; if it looks worse, set the two switches false.
+- [ ] Top-speed taper (`Tuning.ACCEL_TAPER_ENABLED`): sprint from a standstill and from a jog. Pass = reaching top speed feels softer, not slower or floaty (about a tenth of a second longer); if it feels sluggish set the switch false.

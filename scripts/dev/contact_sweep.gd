@@ -141,6 +141,7 @@ var _frame := 0
 
 
 func _ready() -> void:
+	PlayerController.accel_taper_off = true   # measures contacts, not the speed ramp
 	var model := "6thbuild"
 	var only: Array[int] = []
 	for arg in OS.get_cmdline_user_args():

@@ -3016,3 +3016,12 @@ const RAGDOLL_LIMB_HANDOFF_RANGE := 7.0      ## m to the nearest opponent to sam
 const RAGDOLL_LIMB_HANDOFF_SHARE := 1.0
 const RAGDOLL_LIMB_HANDOFF_MAX_SPIN := 20.0   ## rad/s
 const RAGDOLL_LIMB_HANDOFF_MAX_SPEED := 4.0  ## m/s relative to the hips
+
+## Top-speed corner (MOTOR_CONTROL_AUDIT 7d): over the last ACCEL_TAPER_BAND m/s
+## of a speed-up the acceleration eases off with the gap left, down to
+## ACCEL_TAPER_FLOOR of full, instead of dropping to zero in one tick. Costs
+## about 0.1 s to reach a given top speed. Unplaytested feel guess; false =
+## the old straight-line ramp.
+const ACCEL_TAPER_ENABLED := true
+const ACCEL_TAPER_BAND := 1.2
+const ACCEL_TAPER_FLOOR := 0.3
