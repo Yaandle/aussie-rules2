@@ -166,3 +166,7 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 
 ## Get-up hand-back (2026-12-12, `Tuning.RAGDOLL_GETUP_OWN_BLEND`)
 - [ ] Get tackled to the ground (a lunge from the side and a bump both) and watch the body as it hands over to the get-up. Pass = it stays exactly where it lies and rises out of that pose; no flip, slide or leg snap in the first third of a second. It used to jump up to half a metre and turn over in one frame (measured, three builds); set the switch false to compare.
+
+## Back and side gaits (2026-12-12, `Tuning.LOCO_SIDE_GAITS`, Builds 7 and 8)
+- [ ] Backpedal (take a mark, then stick back) and strafe (stick sideways with the body facing the ball) at a jog and a hard run: pass = the feet step with the body and don't slide, the trunk stays upright (it is 5 degrees forward), and the back foot doesn't reach out in front of the hips more than a jog's does (measured +0.27 m at 2.7 m/s; `LOCO_SIDE_BACK_PLANT` 0.15 brings it to +0.23, 0 to +0.18, at a little more slide). Say if the stepping looks too quick (3.5-4.5 steps a second at speed) or the blend in and out from a jog or a stop snaps. Set the switch false to compare.
+- [ ] Shepherd stance (LT held) in every direction, then forward-right: pass = a low wide stance with the arms out and quick steps, the hips steady (3 cm bob; forward diagonals bob about 14 cm and always did), feet not sliding; `LOCO_SIDE_SHEPHERD_DROP` (0.28 m) is the depth.

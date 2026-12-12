@@ -778,6 +778,167 @@ fixes that.
   the new blend's timing is the old one's, but whether it now looks right in play
   needs a look (`docs/PLAYTEST_CHECKLIST.md`).
 * The REACTING phase (knocks that keep the player standing) was not rendered.
-* A faster-stepping `run_back` / strafe clip (the skating), the walk's arm pose,
-  the sprint touchdown slip, and clips for celebration, pick-up, stumble, stun,
-  fend and juke (all procedural or borrowed) are still open.
+* A faster-stepping `run_back` / strafe clip (the skating): done, section 9.
+  The walk's arm pose, the sprint touchdown slip, and clips for celebration,
+  pick-up, stumble, stun, fend and juke (all procedural or borrowed) are still
+  open.
+
+## 9. Skating: back and side gaits (2026-12-12, `Tuning.LOCO_SIDE_GAITS`)
+
+Asked for after section 8: fix the skating (backpedal, strafe, the shepherd's
+moves, the turn on the spot if it comes with it). Builds 7 and 8 only; Build 6's
+clips stay as they are, they are the tackle sweep's baseline.
+
+### 9a. Cause
+
+`run_back`, `strafe_l` and `strafe_r` were Build 6's clips: the planted foot sweeps
+1.1 m/s under the hips. The body goes 3 m/s backpedalling and 4.2 m/s in the
+shepherd stance (LT held, any direction), and the blend gave those clips only
+36-50% weight at those speeds (the rest was idle), so the feet swept 0.4-0.5 m/s
+under a body doing 3-4.2 and slid at the body's own speed: slip 3.2-4.0 m/s on
+every back and side row, with the foot planter on or off. Raising the stride
+rate cannot cover a 3.4x gap (it stops at about 1.3x, a believable cadence).
+
+### 9b. What was built
+
+* **Clips** (`tools/blender/author_7thbuild_gaits.py`, run on both `.blend`s,
+  exported by `export_build.py`): `run_back`, `strafe_l`, `strafe_r` re-authored
+  with a 2.2-3.0 m/s design sweep at the 3 steps/s the phase lock gives every
+  gait, plus two NEW clips, `run_back_l` and `run_back_r` (the back diagonals,
+  2.8 m/s). Compared by content, the other 26 clips and every mesh, skin, node
+  and material in each `.glb` are unchanged. The model is the forward gaits' (the ball of
+  each foot sweeps back at the design speed while down) with the toes' heading
+  split from the travel direction (a backpedal's ankle sits behind the toe tip), a
+  `slope` and a `lift` so the foot neither lands nor leaves with speed over the turf,
+  and knees and thighs kept inside the ragdoll's joint stops (`--check` prints
+  them). Stride as the game measures it: `run_back` 2.24, `strafe` 2.81,
+  `run_back_l/r` 2.85 m/s at 3 steps/s; knee flexion 32-99 degrees.
+* **Blend layout** (`PlayerAnimation._side_geometry`, `_build_blend_space`): each
+  side clip sits at the blend point whose speed is its own sweep (sweep / 8.4 along
+  the direction it travels), so any point inside their ring is a barycentric mix
+  whose feet sweep exactly the body's speed (the weights of a clip at half its
+  anchor give half its stride, as the walk and jog do). Each clip is repeated out
+  to `LOCO_SIDE_HULL` (0.6) so a point past the ring is between two copies of one
+  clip and not projected onto a sprint diagonal, and past the ring the clips play
+  faster by how far out the point is (`_side_rate`, at most `LOCO_SIDE_MAX_RATE`
+  1.5, i.e. 4.5 steps/s).
+* **Planter** runs in every direction on these models (it was off backwards, 7e),
+  with its reach scaled by how straight back the blend points
+  (`LOCO_SIDE_BACK_PLANT` 0.3, `FootPlanter.reach_scale`), because held further a
+  foot ends up in front of the body (7e).
+* **Shepherd crouch** (`_crouch_on_ankles`). The old stance bends every leg by 32
+  degrees on top of the clip; on the new clips, which are already crouched, that was
+  a squat with 28 cm of hip bob. On these models the hips are lowered by a constant
+  `LOCO_SIDE_SHEPHERD_DROP` (0.28 m) and each leg is re-solved to the clip's own
+  ankle, spread outward (the planter's `_solve_leg`, new public `place_ankle`).
+* **Dev tools**: `anim_audit` has the shepherd rows (`shep_*`), speed, blend, stride
+  rate, backpedal-state share and hips-height columns, and `--noplant`.
+
+### 9c. Numbers (`anim_audit`, Build 8, planter on; Build 7 within 0.05 of these)
+
+Slip is the lowest sole point's speed while it is within 1.5 cm of the turf, so it
+counts the touchdown and lift-off frames too: jog 0.32, sprint 0.76 and cut 90
+0.75 m/s are what a clean gait scores, and none of those rows moved.
+
+| Row (m/s body speed) | Slip before | Slip after |
+|---|---|---|
+| backpedal (3.8, the audit's row, over the game's 3.0 cap) | 3.71 | 1.44 |
+| backpedal at 2.7 / 2.1 / 1.8 / 1.5 | 2.65 / 2.15 / 1.82 / 1.53 | 0.88 / 0.75 / 1.21 / 1.27 |
+| strafe left / right (3.9) | 3.23 / 3.24 | 0.99 / 0.93 |
+| back diagonal / back wide (3.9) | 3.76 / 3.76 | 1.16 / 1.14 |
+| shepherd back (4.2) | 4.03 | 0.97 |
+| shepherd left / right | 4.01 / 4.01 | 0.36 / 0.33 |
+| shepherd back-left / forward-right | 3.87 / 2.56 | 0.43 / 0.76 |
+| turn on the spot | 1.46 | 0.83 |
+| cut 180 | 1.73 | 0.84 |
+
+The last two are side effects (the planter is now live during the backpedal state
+they pass through). Every forward row (jog, sprint, start-stop, cut 90, weave, walk,
+pivot) has identical slip and pose statistics.
+
+* The residue is the swing foot, not the stance foot. Traced on the 1.8 m/s row:
+  the stance sole holds at 0.3-0.5 m/s, and the spikes are the swing foot skimming
+  within 1.5 cm of the turf for about 0.1 s a step at 3 m/s. The sprint has the same
+  spikes (p90 3.6). Straight back in the shepherd stance (4.2 m/s) needs a stride
+  rate of 1.87 and the cap is 1.5, so that row keeps 0.97.
+* Feet. The 7e fix held the feet within +-0.11 m of the hips because the clip barely
+  moved them; a foot that sweeps at the body's speed travels about half a metre
+  under it. Foot origin ahead of the hips, backpedal at 2.7 m/s: **-0.36 .. +0.27 m**
+  (jog: -0.72 .. +0.31; strafe +0.16). Both feet are no longer in front all the time,
+  but the front-most reach is bigger than 7e's. Trunk pitch is 5.5 degrees forward
+  (3.7 before). `LOCO_SIDE_BACK_PLANT` trades the two (reach / slip at 2.7 m/s):
+  0.3 +0.27 / 0.88, 0.15 +0.23 / 0.92, 0 +0.18 / 1.06; at 4.2 m/s straight back
+  0.3 +0.23 / 0.97, 0.15 +0.18 / 1.14, 0 +0.14 / 1.41. I kept 0.3: the 4 cm either
+  way is not something stills can judge, and slip is what was asked for.
+* Shepherd hips height (mean, range), before -> after: back 0.73 m (2.7 cm) -> 0.79
+  (2.8), left 0.75 (4.3) -> 0.71 (2.9), back-left 0.66 (3.9) -> 0.73 (2.9),
+  forward-right 0.71 (11.4) -> 0.74 (13.6). The forward diagonal is made of the
+  forward clips and wobbled before; it is 2 cm worse now (the strafe clip has some
+  weight there), not fixed. Standing is 1.15, jog 1.07.
+* Pop and counter-rotation on the new rows are the walk's and jog's: pop max 5-7 rad/s
+  (jog 8.2), chest counter 10-14 degrees (jog 20).
+* Stills (windowed, the game viewport only, 8 frames each from the front and the
+  side): shepherd left, back, back-left, forward-right, strafe and backpedal. Low wide
+  stance, arms out, hips at a steady height, feet on the turf, alternating steps, no
+  floating or penetration in the close-ups. Stills do not show whether it moves well.
+
+### 9d. Regression checks
+
+* `scenario_batch --compare`: Build 6 21 scenarios match, 0 notes. **Build 8 moved**
+  and its baseline (`tackle_sweep_8thbuild.json`) is rewritten: 35 changes beyond
+  tolerance, and 17 of the 21 scenarios have some changed number. The new layout puts
+  a little strafe and back weight on forward running with some sideways drift, which
+  changes the pose a ragdoll is built from, and the tackle is chaotic about that pose
+  (same as 8b). With the new clips but the switch off 4 scenarios move (9 changes; the
+  back and strafe clips play when a body is shoved backwards before it falls); the HEAD
+  clips with the switch off reproduce the old baseline exactly. `LOCO_SIDE_BACK_PLANT`
+  0, `LOCO_SIDE_MAX_RATE` 1 and the old planter condition each left 34-38 changes, and
+  the planter off altogether was worse (93, with a worse worst joint overshoot), so
+  none of them is the cause. **No outcome changed** (carrier down 17 of 20, tackler
+  down 11 of 12, as before). Worst cases: carrier spin 70.2 -> 80.8 (lunge_run_090
+  carrier 38.1 -> 80.8; Build 6's own worst is 82.3), hip-back 42.9 -> 41.8, joint
+  overshoot 27.1 -> 28.1; the other rows moved both ways (lunge_run_270 carrier spin
+  48.7 -> 33.4, lunge_stand_090 48.7 -> 24.4, lunge_jog_b30_090 27.1 -> 35.6,
+  bump_run_090 tackler 22.1 -> 29.3). That one row is worse; it is documented, not
+  reverted. Build 7 has no baseline; against HEAD, 40 rows moved and one outcome
+  changed (lunge_stand_090's tackler goes down: 10 -> 11).
+* `contact_sweep`, 45 cases (56 rows), idle-life seed pinned, both builds: the HEAD
+  clips with the switch off reproduce HEAD in 56 of 56 rows (so the harness is the
+  same); the new tree differs in 34 (Build 8) and 33 (Build 7) rows, the same tree
+  run twice in 0. No outcome or reaction kind changed in any case. Means over the
+  rows, Build 8 before -> after: spin 20.7 -> 20.8, pop 11.8 -> 11.3, waist 0.035
+  both, shift 0.106 -> 0.105; max twist 49 -> 62 (a mark row). The `mark` rows are
+  chaotic about the pose, as in 8b.
+* Cost: 36 players headless (crowd benchmark) 14.8 -> 15.0-15.1 ms a frame, +0.25 ms,
+  almost all of it the repeated clips in the blend space (without them 14.77);
+  windowed Full Game with 36 AI players, the switch on against off over three runs
+  each: 8.4 / 9.4 / 9.4 ms against 9.5 / 8.8 / 8.4, i.e. inside the run-to-run noise.
+* Config files (`user://*.cfg`) unchanged after the windowed runs.
+
+### 9e. Tried and dropped
+
+* More stride rate on the old clips: it needs 3.4x, a cadence nobody has.
+* The first cut of the clips landed and left the foot at the forward gaits' 75% of
+  its stance speed and skimmed the turf at lift-off, which the audit scores as slip;
+  `slope` and `lift` are the fix, found by six rounds of parameter sweeps with `--check`.
+* Diagonals made of `run_back` and the strafes alone: a back diagonal sat between
+  them at a weight that needed a stride rate above the cap. Hence `run_back_l/r`.
+* The old additive shepherd crouch on the new clips, then scaled down (0.5, 0.7, 0.9):
+  the hips rose unevenly and still bobbed 11-22 cm, because the drop that follows the
+  lowest foot varies with each footfall. Replaced by lowering the hips by a constant
+  and solving the legs to the ankles.
+* A planter that is off while going backwards (7e) is wrong for these clips: it left
+  the rows at 2-3 m/s. On is right, with its reach cut.
+
+### 9f. Not verified, and left
+
+* Whether it plays well. Nothing in motion was seen: the stepping cadence (3.5-4.5
+  steps/s at speed), whether the backpedal still reads as leaning back with the feet
+  reaching out in front (the number above is the thing to look at), whether the
+  shepherd's deeper crouch (hips 0.71-0.79 m) feels right, and the blend into and out
+  of these clips from a jog or a stop. See `docs/PLAYTEST_CHECKLIST.md`.
+* Straight-back shepherd at 4.2 m/s (0.97) is held by the rate cap; the turn on the
+  spot got better as a side effect and was not worked on.
+* Regrades, from the numbers and stills only, so provisional: backpedal B- -> B,
+  strafe C+ -> B, turn on the spot C+ -> B-; the shepherd stance was not graded
+  before and is B. Overall stays B+ until it has been played.
