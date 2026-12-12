@@ -646,3 +646,138 @@ no outcome moved); `tackle_sweep_8thbuild.json` rewritten. Build 6 unchanged.
 Still open and old: `run_back` skates (slip mean 3.7 m/s on both builds), because
 a 1.14 m/s shuffle is played at most 1.3x against a 3 m/s body; the fix is a
 faster-stepping clip, not a planter.
+
+## 8. Audit of the changes, how the builds look, and the get-up pop (2026-12-12)
+
+Asked for: audit the changes, review how the player model and the builds hold up
+in different situations and positions, grade how it looks. Method: the code
+review of commits `ec8e344`..`5ccc1bf`; the headless `anim_audit` tables (slip,
+pop, pose rows) and a new transition audit (every action entered from idle, jog
+and sprint on Builds 6, 7 and 8: fastest bone per frame, distance from the bind
+pose, hips jump); and stills rendered from the game viewport itself (a scratch
+scene, windowed, nothing else on screen) for 10 locomotion cases x 2 views, 17
+action clips x 2 views, 29 clips at their most extreme frame, the three builds
+from five angles, and seven real ragdoll tackles frame by frame. Stills cannot
+judge smoothness; that comes from the numbers.
+
+### 8a. Defects found in my own earlier work (all fixed)
+
+| Defect | Evidence | Fix |
+|---|---|---|
+| Foot planter kept its world-space lock through a teleport (a stoppage moving the player) | Idle player moved 20 m: feet stayed 1 m sideways at waist height (h 1.05 m), for good | `MAX_HOLD_DISTANCE` 0.7 m (longest real hold is 0.35 m): past it the planter resets. Feet +-0.16 m, h 0.08 m after |
+| Planter live on a diagonal backpedal (7e only caught the straight one) | `back_diag` feet +0.11..+0.22 m ahead of the hips | off while `is_backpedaling()` or moving backwards (`_going_back`, hysteresis -0.5/-0.2 m/s along the facing): -0.06..+0.06 m |
+| `anim_audit` "ankle moved" row was never filled | always 0 | filled: mean 0.04-0.11 m on the gaits, max 0.32 m (the reach cap; strafe sits at the cap all the time) |
+| `limb_sampling_always` and `accel_taper_off` (dev flags) were never reset | a Body Lab run would leak them into a match in the same process | `_exit_tree` resets them |
+| `Tuning.RAGDOLL_LIMB_HANDOFF` comment out of date | said a partial share was carried | corrected (share 1.0, all carried) |
+
+### 8b. The get-up hand-back pop: found, measured, fixed (`Tuning.RAGDOLL_GETUP_OWN_BLEND`)
+
+The pop was on the original list and never measured, because the skeleton
+poses a headless run reads are not the drawn ones (`get_bone_global_pose` is the
+pose BEFORE the simulator; the drawn pose has to be read inside
+`Skeleton3D.skeleton_updated`). In a windowed run it is plain:
+
+* Cause. `_begin_getup` moves the player so the get-up clip's lying frame sits
+  on the landed body. The simulator keeps a sleeping body's pose relative to the
+  skeleton and only refreshes it when a body wakes, so the move carried the whole
+  lying body with the player for the 0.3 s blend. The bodies themselves had not
+  moved (hips node and physics server agree to 0.1 mm).
+* Measured, 3 builds x 6 tackles (lunge run 0/90/180, lunge standing, bump, sling):
+  at the hand-over frame the hips jumped **0.16-0.54 m in 15 of 18 runs** (the
+  sling never lies down) and the whole body turned **89-178 degrees in one frame in
+  6 of 18** (it flipped over); in 7 of 18 it jumped again two frames later
+  (presumably a body waking and the simulator re-publishing its pose). 16 frames
+  past the hand-over had a bone moving > 40 degrees per frame.
+  Build 6 does it too, so it is not from the hinge fit or the limb hand-off.
+* Fix. `PlayerRagdoll` records the pose that was on screen when the fall ends
+  (`_snapshot_handback`: bodied bones from their bodies, the rest from the
+  animation, read before the player moves), sets the simulator's influence to 0,
+  and `apply_handback()` (called at the end of `PlayerAnimation._process`) blends
+  every bone from it to the clip with the same smoothstep over the same
+  `TACKLE_RAGDOLL_GETUP_BLEND`. Only the hips are tied to the world (re-expressed
+  in the moved skeleton's frame); every other bone is parent-relative, so the body
+  stays where it lay. The rotation blend keeps the way round that the first frame
+  chose (`Quaternion.slerp` re-picks the short way each frame, and a limb lying
+  nearly opposite the clip flipped sides in one frame: 126 degrees on Build 6).
+* After, same 18 runs: hips jump <= 0.008 m, mean bone turn <= 2.0 degrees
+  (fastest bone <= 9.6) in the hand-over frame, **0 frames past the hand-over
+  above 40 degrees/frame** (fastest anywhere after it: 33, one thigh swinging as
+  the blend fades, was 130), blend peak 4-22 degrees/frame (the clip's own speed).
+  Frames at -1, 0, +1, +2, +5, +12, +26 confirm it and the get-up itself is
+  unchanged. `scenario_batch --compare`
+  matches on Build 6 and Build 8 (21 scenarios, 0 notes: physics untouched).
+  The switch false restores the old ramp.
+* A bug in my own first version of this fix, found by tracing a contact-sweep
+  row and fixed. It wrote every bone's position, but only the hips' position is
+  keyed by any clip (18 bones, 18 rotation tracks, 1 position track, all three
+  builds), so the tree never rewrites the other 17 and the bodies' joint slack
+  stayed in the skeleton for good: **8-37 mm per bone**, measured 40 frames after
+  the hand-over on all six tackles on Builds 6 and 8 (an upper arm up to 3.7 cm off
+  its shoulder). Now only the hips' position is written: 0.0 mm at +4, +20 and +40
+  frames. The same trap waits for anything that writes a bone pose property over a
+  bone the tree does not key.
+* Contact sweep, 45 cases, seed pinned, switch on against off: 44 rows identical.
+  `hold from 0 degrees` differs for the pushing player (spin 18.4 to 18.5 rad/s,
+  pop 14.6 to 15.0, the worst frame at 0.97 s instead of 0.40 s). Traced to the
+  frame: with the switch on and no pose written the whole run is bit-identical to
+  the old ramp, and with the pose written the first thing to differ is the other
+  player's simulated body, 0.04 mm, a frame after the get-up starts, while the
+  getting-up player's bodies (asleep), capsule, ball and phases are identical. So
+  the only channel is the skeleton poses other code reads during the 0.3 s (they
+  are now the drawn ones), and the row is a chaotic amplification of it, not a worse
+  blend. A different but equally valid outcome; I did not chase which reader.
+* Tried and dropped: setting each body node's transform from the physics
+  server (nothing changed); calling `PhysicalBone3D._direct_state_changed` (not
+  exposed to scripts); waking the bodies for a tick (the displaced pose shows for
+  exactly one frame and then jumps back: a flash instead of a 0.3 s wrong pose).
+  The cache is refreshed in the physics callback, which always runs before the
+  script that moves the player, so no ordering of the move can avoid a frame.
+
+### 8c. Grades
+
+A = reads right and measures clean. B = good with a small flaw. C = acceptable, a
+visible flaw. D = wrong in some cases. F = broken. Build 8 (the default) unless
+stated; Builds 6 and 7 share the skeleton, clips and poses and differ in the
+numbers noted.
+
+| Situation | Grade | Evidence |
+|---|---|---|
+| Idle | A- | still, arms relaxed, shoulders level; feet +-0.16 m of the hips |
+| Walk | B | slip 0.09 m/s, clean cycle; the arms stay bent at the waist like hands-on-hips and look stiff beside the jog |
+| Jog | A- | slip 0.32 m/s; knee drive and arm swing read as a jog |
+| Sprint | A- | slip 0.76 m/s mean (p90 3.6 m/s, the touchdowns), strong lean, pumping arms; the playtest said it feels fine |
+| Start from rest | B+ | first steps read; taper softens the top-speed arrival |
+| Stop | B | winds down cleanly (slip 0.27); no braking plant or lean back, so it reads a little floaty |
+| Cut 90 / cut 180 | B+ / B | the body twists into the turn, no tearing; slip 0.75 / 1.73 m/s |
+| Turn on the spot | C+ | stepping turn, but slip is still 1.46 m/s |
+| Pivot | A- | slip 0.09 m/s |
+| Backpedal | B- | after 7e and 8a feet within +-0.11 m of the hips and upright; the clip still skates at 3.7 m/s (a 1.14 m/s shuffle on a 3 m/s body) |
+| Strafe | C+ | skates 3.2-3.8 m/s with the planter on or off; same cause |
+| Kick, hit-out | A- | full swing and follow-through, nothing pops |
+| Mark: safe, running | B+ | reads; hands arrive together |
+| Mark: aggressive | A- | real leap, overhead reach; the sharpest entry in the set (49 deg/frame as the arms snap up, still nowhere near the bind pose) |
+| Handball, bounce, misses | B | correct and compact, a little stiff |
+| Tackle grab / held / takedown | B / B / B+ | arms-forward holds, the kneel reads |
+| Sling, smother, smother dive | B / B / A- | sling folds over the carrier; the dive is the most committed pose |
+| Knocked back, tackled (canned falls) | B+ / B | fall and rise read; `tackled` exit is the fastest foot (40 deg/frame) |
+| Ragdoll tackle: contact and fall | B+ | bodies tangle believably; worst joint overshoot 27 degrees (ankles on landing) |
+| Ragdoll tackle: get-up | D -> B+ | the pop above; now continuous |
+| Transitions, all 51 x 3 builds | A | no T-pose flash (never nearer than 145 degrees to the bind pose), hips jump <= 0.15 m (the falls' own travel); fastest entry from sprint 35 deg/frame (legs crossfading into the action stance) |
+| Build 8 look | A- | sash, shoulders, calves; at close range the face reads as two dots |
+| Build 7 look | B | clean proportions, no sash, plainer |
+| Build 6 look | B- | boxy sleeve caps and thin legs; the baseline model, animation is the same |
+| Cost | A | planter ~36 us and limb sampling ~19 us per player (36 players within 7 m: +1.8 ms worst case); ragdoll ~8 us per body; the new blend runs for 0.3 s per fall |
+
+Overall: B+. The weakest rows are the ones that skate (strafe, backpedal, turn on
+the spot): the clips' stepping is too slow for the body speed, and no planter
+fixes that.
+
+### 8d. Not verified, and left
+
+* Smoothness and feel of anything in motion (stills and per-frame numbers only);
+  the new blend's timing is the old one's, but whether it now looks right in play
+  needs a look (`docs/PLAYTEST_CHECKLIST.md`).
+* The REACTING phase (knocks that keep the player standing) was not rendered.
+* A faster-stepping `run_back` / strafe clip (the skating), the walk's arm pose,
+  the sprint touchdown slip, and clips for celebration, pick-up, stumble, stun,
+  fend and juke (all procedural or borrowed) are still open.
