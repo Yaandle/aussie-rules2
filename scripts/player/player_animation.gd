@@ -741,6 +741,8 @@ func _process(delta: float) -> void:
 	_apply_stance_pose(delta)
 	_plant_feet(controller, delta)
 	_clamp_feet_to_ground()
+	if controller != null:
+		controller.apply_ragdoll_handback()
 	_update_ball_hold()
 	_sample_limb_motion(controller, delta)
 

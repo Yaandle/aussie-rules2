@@ -1555,6 +1555,13 @@ func sync_reaction_pose() -> void:
 		_ragdoll.ragdoll().sync_partial_nodes()
 
 
+## The get-up's blend out of the ragdoll pose, written over the bones after
+## PlayerAnimation's own passes (PlayerRagdoll.apply_handback).
+func apply_ragdoll_handback() -> void:
+	if _ragdoll != null and _ragdoll.phase() == PlayerRagdoll.Phase.GETTING_UP:
+		_ragdoll.apply_handback()
+
+
 ## How far a knock has moved `bone` off its animated pose (world), identity
 ## when no knock is on physics (PhysicsRagdoll.pose_offset).
 func reaction_offset(bone: StringName) -> Transform3D:

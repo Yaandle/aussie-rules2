@@ -1107,6 +1107,15 @@ const TACKLE_RAGDOLL_GETUP_MIN_TIME := 0.8      # s, unplaytested feel guess
 const TACKLE_RAGDOLL_GETUP_MAX_TIME := 1.3      # s, unplaytested feel guess — the headless sweep rarely settled before it
 const TACKLE_RAGDOLL_GETUP_SETTLED_SPEED := 0.8 # m/s, peak body speed
 const TACKLE_RAGDOLL_GETUP_BLEND := 0.3         # s
+# The get-up blend writes the bones itself (PlayerRagdoll.apply_handback)
+# instead of ramping the simulator's influence. When the hand-over moves the
+# player to line the clip up with the body, the simulator keeps showing its
+# last pose relative to the skeleton, so the whole lying body was carried
+# along with the player for the blend: up to 0.54 m and 178 degrees in the one
+# frame (measured on all three builds, docs/MOTOR_CONTROL_AUDIT.md §8). The
+# blend is the same smoothstep over the same time, so this is a correction and
+# not a feel change; false restores the old ramp.
+const RAGDOLL_GETUP_OWN_BLEND := true
 # Physics frames between building a player's ragdoll (first tackle only)
 # and switching it on — LESSONS.md's same-frame construction race.
 const TACKLE_RAGDOLL_BUILD_FRAMES := 2

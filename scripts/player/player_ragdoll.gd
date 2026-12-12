@@ -28,9 +28,11 @@ extends RefCounted
 ##                turned and placed so the get-up clip's own lying pose sits
 ##                on the ragdoll's (yaw from the spine's line along the
 ##                ground, position from the hips), the clip starts from its
-##                lying frame, and the simulator's influence ramps 1 -> 0 over
-##                Tuning.TACKLE_RAGDOLL_GETUP_BLEND — physics pose fading into
-##                the clip. A ragdoll that never went down (a stagger) does
+##                lying frame, and the physics pose fades into the clip over
+##                Tuning.TACKLE_RAGDOLL_GETUP_BLEND (apply_handback: the pose
+##                that was on screen when the fall ended, blended bone by bone
+##                into the clip; the simulator's own influence ramp can't do it,
+##                see there). A ragdoll that never went down (a stagger) does
 ##                the same into locomotion instead.
 ##   REACTING   — (2026-11-09) a knock that keeps the player on their feet:
 ##                only the upper body is simulated (PhysicsRagdoll's
@@ -63,6 +65,15 @@ var _push_left := 0.0
 var _time := 0.0
 var _blend := 0.0
 var _getup_state: StringName = &""
+## GETTING_UP's blend source: every bone's local pose as it was on screen when
+## the fall ended (bone index -> Transform3D), and the hips' world transform
+## then. See apply_handback().
+var _handback := {}
+## Per bone, last frame's rotation from the clip to the snapshot, kept in one
+## branch so the blend never changes which way round it goes.
+var _handback_rel := {}
+var _handback_hips := -1
+var _handback_hips_world := Transform3D.IDENTITY
 ## REACTING: the hit being taken (react()'s), how long it has run, and
 ## whether PENDING is waiting to start one rather than a fall.
 var _reaction := {}
@@ -194,6 +205,8 @@ func cancel() -> void:
 	_hold_tone = -1.0
 	_pending_reaction = false
 	_push_left = 0.0
+	_handback.clear()
+	_handback_rel.clear()
 	if _animation != null:
 		_animation.ragdoll_active = false
 
@@ -290,6 +303,10 @@ func _begin_getup() -> void:
 
 	var state: StringName = &"getup_face_down" if face_down else &"getup_face_up"
 	var info := _animation.getup_info(state) if _animation != null and down else {}
+	# Read before the player moves: the pose is recorded in the skeleton's old frame.
+	var own_blend := Tuning.RAGDOLL_GETUP_OWN_BLEND
+	if own_blend:
+		_snapshot_handback()
 	# Skeleton -> player-local: the rig node (height scale) and the
 	# skeleton's own 180° import fix-up.
 	var skel_to_player := _rig.transform * _rig.skeleton().transform
@@ -338,6 +355,9 @@ func _begin_getup() -> void:
 	elif _animation != null:
 		_animation.play_locomotion()
 	_blend = 0.0
+	if own_blend:
+		# From here the bones are written by apply_handback(), not the simulator.
+		_ragdoll.simulator.influence = 0.0
 	_phase = Phase.GETTING_UP
 
 
@@ -347,9 +367,90 @@ func _begin_getup() -> void:
 func _step_getting_up(delta: float) -> void:
 	_blend += delta
 	var t := clampf(_blend / Tuning.TACKLE_RAGDOLL_GETUP_BLEND, 0.0, 1.0)
-	_ragdoll.simulator.influence = 1.0 - smoothstep(0.0, 1.0, t)
+	if not Tuning.RAGDOLL_GETUP_OWN_BLEND:
+		_ragdoll.simulator.influence = 1.0 - smoothstep(0.0, 1.0, t)
 	if t >= 1.0:
 		cancel()
+
+
+## The pose on screen when the fall ends, kept for apply_handback(): each
+## bone's local pose as the simulator was showing it (a body's bone is where its
+## body is, the rest follow the animation), and the hips' world transform. Call
+## BEFORE the player is moved for the get-up, while the skeleton is still in the
+## frame the bodies were drawn in. Bones come parent before child.
+func _snapshot_handback() -> void:
+	_handback.clear()
+	_handback_rel.clear()
+	var skeleton := _rig.skeleton()
+	var to_skeleton := skeleton.global_transform.affine_inverse()
+	var global_pose := {}
+	for i in skeleton.get_bone_count():
+		var parent := skeleton.get_bone_parent(i)
+		var body: PhysicalBone3D = _ragdoll.bodies.get(skeleton.get_bone_name(i))
+		var local: Transform3D
+		var global: Transform3D
+		if body != null:
+			global = to_skeleton * (body.global_transform * body.body_offset.affine_inverse())
+			local = (global_pose[parent] as Transform3D).affine_inverse() * global if parent >= 0 else global
+		else:
+			local = skeleton.get_bone_pose(i)
+			global = (global_pose[parent] as Transform3D) * local if parent >= 0 else local
+		global_pose[i] = global
+		_handback[i] = local
+	_handback_hips = skeleton.find_bone("Hips")
+	_handback_hips_world = skeleton.global_transform * (global_pose[_handback_hips] as Transform3D)
+
+
+## GETTING_UP's blend, written over the bones every frame (PlayerAnimation calls
+## it after its own passes, where the simulator used to sit): each bone eases
+## from the pose it was drawn with when the fall ended to the get-up clip, by the
+## same smoothstep over TACKLE_RAGDOLL_GETUP_BLEND the simulator's influence ramp
+## used.
+##
+## The ramp can't be used because of the player move in _begin_getup. The
+## simulator keeps the sleeping bodies' pose relative to the skeleton and only
+## refreshes it when a body wakes, so moving the player carried the whole lying
+## body with it for the blend (or until a body woke): 0.5 m and up to 178 degrees
+## in the one frame, measured on all three builds. Here only the hips are tied to
+## the world (re-expressed in the skeleton's new frame); every other bone is
+## relative to its parent, so the pose stays where the body lay.
+func apply_handback() -> void:
+	if _phase != Phase.GETTING_UP or _handback.is_empty():
+		return
+	var weight := 1.0 - smoothstep(0.0, 1.0, clampf(_blend / Tuning.TACKLE_RAGDOLL_GETUP_BLEND, 0.0, 1.0))
+	if weight <= 0.0:
+		return
+	var skeleton := _rig.skeleton()
+	for i: int in _handback:
+		var from: Transform3D = _handback[i]
+		if i == _handback_hips:
+			var in_skeleton := skeleton.global_transform.affine_inverse() * _handback_hips_world
+			var parent := skeleton.get_bone_parent(i)
+			from = skeleton.get_bone_global_pose(parent).affine_inverse() * in_skeleton if parent >= 0 else in_skeleton
+			# Only the hips' position is written. It is the one position any clip keys,
+			# so the tree rewrites it every frame; the tree never writes the others, so
+			# whatever is put there stays for good. The first version wrote them all and
+			# left the bodies' joint slack in the skeleton (8-37 mm per bone, measured
+			# 40 frames later), a bone-length error that never went away.
+			skeleton.set_bone_pose_position(i, skeleton.get_bone_pose_position(i).lerp(from.origin, weight))
+		# Quaternion.slerp takes the short way round every frame, so a limb that
+		# lay almost opposite the clip's pose (a leg folded up against one
+		# straightened out) flips sides in a single frame when the clip moves it
+		# past the half-turn: 126 degrees in one frame on Build 6, measured. Keep
+		# the way round the first frame picked instead.
+		var clip := skeleton.get_bone_pose_rotation(i)
+		var rel := clip.inverse() * from.basis.orthonormalized().get_rotation_quaternion()
+		if _handback_rel.has(i):
+			if rel.dot(_handback_rel[i] as Quaternion) < 0.0:
+				rel = -rel
+		elif rel.w < 0.0:
+			rel = -rel
+		_handback_rel[i] = rel
+		var axis := Vector3(rel.x, rel.y, rel.z)
+		if axis.length_squared() > 1e-10:
+			var turn := 2.0 * acos(clampf(rel.w, -1.0, 1.0))
+			clip = clip * Quaternion(axis.normalized(), turn * weight)
+		skeleton.set_bone_pose_rotation(i, clip)
 
 
 func _start_reacting() -> void:
