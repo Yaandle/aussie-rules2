@@ -119,6 +119,16 @@ Armature and actions and a generated skin.
 every clip looking for skin through cloth, and `export_build.py` writes
 `assets/characters/7thbuild.glb`. See `docs/BUILD7_MODEL.md`.
 
+`author_7thbuild_gaits.py` authors the locomotion clips of Builds 7 and 8
+(walk, jog, run and its diagonals, and the back and side gaits run_back,
+strafe_l/r, run_back_l/r) from a parametric running model, run on each
+`.blend` (`blender assets/blender/8thbuild.blend --background --python
+tools/blender/author_7thbuild_gaits.py -- run_back strafe_l strafe_r
+run_back_l run_back_r`, `--check` prints what the game will see, `--no-save`
+tries a change without writing the file), then `export_build.py` and a Godot
+`--import`. A new clip needs an entry in `export_build.py`'s `CLIP_RENAME`.
+`docs/MOTOR_CONTROL_AUDIT.md` section 9 has the parameters' meaning.
+
 ## Bone names
 
 `export_fifthbuild.py`'s `BONE_RENAME` dict maps this rig's own bone names

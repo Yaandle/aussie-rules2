@@ -83,6 +83,9 @@ CLIP_RENAME = {
 	"run_back": "run_back",
 	"strafe_l": "strafe_l",
 	"strafe_r": "strafe_r",
+	# The back diagonals (author_7thbuild_gaits.py SIDE_GAITS).
+	"run_back_l": "run_back_l",
+	"run_back_r": "run_back_r",
 	"run_fwd_l": "run_fwd_l",
 	"run_fwd_r": "run_fwd_r",
 	"tackle_grab": "tackle_grab",
