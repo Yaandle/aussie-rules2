@@ -3007,9 +3007,10 @@ const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
 const RAGDOLL_HINGE_FIT_MARGIN := 4.0
 ## Limb velocity at the hand-off: a ragdoll's bodies start with the velocity
 ## and spin their animated limbs had (relative to the hips), not all at the
-## player's velocity with no spin, so a swinging leg doesn't stop dead. Spin is
-## capped, and only a share is carried (the pose is also being fitted to the
-## joints). Builds 7 and 8 only; unplaytested feel guesses.
+## player's velocity with no spin, so a swinging leg doesn't stop dead. All of
+## it is carried (SHARE 1.0: shares of 0.3-0.8 were no better in the sweep, see
+## MOTOR_CONTROL_AUDIT 7b), capped in spin and in speed against the hips.
+## Builds 7 and 8 only; unplaytested feel guesses.
 const RAGDOLL_LIMB_HANDOFF := true
 const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild"]
 const RAGDOLL_LIMB_HANDOFF_RANGE := 7.0      ## m to the nearest opponent to sample at all

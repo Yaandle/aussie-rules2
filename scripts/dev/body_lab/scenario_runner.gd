@@ -170,6 +170,14 @@ var _reported := false
 var _scale := 1.0
 
 
+## These two are process-wide switches for the lab's comparisons; put them back
+## when the lab closes, so a match played afterwards in the same session isn't
+## running without the taper and sampling limb motion for everyone.
+func _exit_tree() -> void:
+	PlayerAnimation.limb_sampling_always = false
+	PlayerController.accel_taper_off = false
+
+
 func _ready() -> void:
 	# The other player is placed at the contact, so nobody is "near" before it.
 	PlayerAnimation.limb_sampling_always = true

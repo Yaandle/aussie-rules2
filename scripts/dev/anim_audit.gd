@@ -52,6 +52,11 @@ var MOVES := [
 	["pivot", 4.4, 0.3, func(t): return [Vector3.ZERO, 0.0, Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(110.0) * floorf(t / 1.1))]],
 	# Back-pedalling: the body faces forward, the stick goes back.
 	["backpedal", 2.4, 0.4, func(_t): return [Vector3.BACK, 0.6, Vector3.FORWARD]],
+	# Facing forward, the stick sideways and diagonally back (planter and strafe checks).
+	["strafe_l", 3.0, 0.6, func(_t): return [Vector3.LEFT, 0.6, Vector3.FORWARD]],
+	["strafe_r", 3.0, 0.6, func(_t): return [Vector3.RIGHT, 0.6, Vector3.FORWARD]],
+	["back_diag", 3.0, 0.6, func(_t): return [(Vector3.BACK + Vector3.LEFT * 1.0).normalized(), 0.6, Vector3.FORWARD]],
+	["back_wide", 3.0, 0.6, func(_t): return [(Vector3.BACK * 0.45 + Vector3.RIGHT).normalized(), 0.6, Vector3.FORWARD]],
 	["walk", 5.0, 2.0, func(_t): return [Vector3.FORWARD, Tuning.GAIT_WALK]],
 ]
 
@@ -173,6 +178,9 @@ func _bone_world(bone: StringName) -> Transform3D:
 
 
 func _sample(delta: float, steady: bool) -> void:
+	var foot_planter := (_player.get_node("PlayerAnimation") as PlayerAnimation).get_foot_planter()
+	if foot_planter != null:
+		(_rows.moved as Array).append(maxf(foot_planter.last_moved[0], foot_planter.last_moved[1]))
 	var body := _player.global_basis.orthonormalized()
 	var to_body := body.inverse()
 	# Planted-sole slip, in the world: heel, ball and toe along the foot

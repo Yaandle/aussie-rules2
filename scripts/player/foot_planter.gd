@@ -62,6 +62,10 @@ const LEG_STRETCH := 0.985
 const PULL_CAP := 2.5
 const SWING_LIFT := 0.07            ## m, peak height of a turning step
 const MIN_OFFSET := 0.002           ## m: nothing to do under this
+## Most a held foot can be from the clip's own foot (m) before the hold is
+## taken as stale (a teleport), not a turn or a stride. The longest real one is
+## a held foot after the hardest turn a step takes to answer: ~0.35 m.
+const MAX_HOLD_DISTANCE := 0.7
 
 var _bones: Array = []              ## per leg: [upper, lower, foot, upper's parent]
 var _ready_bones := false
@@ -152,6 +156,18 @@ func update(skeleton: Skeleton3D, body: Node3D, yaw: float, speed: float, settle
 		_stationary_targets(skeleton, body, yaw, delta, clip_world, targets, wants, ground, body_pos)
 	else:
 		_moving_targets(delta, clip_world, sole, sole_h, sole_k, sole_pts, targets, wants)
+	# A hold this far from where the clip has the foot can't be a turn or a
+	# stride: the body was teleported (a stoppage put the player somewhere
+	# else) or shoved a long way, and the locks are still on the old spot. Drop
+	# them and show the clip; the next frame takes a fresh stance. Without this
+	# a stood-still player teleported 20 m kept both feet pinned to the old
+	# place, legs stretched out sideways at waist height, until they moved.
+	for i in 2:
+		if wants[i]:
+			var away: Vector3 = targets[i] - clip_world[i]
+			if Vector2(away.x, away.z).length() > MAX_HOLD_DISTANCE:
+				reset()
+				return
 	for i in 2:
 		last_moved[i] = 0.0
 		if not wants[i]:
