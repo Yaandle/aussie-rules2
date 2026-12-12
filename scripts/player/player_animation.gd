@@ -151,7 +151,12 @@ const HIPS_TRACK := ^"Skeleton3D:Hips"
 ## up to STRIDE_BACK_MAX_RATE. Unplaytested feel guesses.
 const GAIT_NODE := &"gait"
 const STRIDE_NODE := &"stride"
-const STRIDE_CLIPS: Array[StringName] = [&"walk", &"jog_fwd", &"run_fwd", &"run_back"]
+const STRIDE_CLIPS: Array[StringName] = [&"walk", &"jog_fwd", &"run_fwd", &"run_back", &"strafe_l", &"strafe_r",
+	&"run_back_l", &"run_back_r"]
+## The back and side clips of "Back and side gaits" with the way each travels
+## (degrees off dead ahead, + left), in order round the back from the left.
+const SIDE_CLIPS := [[&"strafe_l", 90.0], [&"run_back_l", 135.0], [&"run_back", 180.0], [&"run_back_r", -135.0],
+	[&"strafe_r", -90.0]]
 const STRIDE_CADENCE := Vector2(3.4, 5.2)
 const STRIDE_CADENCE_LIMITS := Vector2(1.8, 5.8)
 const STRIDE_MIN_RATE := 0.85
@@ -191,7 +196,7 @@ const STRIDE_SAMPLE_STEP := 1.0 / 60.0
 ## to speed by the stride rate anyway. idle has no stride and keeps its own
 ## slow loop.
 const PHASE_LOCK_CLIPS: Array[StringName] = [&"walk", &"jog_fwd", &"run_fwd", &"run_back", &"strafe_l",
-	&"strafe_r", &"run_fwd_l", &"run_fwd_r"]
+	&"strafe_r", &"run_fwd_l", &"run_fwd_r", &"run_back_l", &"run_back_r"]
 const PHASE_LOCK_REFERENCE := &"jog_fwd"
 const PHASE_LOCK_SAMPLE_RATE := 60.0
 
@@ -446,6 +451,14 @@ static var _stride_cache := {}
 static var _phase_lock_cache := {}
 var _strides := {}
 var _stride_rate := 1.0
+## See "Back and side gaits": this rig's model has them (Tuning.LOCO_SIDE_GAITS).
+var _side_gaits := false
+## Where each SIDE_CLIPS clip sits in the blend space (its authored ground speed
+## along its own direction, over SPRINT_SPEED), and the lines between
+## neighbouring points as [outward unit normal, distance from the origin], with
+## the two upright edges that run forward from the strafes. See _side_gauge.
+var _side_points: Array[Vector2] = []
+var _side_edges: Array = []
 
 ## See "Drive lean". -1 when the gait clips don't all animate LEAN_BONE
 ## (the tree wouldn't overwrite it each frame, so the lean would pile up).
@@ -541,6 +554,8 @@ func _ready() -> void:
 
 	_player.add_animation_library(&"", _build_merged_library())
 	_strides = _measure_strides()
+	_side_gaits = _side_gaits_for_model()
+	_side_geometry()
 	_lean_bone = _find_lean_bone()
 	_carry_layer = _player.has_animation(CARRY_CLIP)
 	_grip = _measure_grip()
@@ -608,6 +623,15 @@ func _stride_rate_for(speed: float) -> float:
 	if _strides.is_empty() or reach < 0.0001:
 		return 1.0
 	reach = minf(reach, 1.0)
+	# See "Back and side gaits": from 45 degrees off dead ahead round to
+	# straight back the rate comes from the back and strafe clips, handed over
+	# smoothly across the 45 so a heading swinging through it doesn't jump the
+	# cadence.
+	var side_share := 0.0
+	if _side_gaits:
+		side_share = _side_share()
+		if side_share >= 1.0:
+			return lerpf(1.0, _side_rate(), clampf(reach / STRIDE_FADE, 0.0, 1.0))
 	# The ground speed and cadence the blend is showing, from the clips at
 	# its anchors: idle -> jog_fwd covers no ground at one end and the jog's
 	# at the other, jog_fwd -> run_fwd in between, run_back going backwards.
@@ -615,7 +639,7 @@ func _stride_rate_for(speed: float) -> float:
 	# leaves the body's speed, and so the rate, much where it was.
 	var authored := 0.0
 	var cadence := 0.0
-	var backwards := _blend.y < -absf(_blend.x)
+	var backwards := _blend.y < -absf(_blend.x) and not _side_gaits
 	if backwards:
 		var back: Dictionary = _strides.get(&"run_back", {})
 		authored = reach * float(back.get("speed", 0.0))
@@ -649,7 +673,109 @@ func _stride_rate_for(speed: float) -> float:
 		STRIDE_CADENCE_LIMITS.x, STRIDE_CADENCE_LIMITS.y)
 	var floor_rate := STRIDE_MIN_RATE_WITH_WALK if _strides.has(WALK_CLIP) else STRIDE_MIN_RATE
 	var rate := clampf(speed / authored, floor_rate, maxf(steps / cadence, floor_rate))
-	return lerpf(1.0, rate, clampf(reach / STRIDE_FADE, 0.0, 1.0))
+	var fade := clampf(reach / STRIDE_FADE, 0.0, 1.0)
+	if side_share <= 0.0:
+		return lerpf(1.0, rate, fade)
+	return lerpf(lerpf(1.0, rate, fade), lerpf(1.0, _side_rate(), fade), side_share)
+
+
+## ── Back and side gaits (Tuning.LOCO_SIDE_GAITS) ──────────────────────
+## A stance foot has to sweep back under the hips at the body's speed or it
+## skates. The forward gaits get that from the stride rate; going backwards or
+## sideways the clips were Build 6's, whose foot sweeps 1.1 m/s under a body
+## doing 3-4.2, and the blend only gave them 36-50% weight (the rest idle), so
+## the feet slid at the body's own speed (anim_audit slip 3.2-4.0 m/s). Builds
+## 7 and 8 now have back and side clips authored with a 2.2-2.9 m/s sweep
+## (SIDE_CLIPS: the strafes, run_back and the two back diagonals), and:
+##  - each sits in the blend space at the speed its foot sweeps, along the
+##    direction it travels, so any blend position inside their ring sweeps the
+##    body's speed at the clip's own cadence (the barycentric weights of a
+##    clip at half its anchor give half its sweep, as the walk and jog do);
+##  - each is repeated out to LOCO_SIDE_HULL so a point past the ring is
+##    between two copies of one clip, not projected onto a sprint diagonal;
+##  - past the ring the clips are played faster by how far out the point is
+##    (_side_rate), up to LOCO_SIDE_MAX_RATE;
+##  - the foot planter runs going backwards too, with its reach cut so a
+##    held foot doesn't end up in front of the body;
+##  - the shepherd's crouch is the clips' own pose with the hips lowered and
+##    the legs solved back to their ankles (_crouch_on_ankles).
+## True where this model's back and side clips are the stride-matched ones:
+## the model is listed and every SIDE_CLIPS clip measured.
+func _side_gaits_for_model() -> bool:
+	if not Tuning.LOCO_SIDE_GAITS or not Tuning.LOCO_SIDE_GAIT_MODELS.has(_model_key()):
+		return false
+	for clip: Array in SIDE_CLIPS:
+		if not _strides.has(clip[0]):
+			return false
+	return true
+
+
+## Lays the SIDE_CLIPS out in the blend space. A clip sits at the speed its
+## planted foot sweeps at (its authored ground speed, scaled by the rig like
+## the stride rate is, over SPRINT_SPEED) along the direction it travels, so
+## any blend position inside the ring of them (a share of two clips, the rest
+## idle) sweeps exactly the body's speed at the clips' own cadence.
+func _side_geometry() -> void:
+	_side_points.clear()
+	_side_edges.clear()
+	if not _side_gaits:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var rig_scale := skeleton.global_basis.get_scale().x if skeleton != null else 1.0
+	for clip: Array in SIDE_CLIPS:
+		var radius := float((_strides[clip[0]] as Dictionary).get("speed", 0.0)) * rig_scale / Tuning.SPRINT_SPEED
+		var angle := deg_to_rad(float(clip[1]))
+		_side_points.append(Vector2(-sin(angle), cos(angle)) * radius)
+	# The ring's edges, each with its normal turned away from the origin...
+	for i in _side_points.size() - 1:
+		var a := _side_points[i]
+		var b := _side_points[i + 1]
+		var normal := Vector2((b - a).y, -(b - a).x).normalized()
+		if normal.dot(a) < 0.0:
+			normal = -normal
+		if normal.dot(a) > 0.001:
+			_side_edges.append([normal, normal.dot(a)])
+	# ...and the two upright edges forward from the strafes, past which a
+	# sideways-and-forward blend is on the strafes' own anchors.
+	_side_edges.append([Vector2.LEFT, -_side_points[0].x])
+	_side_edges.append([Vector2.RIGHT, _side_points[_side_points.size() - 1].x])
+
+
+## How far out a blend position is through the ring of back and side clips:
+## 1 on it, 2 twice as far. The Minkowski gauge of the ring's polygon, which
+## for a convex one is the largest of its edges' ratios. Zero going straight
+## ahead.
+func _side_gauge(at: Vector2) -> float:
+	var out := 0.0
+	for edge: Array in _side_edges:
+		out = maxf(out, at.dot(edge[0] as Vector2) / float(edge[1]))
+	return out
+
+
+## The stride rate for a blend position that is backwards or more sideways
+## than forwards. Inside the ring of clips the weights already give the body's
+## speed, so the rate is 1; outside it (clamped to full weight) the feet are
+## short by how far out the point is, which is how much faster the clips must
+## turn over. Capped (LOCO_SIDE_MAX_RATE) like the forward gaits' cadence: past
+## it the feet are left to skate a little.
+func _side_rate() -> float:
+	return clampf(_side_gauge(_blend), 1.0, Tuning.LOCO_SIDE_MAX_RATE)
+
+
+## 0 going forward, 1 backwards or sideways, handed over across the 45 degree
+## line (see _stride_rate_for).
+func _side_share() -> float:
+	return smoothstep(-0.25, 0.25, (absf(_blend.x) - _blend.y) / maxf(_blend.length(), 0.0001))
+
+
+## 0..1: how much of the pose the back and side clips are. They are crouched
+## already (hips 10-15 cm down, knees bent past 90 at the deepest), so the
+## shepherd's crouch on them is done another way (_crouch_on_ankles): the
+## added bend on top of them was a squat with the hips bobbing 28 cm a stride.
+func _side_weight() -> float:
+	if not _side_gaits:
+		return 0.0
+	return _side_share() * clampf(_side_gauge(_blend), 0.0, 1.0)
 
 
 func _update_lean(speed: float, delta: float) -> void:
@@ -1211,7 +1337,8 @@ func _apply_stance_pose(delta: float) -> void:
 	var forward := (to_skeleton * -body.global_basis.z).normalized()
 
 	if _shepherd > 0.01:
-		var bend := Tuning.SHEPHERD_CROUCH_DEG * _shepherd
+		var on_side_gait := _side_weight()
+		var bend := Tuning.SHEPHERD_CROUCH_DEG * _shepherd * (1.0 - on_side_gait)
 		var legs_ok := true
 		for bone_name: StringName in [&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"RightUpperLeg",
 				&"RightLowerLeg", &"RightFoot", &"Hips"]:
@@ -1235,9 +1362,10 @@ func _apply_stance_pose(delta: float) -> void:
 			# about `forward` (a positive turn swings a hanging bone toward
 			# the body's left) and the foot turned back level.
 			var spread := Tuning.SHEPHERD_STANCE_SPREAD_DEG * _shepherd * _stance_speed_share(body)
-			if spread > 0.01:
+			var spread_by_thigh := spread * (1.0 - on_side_gait)
+			if spread_by_thigh > 0.01:
 				for pair: Array in [[&"Left", 1.0], [&"Right", -1.0]]:
-					var turn := deg_to_rad(spread * float(pair[1]))
+					var turn := deg_to_rad(spread_by_thigh * float(pair[1]))
 					_turn_bone(skeleton, int(_stance_bones[StringName(String(pair[0]) + "UpperLeg")]), Quaternion(forward, turn))
 					_turn_bone(skeleton, int(_stance_bones[StringName(String(pair[0]) + "Foot")]), Quaternion(forward, -turn))
 			var hips := int(_stance_bones[&"Hips"])
@@ -1247,6 +1375,8 @@ func _apply_stance_pose(delta: float) -> void:
 				var drop := _lowest_foot(skeleton, up_axis) - before
 				if drop > 0.0:
 					skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips) - up_axis * drop)
+			if on_side_gait > 0.01:
+				_crouch_on_ankles(skeleton, up_axis, right, on_side_gait * _shepherd, spread * on_side_gait)
 		var spine := int(_stance_bones[&"Spine"])
 		if spine >= 0:
 			_turn_bone(skeleton, spine, Quaternion(right, -deg_to_rad(Tuning.SHEPHERD_LEAN_DEG * _shepherd)))
@@ -1283,6 +1413,30 @@ func _apply_stance_pose(delta: float) -> void:
 					continue
 				var full := Quaternion(now.normalized(), aim)
 				_turn_bone(skeleton, chain[link], Quaternion.IDENTITY.slerp(full, _shepherd))
+
+
+## The shepherd's crouch and wider stance over the back and side clips: the
+## hips go down by LOCO_SIDE_SHEPHERD_DROP (scaled by `share`), each foot goes
+## `spread_deg` outward (the angle the thigh-turn spread would have turned the
+## leg, as a distance), and each leg is solved to its ankle. The feet keep the
+## stride they were authored with and the hips come down by the same amount all
+## the way round it. The additive bend and thigh turn (_apply_stance_pose)
+## lower the hips by whatever the lowest foot's rise is, which on a stepping
+## clip changes with every footfall.
+func _crouch_on_ankles(skeleton: Skeleton3D, up_axis: Vector3, right: Vector3, share: float, spread_deg: float) -> void:
+	var hips := int(_stance_bones[&"Hips"])
+	var ankles: Array[Vector3] = []
+	for pair: Array in [[&"Left", -1.0], [&"Right", 1.0]]:
+		var thigh := skeleton.get_bone_global_pose(int(_stance_bones[StringName(String(pair[0]) + "UpperLeg")])).origin
+		var ankle := skeleton.get_bone_global_pose(int(_stance_bones[StringName(String(pair[0]) + "Foot")])).origin
+		var out := right * float(pair[1]) * thigh.distance_to(ankle) * sin(deg_to_rad(spread_deg))
+		ankles.append(skeleton.global_transform * (ankle + out))
+	# In the skeleton's own units, which already carry the character's size.
+	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips) - up_axis * Tuning.LOCO_SIDE_SHEPHERD_DROP * share)
+	if _planter == null:
+		_planter = FootPlanter.new()
+	for leg in 2:
+		_planter.place_ankle(skeleton, leg, ankles[leg])
 
 
 ## 0..1: the body's flat speed against the shepherd's (the stance widens
@@ -1396,7 +1550,7 @@ func _plant_feet(controller: PlayerController, delta: float) -> void:
 	var live := plant_feet and Tuning.FOOT_PLANT_ENABLED and controller != null and _rig != null \
 		and not ragdoll_active and not _lod_manual and current_state() == LOCOMOTION_STATE \
 		and not controller.is_ragdolled() and not _spin_yaw_set \
-		and not _blend.y < -absf(_blend.x) and not controller.is_backpedaling() and not _going_back(controller) \
+		and (_side_gaits or (not _blend.y < -absf(_blend.x) and not controller.is_backpedaling() and not _going_back(controller))) \
 		and Tuning.FOOT_PLANT_MODELS.has(_model_key())
 	if not live:
 		if _planter != null:
@@ -1415,6 +1569,9 @@ func _plant_feet(controller: PlayerController, delta: float) -> void:
 	if _planter == null:
 		_planter = FootPlanter.new()
 	var speed := Vector2(controller.velocity.x, controller.velocity.z).length()
+	# See "Back and side gaits": going backwards the feet are held only a little.
+	var going_back := clampf(-_blend.y / maxf(_blend.length(), 0.001), 0.0, 1.0) if _side_gaits else 0.0
+	_planter.reach_scale = lerpf(1.0, Tuning.LOCO_SIDE_BACK_PLANT, going_back)
 	_planter.update(skeleton, controller, controller.global_rotation.y, speed, _blend.length(), delta)
 
 
@@ -2251,6 +2408,13 @@ func _build_locomotion() -> AnimationNodeBlendTree:
 	return tree
 
 
+static func _is_side_clip(clip: StringName) -> bool:
+	for entry: Array in SIDE_CLIPS:
+		if entry[0] == clip:
+			return true
+	return false
+
+
 func _build_blend_space() -> AnimationNodeBlendSpace2D:
 	var space := AnimationNodeBlendSpace2D.new()
 	space.min_space = Vector2(-1.0, -1.0)
@@ -2268,9 +2432,24 @@ func _build_blend_space() -> AnimationNodeBlendSpace2D:
 	space.x_label = "strafe"
 	space.y_label = "forward"
 	for point: Array in BLEND_POINTS:
+		if _side_gaits and _is_side_clip(point[1] as StringName):
+			continue
 		var clip := AnimationNodeAnimation.new()
 		clip.animation = point[1] as StringName
 		space.add_blend_point(clip, point[0] as Vector2)
+	if _side_gaits:
+		# See "Back and side gaits": the clips sit at their own speed...
+		for i in SIDE_CLIPS.size():
+			var clip := AnimationNodeAnimation.new()
+			clip.animation = SIDE_CLIPS[i][0] as StringName
+			space.add_blend_point(clip, _side_points[i])
+		# ...and again out to the top speed, so a point past an anchor is
+		# between two copies of one clip instead of projected onto the nearest
+		# edge of the hull (which at 4.2 m/s sideways was a sprint diagonal).
+		for i in SIDE_CLIPS.size():
+			var again := AnimationNodeAnimation.new()
+			again.animation = SIDE_CLIPS[i][0] as StringName
+			space.add_blend_point(again, _side_points[i].normalized() * Tuning.LOCO_SIDE_HULL)
 	if _player.has_animation(WALK_CLIP):
 		var walk := AnimationNodeAnimation.new()
 		walk.animation = WALK_CLIP

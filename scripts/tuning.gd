@@ -3006,6 +3006,50 @@ const FOOT_PLANT_STEP_TIME := 0.22
 const FOOT_PLANT_MAX_DISTANCE := 28.0
 
 
+# ── Back and side gaits (2026-12-12, MOTOR_CONTROL_AUDIT section 9) ──────
+# The backpedal and the strafes skated at the body's own speed (anim_audit
+# slip 3.2-4.0 m/s, the worst rows of the 2026-12-12 audit): Build 7 and 8
+# had inherited Build 6's run_back and strafe clips, whose planted foot sweeps
+# 1.1 m/s under a body doing 3-4.2 m/s, and the blend gave them weight 0.36-0.5
+# at those speeds (the rest was idle). The clips are re-authored
+# (tools/blender/author_7thbuild_gaits.py: run_back, strafe_l/r and the two
+# back diagonals run_back_l/r, a planted foot sweeping 2.2-2.9 m/s at the 3
+# steps/s the phase lock gives every gait). With the switch on,
+# PlayerAnimation puts each of those clips at the speed its foot sweep
+# matches (its blend anchor, so below that speed the weight, and with it the
+# step length, scales with speed exactly as the walk and jog do), repeats it
+# further out so a shepherd's 4.2 m/s doesn't blend in the sprint diagonals,
+# and above it plays the clip faster (the stride rate) up to
+# LOCO_SIDE_MAX_RATE: a backpedal at BACKPEDAL_SPEED turns over ~4 steps a
+# second, a real one's cadence. The foot planter runs in every direction
+# (it was off backwards), and the shepherd's crouch over these clips is done
+# by solving the legs to the clips' own ankles (LOCO_SIDE_SHEPHERD_DROP).
+# Builds 7 and 8 only: Build 6's clips are the tackle sweep's baseline.
+# Unplaytested feel guesses; the switch turns it all off.
+const LOCO_SIDE_GAITS := true
+const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+## Most the back and side clips are played faster than authored (cadence of
+## 3 steps/s x this): 1.5 is 4.5 steps/s, a quick backpedal or side shuffle.
+const LOCO_SIDE_MAX_RATE := 1.5
+## Blend distance (x SPRINT_SPEED m/s) out to which each clip is repeated
+## along its axis, past its own anchor: just over SHEPHERD_SPEED, the fastest
+## the body goes sideways or backwards.
+const LOCO_SIDE_HULL := 0.6
+## The foot planter runs in every direction on these models (the clips'
+## feet now sweep at the body's speed, so a held foot only has the last of
+## the skate to take out), but going straight back it may pull a foot only
+## this share of FOOT_PLANT_REACH: held further, the feet end up 0.3-0.4 m in
+## front of the body (the 2026-12-11 backpedal complaint).
+const LOCO_SIDE_BACK_PLANT := 0.3
+## The shepherd's crouch over the back and side clips, in metres of hips
+## height below the clip's own with the feet left where the clip had them
+## (legs solved back to the ankles). Those clips are already crouched, so
+## SHEPHERD_CROUCH_DEG is not added on top (that was a squat with 28 cm of hip
+## bob); this puts the hips where the old stance had them, 0.73-0.75 m up
+## (standing: 1.15). Unplaytested feel guess.
+const LOCO_SIDE_SHEPHERD_DROP := 0.28
+
+
 # ── Ragdoll hand-off (2026-12-11) ──────────────────────────────────────
 ## Elbows and knees are put back on their hinges, inside their limits, as the
 ## bodies take the animated pose over. Builds 7 and 8 only (Build 6's clips are

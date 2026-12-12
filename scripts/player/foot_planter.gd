@@ -88,6 +88,10 @@ var _swing_from: Array = [Vector3.ZERO, Vector3.ZERO]
 var _swing_from_yaw: Array = [0.0, 0.0]
 ## What the last update did (for checks): ankle moved this frame, metres.
 var last_moved := [0.0, 0.0]
+## Share of Tuning.FOOT_PLANT_REACH the moving mode may pull a foot back: the
+## owner sets it each frame (PlayerAnimation lowers it going backwards, where a
+## foot held while the hips slide away from it ends up in front of the body).
+var reach_scale := 1.0
 var steps_taken := 0
 ## Turning steps each foot has taken (for checks).
 var step_count_by_foot := [0, 0]
@@ -209,7 +213,7 @@ func _enter_moving() -> void:
 ## MOVING mode: world-lock each foot while the clip has it down.
 func _moving_targets(delta: float, clip_world: Array, sole: Array, sole_h: Array, sole_k: Array, sole_pts: Array,
 		targets: Array, wants: Array) -> void:
-	var reach := Tuning.FOOT_PLANT_REACH
+	var reach := Tuning.FOOT_PLANT_REACH * reach_scale
 	for i in 2:
 		var clip: Vector3 = clip_world[i]
 		var contact: Vector3 = sole[i]
@@ -336,6 +340,15 @@ static func _basis_yaw(b: Basis) -> float:
 	# The yaw of the foot's own forward: the bone's +Y runs ankle to toe.
 	var toe := b * Vector3.UP
 	return atan2(-toe.x, -toe.z)
+
+
+## One leg's ankle to `target_world` (0 left, 1 right), the foot keeping its
+## world orientation: the planter's own solver for a caller that has moved the
+## hips and wants the feet left where they were (the shepherd's crouch).
+func place_ankle(skeleton: Skeleton3D, leg: int, target_world: Vector3) -> void:
+	if not _ready_bones and not _find_bones(skeleton):
+		return
+	_solve_leg(skeleton, leg, target_world, 0.0)
 
 
 ## Two-bone IK in the skeleton's space: ankle to `target_world`, the knee
