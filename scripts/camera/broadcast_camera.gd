@@ -73,6 +73,10 @@ var _punch := 0.0
 ## positive, _update_rotation() eases yaw/pitch toward the new target's
 ## facing instead of reading stick/mouse input. See switch_target().
 var _switch_timer := 0.0
+## True while the side-on ruck framing was in force last frame, so the frame it
+## ends we start the same swing round behind the player a switch does
+## (playtest 2026-12-07: after the tap the view stayed side-on).
+var _was_ruck_framing := false
 
 ## Set by FullGame while the switch button is held (pre-Day-5 W3): the right
 ## stick then picks a teammate to switch to, so CHASE stops orbiting on it
@@ -430,7 +434,11 @@ func _update_rotation(delta: float) -> void:
 	if _is_target_ruck_contesting():
 		InputManager.take_mouse_look()
 		_ease_toward_ruck_side(delta)
+		_was_ruck_framing = true
 		return
+	if _was_ruck_framing:
+		_was_ruck_framing = false
+		_switch_timer = Tuning.CAM_SWITCH_PAN_DURATION
 
 	if Input.is_action_just_pressed(&"camera_recenter"):
 		recenter()

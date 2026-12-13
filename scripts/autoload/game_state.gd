@@ -59,10 +59,6 @@ var phase: Phase = Phase.PLAY:
 var career_active := false
 
 
-func is_live() -> bool:
-	return phase == Phase.PLAY or phase == Phase.CENTRE_BOUNCE
-
-
 func mode_name() -> String:
 	return Mode.keys()[mode]
 

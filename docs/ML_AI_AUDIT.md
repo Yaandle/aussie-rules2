@@ -4,7 +4,7 @@ Written against two source documents handed to this pass: an internal
 "AFL Game AI — Audit, ML Approaches and Stage 1 Progress" writeup (the
 "ML doc" below), and a set of ML-methods notes from Dakota Nugent (the
 "Dakota notes" below). Scope is gameplay/mechanics + the ML sandbox only
-— no UI files touched (see `ui_audit.md (archived)` / `docs/RELEASE_NOTES.md`
+— no UI files touched (see `docs/RELEASE_NOTES.md`
 for the separate 1.2 UI pass this precedes).
 
 ## Correction to the Dakota notes: Stage 1 is logistic, not linear
@@ -226,7 +226,7 @@ Built on this audit's §5 readiness check:
   "one variable to tune" the brief calls out) and a secondary
   `mutation_strength`.
 - **`scripts/dev/tackle_ga_selftest.gd`** — headless CLI check (`godot
-  --headless --script res://scripts/dev/tackle_ga_selftest.gd
+  --headless --script res://scripts/dev/tackle_selftest.gd
   --quit-after 300`). Confirms a deliberately flat/zero-weight genome
   collapses to near-zero spread (a textbook dominant strategy), and that
   a default 40-genome/40-generation run recovers a genome hitting the
@@ -351,7 +351,7 @@ live-gameplay question is still untouched).
 
 ## 9. Stage 3 (MLP): marking-cue timing
 
-Built from `NEXT_AGENT_MARKING_BRIEF.md (archived)` Part 2. The MLP placeholder
+Built from the marking brief's Part 2. The MLP placeholder
 tab is now a working stage.
 
 ### What it predicts
@@ -634,7 +634,7 @@ Retrain or re-probe before using the Running model for anything.
 
 ### Status check (2026-11-10)
 
-Re-run: `tackle_selftest`, `tackle_ga_selftest` and `mark_cue_selftest` all
+Re-run: `tackle_selftest` and `mark_cue_selftest` all
 pass. Stage 1/2 are live as described: `TackleBalance` evaluates
 `data/ml/tackle_weights.json` (the GA's weights, third input the mass
 ratio) on every real tackle, as a threshold, and since 2026-11-10 the same

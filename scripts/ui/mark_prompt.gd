@@ -1,93 +1,64 @@
 class_name MarkPrompt
 extends CanvasLayer
 
-## Madden-style contest prompt: a single coloured button badge — (A) green
-## Safe, (X) blue Running/RAC, (Y) yellow Aggressive — floating above the
-## human-controlled player's head whenever a mark is live for them, so
-## "what do I press right now" reads at a glance instead of living only in
-## muscle memory or the key-hint bar at the bottom of the screen. Same
-## instantiate-and-assign-fields pattern as KickCrosshair/DebugHud — owned
-## and updated by whichever mode has a human-controlled player, not wired
+## Madden-style contest prompt: a coloured button badge, (A) green Safe, (X) blue
+## Running/RAC, (Y) yellow Aggressive, floating above the human-controlled player
+## whenever a mark is live for them, so "what do I press right now" reads at a
+## glance. Same instantiate-and-assign-fields pattern as KickCrosshair / DebugHud:
+## owned and updated by whichever mode has a human-controlled player, not wired
 ## through autoload state.
 ##
-## Exactly one badge, not one per live tier — an earlier version stacked
-## every tier PlayerController.live_mark_prompt() considered "would
-## connect if pressed", but Safe's reach always covers Running's narrower
-## one and Aggressive's MARK_CONTEST_RANGE is wider again, so nearly every
-## live moment showed all three stacked at once. live_mark_prompt() (now
-## singular) already picks the one actually relevant tier; this component
-## only projects that single answer to screen space and draws it, it never
-## re-derives eligibility or re-ranks tiers on its own.
+## Exactly one badge, not one per live tier: Safe's reach always covers Running's
+## and Aggressive's MARK_CONTEST_RANGE is wider again, so stacking every eligible
+## tier showed all three at once. PlayerController.live_mark_prompt() picks the one
+## relevant tier; this component only projects that answer to screen space and
+## draws it, never re-deriving eligibility or ranking tiers.
 ##
-## Timing cue (user brief: a loading-circle cue synced to the ball's real
-## arrival, not a fixed timer, that "should click Y on a full rotation of
-## the circle a little before the ball hits players"): a fixed-radius ring
-## around the badge sweeps clockwise from empty to a complete lap as
-## PlayerController.mark_timing_offset(ball) — the exact live number the
-## real catch resolution grades presses against, not a re-derived copy of
-## it — counts down toward each tier's own "press now" instant. A full
-## rotation *is* press-now, which reads far more directly as "the loading
-## bar just finished, go" than the previous version's shrinking-radius ring
-## did. That instant isn't always offset zero: Safe/Running resolve the
-## same physics frame as the press, but Aggressive's jump takes a fixed
-## ACTION_CONTACT[MARK_AGGRESSIVE] seconds to peak, so its "press now" is
-## that far *before* the ball's closest approach — see
-## _press_target_offset().
+## Timing cue (user brief: synced to the ball's real arrival, not a fixed timer,
+## completing "a little before the ball hits players"): a ring closes in on the
+## badge, a thick ring starting RING_CLOSE_START_RADIUS out and shrinking onto a
+## faint target ring, landing on it at press-now, drawn big and outlined in ink so
+## it reads over grass. It runs on PlayerController.mark_timing_offset(ball), the
+## exact live number the real catch grades presses against (via MarkCueModel.
+## cue_time_to_press), counting down toward each tier's own "press now" instant.
+## That is not always offset zero: Safe/Running resolve the same physics frame as
+## the press, but Aggressive's jump takes ACTION_CONTACT[MARK_AGGRESSIVE] seconds
+## to peak, so its press-now is that far before the ball's closest approach
+## (_press_target_offset()). The instant the ring lands, MarkPrompt fires one
+## rumble pulse (Tuning.RUMBLE_MARK_TIMING_CUE) and a brief radius pop, once per
+## live window (_ring_completed).
 ##
-## The instant the sweep completes its lap, MarkPrompt fires one rumble
-## pulse (Tuning.RUMBLE_MARK_TIMING_CUE) and a brief radius pop of its
-## own — a physical "now" cue on top of the visual one, once per live
-## window (_ring_completed guards against repeating it every frame the
-## ring stays full while the ball's still arriving).
+## The badge shows the button you pressed: it starts on live_mark_prompt()'s
+## recommendation, then switches to A/X/Y the moment one is pressed and holds it
+## for the rest of that ball's flight, including while A is held and through the Y
+## jump (PlayerController.committed_mark_tier). There is no prompt for an
+## opponent's kick until it is MARK_STAND_MIN_DISTANCE off the boot.
 ##
-## 2026-10-24 playtest pass, three changes:
-## * The badge shows the button you pressed. It starts on live_mark_
-##   prompt()'s recommendation, then switches to A/X/Y the moment one is
-##   pressed and holds it for the rest of that ball's flight, including
-##   while A is held and through the Y jump (PlayerController.
-##   committed_mark_tier). Before, holding A still showed whatever the
-##   recommendation was, often Y, and a Y jump hid the badge entirely.
-## * The cue is a ring closing in on the badge, not a sweep: a thick ring
-##   starts RING_CLOSE_START_RADIUS out and shrinks onto a faint target
-##   ring around the badge, landing on it at press-now. Same countdown
-##   (MarkCueModel.cue_time_to_press), drawn bigger and outlined in ink so
-##   it reads over grass ("make this easier to see").
-## * No mark prompt for an opponent's kick until it is
-##   MARK_STAND_MIN_DISTANCE off the boot (live_mark_prompt()). The SMOTHER
-##   badge that used to show there is gone (playtest: not wanted).
-
-## Pre-Day-5 W3, the "incoming" cue: the badge used to appear only once
-## live_mark_prompt() went live, which needs the ball within reach or
-## MARK_CONTEST_RANGE of the player, often with under a second left. Now,
-## from the moment a kick's predicted drop at hand height is within
-## Tuning.MARK_CUE_INCOMING_RADIUS of the player, a dimmed badge shows with
-## the ring already closing on an estimate (_incoming_estimate: the ball's
-## gravity-only fall to the hands' height, plus the tier's press target).
-## When live_mark_prompt() goes live the badge brightens and the ring
-## switches to the real countdown; until that countdown exists (mark_timing_
-## offset not yet closing) the ring keeps closing on the estimate, so it
-## doesn't vanish at the hand-over. The estimate never fires the rumble or
-## the timing assist, and nothing here feeds catch resolution: display only
-## (RULES_REFERENCE.md §3).
-
-## In the world (playtest 2026-11-24: "it should feel inside the
-## environment, not like a button overlayed; more simple/minimal"): the cue
-## is no longer drawn over the picture. The countdown is two rings painted
-## on the turf round the player's feet (assets/shaders/mark_cue_ring.
-## gdshader): a fixed one in the tier's colour and one closing in across
-## the grass, landing on it at press-now. The tier is just its letter,
-## floating over the head as a Label3D: no disc, no panel. Both take the
-## camera's perspective and lighting depth like the players do. Every
-## timing rule above is unchanged: only the drawing moved. The 2D sizes
-## below still place the optional timing-assist graph, which stays on
-## screen.
+## "Incoming" cue: live_mark_prompt() only goes live with the ball within reach or
+## MARK_CONTEST_RANGE, often with under a second left. So from the moment a kick's
+## predicted drop at hand height is within Tuning.MARK_CUE_INCOMING_RADIUS of the
+## player, a dimmed badge shows with the ring already closing on an estimate
+## (_incoming_estimate: the ball's gravity-only fall to hand height, plus the
+## tier's press target). When live_mark_prompt() goes live the badge brightens and
+## the ring switches to the real countdown (until mark_timing_offset is closing,
+## the ring keeps closing on the estimate so it doesn't vanish at the hand-over).
+## The estimate never fires the rumble or the timing assist, and nothing here
+## feeds catch resolution: display only (RULES_REFERENCE.md Â§3).
+##
+## In the world (playtest 2026-11-24: "it should feel inside the environment, not
+## like a button overlayed"): the countdown is two rings painted on the turf round
+## the player's feet (assets/shaders/mark_cue_ring.gdshader), a fixed one in the
+## tier's colour and one closing in across the grass, and the tier is its letter
+## floating over the head as a Label3D (no disc, no panel). Both take the camera's
+## perspective and lighting depth like the players. Only the drawing moved; every
+## timing rule above is unchanged. The 2D sizes below still place the optional
+## timing-assist graph, which stays on screen.
 
 ## 6T (playtest 2026-11-08, "the X/Y/A marking cue is too large"): every
 ## size below is scaled by CUE_SCALE, about two-thirds of the old cue. One
 ## dial so the next "smaller / bigger" note is a one-number change.
 const CUE_SCALE := 0.88
 const BADGE_RADIUS := 18.0 * CUE_SCALE
-const LABEL_SIZE := 17   ## 19 * CUE_SCALE, rounded (a font size is an int)
 
 ## Fixed ring radius (no longer animated in/out — see this file's own
 ## header) and how many seconds of live offset the sweep's full lap spans.
@@ -111,10 +82,7 @@ const RING_SEGMENTS := 48
 ## countdown. It shrinks to RING_RADIUS, landing on the target ring at
 ## press-now.
 const RING_CLOSE_START_RADIUS := RING_RADIUS + 58.0 * CUE_SCALE
-const TARGET_RING_THICKNESS := 2.0
 const TARGET_RING_ALPHA := 0.55
-## Ink outline drawn under the closing ring so it reads over turf.
-const RING_OUTLINE_EXTRA := 3.0 * CUE_SCALE
 ## How dim the incoming cue is: the badge, its target ring and the closing
 ## ring all draw at this fraction of their live alpha.
 const INCOMING_ALPHA := 0.7   ## 0.45 -> 0.7 (playtest 2026-11-18: see the cue early)
@@ -149,13 +117,11 @@ const MARK_CUE_SHADER := preload("res://assets/shaders/mark_cue_ring.gdshader")
 ## gather_cooldown — which is exactly what makes live_mark_prompt() stop
 ## recommending anything the instant the outcome lands).
 const FLASH_DURATION := 0.30
-const FLASH_RING_GROW := 10.0 * CUE_SCALE      ## px the ring briefly pops outward by on a hit
 
 ## The completion pop — distinct from FLASH_RING_GROW above (that one is
 ## the catch/miss *outcome*; this one is "the sweep just finished", before
 ## the outcome is even known).
 const CUE_DURATION := 0.18
-const CUE_RING_GROW := 6.0 * CUE_SCALE
 
 var player: PlayerController = null:
 	set(value):
@@ -177,6 +143,24 @@ var cue_source: int = Tuning.MARK_CUE_SOURCE
 ## HUD option and only runs for a human-controlled player, 0 / 1 force it
 ## off / on (dev tools).
 var assist_mode := -1
+
+## The two halves of the cue, each switchable (2026-12-08, "toggle the marking
+## cue and the circle timing event so we can work on them"): the tier letter
+## over the head, and the closing timing ring on the turf with its rumble
+## "now" pulse. -1 follows the HUD options (MARK CUE, TIMING RING); 0 / 1
+## force off / on (dev tools). Display only: catch resolution never reads
+## either (RULES_REFERENCE.md section 3), so turning them off changes nothing
+## about who wins a mark.
+var letter_mode := -1
+var ring_mode := -1
+
+
+func _letter_on() -> bool:
+	return letter_mode == 1 if letter_mode >= 0 else Settings.hud_on(&"mark_cue_letter")
+
+
+func _ring_on() -> bool:
+	return ring_mode == 1 if ring_mode >= 0 else Settings.hud_on(&"mark_cue_ring")
 
 ## Dev tools only (the animation viewer's MARK DELIVERY): show this tier's
 ## badge (A / X / Y) whenever any tier is live or incoming, instead of the
@@ -330,7 +314,8 @@ func _process(delta: float) -> void:
 			and not _ring_completed:
 		_ring_completed = true
 		_cue_timer = CUE_DURATION
-		InputManager.rumble(Tuning.RUMBLE_MARK_TIMING_CUE)
+		if _ring_on():
+			InputManager.rumble(Tuning.RUMBLE_MARK_TIMING_CUE)
 
 	_update_world()
 	_canvas.queue_redraw()
@@ -346,6 +331,7 @@ func _update_world() -> void:
 		_letter.visible = false
 		return
 	var dim := INCOMING_ALPHA if show_incoming else 1.0
+	var ring_on := _ring_on()
 	var colour := _badge_colour(_tier)
 	var target := WORLD_RING_RADIUS
 	var target_alpha := TARGET_RING_ALPHA * dim
@@ -358,7 +344,7 @@ func _update_world() -> void:
 	else:
 		if _cue_timer > 0.0:
 			target += WORLD_CUE_GROW * (_cue_timer / CUE_DURATION)
-		if (_ring_visible_this_frame or show_incoming) and _ring_progress > 0.0:
+		if ring_on and (_ring_visible_this_frame or show_incoming) and _ring_progress > 0.0:
 			if _ring_progress < 1.0:
 				closing = lerpf(WORLD_RING_START, WORLD_RING_RADIUS, _ring_progress)
 				closing_alpha = clampf(_ring_progress * 4.0, 0.0, 1.0) * dim
@@ -374,11 +360,13 @@ func _update_world() -> void:
 	_ring_material.set_shader_parameter(&"closing_radius", closing / span)
 	_ring_material.set_shader_parameter(&"closing_alpha", closing_alpha)
 	_ring_material.set_shader_parameter(&"width", WORLD_RING_WIDTH / span)
-	_ring_mesh.visible = true
+	# The fixed target ring and the result flash show while either half of the
+	# cue is on; the closing ring is the timing event (ring_on).
+	_ring_mesh.visible = ring_on or _letter_on()
 	_letter.global_position = feet + Vector3.UP * WORLD_LETTER_HEIGHT
 	_letter.text = _badge_label(_tier)
 	_letter.modulate = Color(colour, dim if _flash_sign == 0 else maxf(target_alpha, 0.4))
-	_letter.visible = true
+	_letter.visible = _letter_on()
 
 
 ## What the badge should show this frame: the pressed (or still-committed)

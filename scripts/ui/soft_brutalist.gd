@@ -17,8 +17,6 @@ extends RefCounted
 ## lookup — this class is only for screens with bespoke draw calls or
 ## hand-built Label/Panel trees that a Theme resource can't reach.
 
-const THEME_PATH := "res://themes/soft_brutalist.tres"
-
 # ── Palette ──────────────────────────────────────────────────────────
 const BACKGROUND := Color("#F4F1EA")
 const PANEL := Color("#FFFFFF")
@@ -59,12 +57,8 @@ const BORDER_WIDTH := 2
 # ── Corner radii ─────────────────────────────────────────────────────
 ## One scale rather than the ad-hoc 6/14 split the screens had, so a chip
 ## and a hero card read as the same family at different sizes.
-const RADIUS_XS := 7     ## key-hint chips
 const RADIUS_SM := 10    ## icon boxes, action buttons, list rows
 const RADIUS_MD := 16    ## panels and cards
-const RADIUS_LG := 22    ## full-bleed hero cards
-## Kept for call sites that just want "the card radius".
-const CORNER_RADIUS := RADIUS_MD
 
 # ── Spacing ──────────────────────────────────────────────────────────
 ## An 8px base step at the 1280x720 design resolution. Screens lay out on
@@ -76,7 +70,6 @@ const SPACE_3 := 24.0
 const SPACE_4 := 32.0
 const SPACE_5 := 40.0
 const SPACE_6 := 56.0
-const SPACE_7 := 72.0
 
 # ── Elevation ────────────────────────────────────────────────────────
 # Real blurred shadows, drawn by SoftShadow / soft_shadow.gdshader —
@@ -135,7 +128,6 @@ const SIZE_CAPTION := 11
 const WEIGHT_HEAVY := 0.45
 const WEIGHT_BOLD := 0.2
 const WEIGHT_REGULAR := -0.22
-const WEIGHT_LIGHT := -0.38
 
 ## spacing_glyph, in px. Tracking scales *down* as size goes up — the
 ## usual optical correction, and the reason one number could not serve
@@ -146,7 +138,6 @@ const TRACK_LABEL := 1
 const TRACK_NONE := 0
 
 # ── Tween timing ─────────────────────────────────────────────────────
-const TRANSITION_MIN := 0.12
 const TRANSITION_MAX := 0.18
 const TRANSITION_TRANS := Tween.TRANS_CUBIC
 const TRANSITION_EASE := Tween.EASE_OUT

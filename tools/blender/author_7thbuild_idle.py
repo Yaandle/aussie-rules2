@@ -17,7 +17,7 @@ offsets from frame 1 of the base idle (author_6thbuild_clips.BASE_ACTION;
 author_7thbuild_gaits.py samples it too), and those clips were authored
 against the A-pose arms. Both scripts read "idle_base" when the file has
 it, so re-running them gives the same clips as before. idle_base isn't in
-export_7thbuild.CLIP_RENAME, so it never reaches the .glb.
+export_build.CLIP_RENAME, so it never reaches the .glb.
 
 THE POSE: each wrist hangs a hand's width outside the thigh, a little in
 front of the shoulder, close enough to it that the elbow keeps a soft bend

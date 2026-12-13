@@ -18,11 +18,14 @@ environment = ExtResource("7_env")
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=1817684772]
 transform = Transform3D(0.8637, -0.3627, 0.3499, 0, 0.6943, 0.7197, -0.5039, -0.6216, 0.5998, 0, 40, 0)
 light_energy = 1.05
-light_angular_distance = 2.2
+light_angular_distance = 0.0
+shadow_bias = 0.05
+shadow_normal_bias = 1.0
+directional_shadow_mode = 1
 shadow_enabled = true
-shadow_opacity = 0.72
+shadow_opacity = 0.9
 directional_shadow_blend_splits = true
-directional_shadow_max_distance = 120.0
+directional_shadow_max_distance = 100.0
 
 [node name="Field" parent="." unique_id=72479121 instance=ExtResource("2_field")]
 follow_field_style = true

@@ -1,0 +1,17 @@
+{
+	"name": "pokes",
+	"model": "6thbuild",
+	"run_in": 75,
+	"watch": 240,
+	"tolerance": {"angle": 12.0, "spin": 0.35, "distance": 0.6},
+	"scenarios": [
+		{"id": "poke_stand_chest_260_front", "event": "poke", "carrier": {"gait": 0.0}, "poke": {"bone": "Chest", "impulse": 260, "bearing": 0}},
+		{"id": "poke_stand_chest_420_right", "event": "poke", "carrier": {"gait": 0.0}, "poke": {"bone": "Chest", "impulse": 420, "bearing": 90}},
+		{"id": "poke_stand_hips_300_behind", "event": "poke", "carrier": {"gait": 0.0}, "poke": {"bone": "Hips", "impulse": 300, "bearing": 180}},
+		{"id": "poke_stand_head_150_front", "event": "poke", "carrier": {"gait": 0.0}, "poke": {"bone": "head", "impulse": 150, "bearing": 0}},
+		{"id": "poke_stand_thigh_250_right", "event": "poke", "carrier": {"gait": 0.0}, "poke": {"bone": "LeftUpperLeg", "impulse": 250, "bearing": 90}},
+		{"id": "poke_run_chest_260_front", "event": "poke", "carrier": {"gait": 1.0}, "poke": {"bone": "Chest", "impulse": 260, "bearing": 0}},
+		{"id": "poke_run_chest_400_right", "event": "poke", "carrier": {"gait": 1.0}, "poke": {"bone": "Chest", "impulse": 400, "bearing": 90}},
+		{"id": "poke_stand_chest_500_front_fall", "event": "poke", "carrier": {"gait": 0.0}, "poke": {"bone": "Chest", "impulse": 500, "bearing": 0, "tone": 0.3, "fall": true}}
+	]
+}

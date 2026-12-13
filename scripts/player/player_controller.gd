@@ -439,6 +439,9 @@ var _possession_held_seconds := 0.0
 ## complete stop — you keep facing where you were going.
 var _heading := Vector3.FORWARD
 var _wish_dir := Vector3.ZERO
+## Dev scenes that compare contact outcomes turn the top-speed taper off, so a
+## baseline measures the contact model and not the speed ramp before it.
+static var accel_taper_off := false
 var _speed := 0.0
 var _facing_yaw := 0.0
 
@@ -530,6 +533,14 @@ var _kick_aim_yaw := 0.0
 ## stick had drifted to by then.
 var _handball_aim_dir := Vector3.FORWARD
 
+## The teammate a disposal would go to right now, and the point it is aimed
+## at (a lead, for a runner): set every physics tick for a human who is
+## carrying (_update_pass_target) and read by PassTargetMarker. Null for
+## everyone else, and for a human with nobody in the cone of the stick (or
+## of the kick aim in stance).
+var _pass_target: PlayerController = null
+var _pass_lead := Vector3.ZERO
+
 ## Where a HIT_OUT palms the ball, captured in _begin() on the RB press the
 ## same way _handball_aim_dir is — a ruck tap is aimed with Left stick
 ## ("tap direction = pass direction", user brief), not just punched
@@ -553,6 +564,21 @@ var _fend_timer := 0.0
 var _fend_cooldown := 0.0
 ## This fend has already shoved someone (_update_fend_contact): one per press.
 var _fend_shoved := false
+## The juke and the spin (Tuning's "Juke and spin"). A timer runs while the
+## move owns the body (_update_locomotion); the direction is fixed at the
+## flick, so what the player does with the stick afterwards can't re-aim it.
+var _evade_timer := 0.0
+var _evade_cooldown := 0.0
+## The cut's direction and the run it was cut off (evade_slips reads both).
+var _evade_dir := Vector3.ZERO
+var _evade_from := Vector3.ZERO
+var _evade_speed := 0.0
+var _spin_timer := 0.0
+var _spin_cooldown := 0.0
+## +1 spins (and curves) to the left of the run, -1 to the right.
+var _spin_side := 1.0
+var _spin_from := Vector3.ZERO
+var _spin_speed := 0.0
 
 ## Kicking foot (6Z): which way a snap or banana bends. No player has a
 ## stored foot yet (no attribute, no UI), so everyone kicks right-footed
@@ -566,6 +592,14 @@ var last_kick_curve: StringName = &""
 ## aimed one — _dispose() reads this once to decide whether the extra
 ## hip-fire scatter applies, then clears it.
 var _hip_fire_kick := false
+
+
+## The per-player body capsule and whether it's currently the short "downed"
+## one (_update_down_capsule).
+var _body_capsule: CapsuleShape3D = null
+var _stand_height := 1.85
+var _capsule_down := false
+var _down_time := 0.0
 
 
 func _ready() -> void:
@@ -625,6 +659,7 @@ func _tick_down(value: float, delta: float) -> float:
 
 func _physics_process(delta: float) -> void:
 	_brain.update(self, delta)
+	_update_down_capsule(delta)
 
 	_gather_cooldown = _tick_down(_gather_cooldown, delta)
 	_stun_timer = _tick_down(_stun_timer, delta)
@@ -638,6 +673,10 @@ func _physics_process(delta: float) -> void:
 	_bump_cooldown = _tick_down(_bump_cooldown, delta)
 	_fend_cooldown = _tick_down(_fend_cooldown, delta)
 	_fend_timer = _tick_down(_fend_timer, delta)
+	_evade_cooldown = _tick_down(_evade_cooldown, delta)
+	_evade_timer = _tick_down(_evade_timer, delta)
+	_spin_cooldown = _tick_down(_spin_cooldown, delta)
+	_spin_timer = _tick_down(_spin_timer, delta)
 	_slide_dive_cooldown = _tick_down(_slide_dive_cooldown, delta)
 	_lunge_tap_cooldown = _tick_down(_lunge_tap_cooldown, delta)
 	_smother_dive_cooldown = _tick_down(_smother_dive_cooldown, delta)
@@ -665,10 +704,12 @@ func _physics_process(delta: float) -> void:
 		_ragdoll_partner = null
 
 	_update_charge(delta)
+	_update_pass_target()
 	_update_marking(delta)
 	_update_ruck_contest(delta)
 	_update_bump(delta)
 	_update_fend()
+	_update_evade()
 	_update_tackle_hold(delta)
 	_update_slide_dive(delta)
 	_update_smother(delta)
@@ -890,6 +931,28 @@ func _update_locomotion(delta: float) -> void:
 		velocity.z = _heading.z * _speed
 		return
 
+	# The carrier's juke and spin own the body the same way (_update_evade):
+	# a committed cut or curve, fixed at the flick rather than following the
+	# stick. The juke swings the heading onto the cut at EVADE_TURN_RATE (so
+	# the body's own facing lags and the legs read as a plant and a cut); the
+	# spin carries the run on a curve at a lower pace.
+	if _evade_timer > 0.0:
+		var swing := deg_to_rad(Tuning.EVADE_TURN_RATE) * delta
+		var to_cut := _heading.signed_angle_to(_evade_dir, Vector3.UP)
+		_heading = _heading.rotated(Vector3.UP, clampf(to_cut, -swing, swing)).normalized()
+		_speed = _evade_speed
+		velocity.x = _heading.x * _speed
+		velocity.z = _heading.z * _speed
+		return
+	if _spin_timer > 0.0:
+		var done := 1.0 - _spin_timer / Tuning.SPIN_DURATION
+		_heading = _spin_from.rotated(Vector3.UP,
+			_spin_side * deg_to_rad(Tuning.SPIN_CURVE_DEG) * done).normalized()
+		_speed = _spin_speed
+		velocity.x = _heading.x * _speed
+		velocity.z = _heading.z * _speed
+		return
+
 	# Smother's own committed dive owns the body the same way — a lunge
 	# toward _smother_dive_direction, re-aimed at the live target every
 	# frame in _update_smother rather than frozen at launch. See
@@ -1088,7 +1151,13 @@ func _update_locomotion(delta: float) -> void:
 	# and the mark's full plant once the ball is about to arrive
 	# (_mark_safe_planted).
 	if _action != Tuning.Action.NONE:
-		target_speed *= Tuning.action_speed_scale(_action)
+		# A leap in the air is ballistic: the run's momentum carries it (jump
+		# probe 2026-12-08: a sprinter lost 1.9 m/s and a jogger over half
+		# their pace in the air, because the landing's speed cost was applied
+		# from take-off). The cost only applies on the ground, as the
+		# landing recovery it was written for.
+		if is_on_floor() or not Tuning.MARK_LEAP_KEEPS_MOMENTUM or _action != Tuning.Action.MARK_AGGRESSIVE:
+			target_speed *= Tuning.action_speed_scale(_action)
 	elif _charging:
 		target_speed *= Tuning.KICK_STANCE_SPEED_SCALE
 	elif _mark_readying:
@@ -1104,6 +1173,14 @@ func _update_locomotion(delta: float) -> void:
 		accel = Tuning.ACCELERATION if target_speed > _speed else Tuning.BRAKING
 	if _turn_burst_timer > 0.0 and target_speed > _speed:
 		accel *= Tuning.TURN_BURST_ACCEL_MULT
+	# Speeding up used to hold full ACCELERATION to the target and then drop to
+	# zero in one tick: a corner in the speed curve that the stride and the
+	# lean read as a snap into top speed. Over the last ACCEL_TAPER_BAND m/s
+	# the push eases off in proportion to the gap left (floored, so it still
+	# arrives). Only when speeding up on the ground, not backpedalling.
+	if Tuning.ACCEL_TAPER_ENABLED and not accel_taper_off and target_speed > _speed and is_on_floor() and not _backpedaling:
+		var gap := target_speed - _speed
+		accel *= clampf(gap / Tuning.ACCEL_TAPER_BAND, Tuning.ACCEL_TAPER_FLOOR, 1.0)
 	_speed = move_toward(_speed, target_speed, accel * delta)
 
 	velocity.x = _heading.x * _speed
@@ -1387,6 +1464,36 @@ func take_knock(push: Vector3, b: float, hands := false, before := Vector3.INF,
 		_animation.react_to_contact(push, hands)
 
 
+## Dev hook (the Body Lab's poke, ScenarioRunner's "poke" event): a push of
+## `impulse` (N·s, world) on `bone`, `offset` from that body's centre, with
+## nobody there to have made it. The same hit dictionaries a real contact
+## builds: `fall` false is a knock on the feet (the upper body on physics,
+## as _knock_on_physics does it), true a whole-body fall at motor strength
+## `tone`. Returns false if this rig can't ragdoll. Nothing in a match calls
+## it; Phase 4 of docs/MOTOR_CONTROL_AUDIT.md turns the idea into a real
+## ContactEvent every contact goes through.
+func dev_poke(impulse: Vector3, bone: StringName, offset: Vector3, tone: float, fall: bool) -> bool:
+	var rig := get_node_or_null(^"Rig") as HumanoidRig
+	if not PlayerRagdoll.supported(rig):
+		return false
+	var flat_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var hit := {"impulse": impulse, "bone": bone, "contact_offset": offset, "mass_kg": body_mass,
+		"velocity": flat_velocity}
+	if fall:
+		hit["strength"] = tone
+		hit["body_share"] = Tuning.TACKLE_RAGDOLL_BODY_SHARE
+		return _begin_ragdoll(hit)
+	if _ragdoll == null:
+		_ragdoll = PlayerRagdoll.new(self, rig, _animation)
+	hit["tone"] = tone * stamina_tone()
+	hit["arms"] = not is_carrying()
+	if not _ragdoll.react(hit):
+		return false
+	if _animation != null:
+		_animation.clear_contact_reaction()
+	return true
+
+
 ## What a contact does to the velocity of the body it lands on (Tuning's
 ## "Direction from the angle of contact"). `relative` is the hitter's
 ## velocity relative to that body, `normal` the unit line from the hitter
@@ -1446,6 +1553,13 @@ func _knock_on_physics(push: Vector3, b: float, before: Vector3, toward := Vecto
 func sync_reaction_pose() -> void:
 	if _ragdoll != null and _ragdoll.phase() == PlayerRagdoll.Phase.REACTING:
 		_ragdoll.ragdoll().sync_partial_nodes()
+
+
+## The get-up's blend out of the ragdoll pose, written over the bones after
+## PlayerAnimation's own passes (PlayerRagdoll.apply_handback).
+func apply_ragdoll_handback() -> void:
+	if _ragdoll != null and _ragdoll.phase() == PlayerRagdoll.Phase.GETTING_UP:
+		_ragdoll.apply_handback()
 
 
 ## How far a knock has moved `bone` off its animated pose (world), identity
@@ -1770,6 +1884,10 @@ func _complete_gather(ball: Ball) -> void:
 ## is what the tackler hits with — _tackle_velocity, not their raw velocity.
 func _resolve_tackle_contact(tackler: PlayerController, target: PlayerController, is_slide: bool,
 		tackler_velocity: Vector3) -> bool:
+	# A carrier whose juke has cleared the tackler's line isn't there (Tuning's
+	# "Juke and spin"): a whiff, before the numbers are even looked at.
+	if target.evade_slips(tackler):
+		return false
 	var to_target := target.global_position - tackler.global_position
 	to_target.y = 0.0
 	if to_target.length_squared() < 0.0001:
@@ -1909,11 +2027,15 @@ func _try_tackle() -> void:
 		impact = target.fend_impact(self, impact)
 		# A fended Slide (6Y) can't get its arms round: judged as a strip,
 		# on the Lunge's threshold (Tuning's "Fend-off").
-		var slide_break_p := Tuning.TACKLE_LUNGE_BREAK_P if impact.get("fended", false) \
+		# A spun one (the roll-off) the same: a body turning through it gives
+		# the arms nothing to close on.
+		var slide_break_p := Tuning.TACKLE_LUNGE_BREAK_P \
+			if impact.get("fended", false) or impact.get("spun", false) \
 			else Tuning.TACKLE_SLIDE_BREAK_P
 		last_tackle = impact.merged({"slide": true, "held": float(impact.p_break) < slide_break_p})
 	else:
-		last_tackle = {"slide": true, "held": false, "missed": true}
+		last_tackle = {"slide": true, "held": false, "missed": true,
+			"slipped": target.evade_slips(self)}
 	if last_tackle.held:
 		_slide_connect(target, impact, true)
 	else:
@@ -2253,6 +2375,11 @@ func _land_lunge(target: PlayerController) -> void:
 	# At arm's length the wrap always lands (Tuning's TACKLE_LUNGE_SURE_RANGE);
 	# the gate only judges a lunge from further out.
 	var point_blank := _flat_distance_to(target) <= Tuning.TACKLE_LUNGE_SURE_RANGE
+	# A juke that has cleared the line beats even an arm's-length lunge.
+	if target.evade_slips(self):
+		last_tackle = {"slide": false, "held": false, "missed": true, "slipped": true}
+		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		return
 	if not point_blank and not _resolve_tackle_contact(self, target, false, hit_velocity):
 		last_tackle = {"slide": false, "held": false, "missed": true}
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
@@ -2629,6 +2756,8 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 	_bump_dash_timer = 0.0
 	_smother_dive_timer = 0.0
 	_lunge_dash_timer = 0.0
+	_evade_timer = 0.0
+	_spin_timer = 0.0
 	_knockback = Vector3.ZERO
 	_stun_timer = maxf(_stun_timer, 0.1)
 	var partner := hit.get("partner") as PlayerController
@@ -2643,6 +2772,37 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 func _cancel_ragdoll() -> void:
 	if is_ragdolled():
 		_ragdoll.cancel()
+
+
+## Shrinks this player's own copy of the body capsule while they lie on the
+## turf (Tuning's TACKLE_DOWN_CAPSULE_*), so the ball, a leaping marker and
+## anyone running past meet the body that's there, not a standing one. Its
+## footprint (radius) is unchanged, so nobody walks through a lying player.
+## Only the height changes, and the shape is a per-instance copy because the
+## scene's resource is shared by every player.
+func _update_down_capsule(delta: float) -> void:
+	var physics := _ragdoll.ragdoll() if _ragdoll != null else null
+	var lying := _ragdoll != null and _ragdoll.is_active() and _ragdoll.is_falling() \
+		and physics != null and physics.is_down()
+	_down_time = _down_time + delta if lying else 0.0
+	# A stand ragdoll (held up on the feet) falls too but never gets its hips
+	# down, so only a body really on the turf counts; the get-up keeps it
+	# short until the ragdoll is over.
+	var down := _down_time >= Tuning.TACKLE_DOWN_CAPSULE_DELAY \
+		or (_capsule_down and _ragdoll != null and _ragdoll.is_active())
+	if down == _capsule_down:
+		return
+	var node := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if node == null or not (node.shape is CapsuleShape3D):
+		return
+	if _body_capsule == null:
+		_body_capsule = (node.shape as CapsuleShape3D).duplicate() as CapsuleShape3D
+		_stand_height = _body_capsule.height
+		node.shape = _body_capsule
+	var h := maxf(Tuning.TACKLE_DOWN_CAPSULE_HEIGHT, _body_capsule.radius * 2.0) if down else _stand_height
+	_body_capsule.height = h
+	node.position.y = h * 0.5
+	_capsule_down = down
 
 
 ## True from a ragdoll tackle connecting until its get-up blend finishes —
@@ -3316,7 +3476,7 @@ func _apply_knockdown_hop() -> void:
 ## ground until this player disposes. Scoped to marks only, not free kicks/
 ## kick-ins: those already reuse _protected_timer for the taker's own
 ## immunity, but the broader "every other opponent retreats 10m" rule is a
-## separate, bigger piece of work (see FEATURE_AUDIT.md (archived)) left for when
+## separate, bigger piece of work left for when
 ## the rest of the free-kick/set-shot apparatus gets built.
 ## Free kicks now get a man on the mark too (6X): FullGame's
 ## _award_possession_at calls apply_stand_the_mark() with the free's spot.
@@ -3658,7 +3818,7 @@ func _try_spoil(ball: Ball) -> void:
 ## by how well the hold's timing lines up — see mark_timing_offset), an
 ## AIBrain gets the exact original unconditional-reach check, byte for
 ## byte. Deliberate, not an oversight: AI marking is a documented, minimal
-## stub (FEATURE_AUDIT.md (archived)) that this feature isn't meant to touch, and
+## stub that this feature isn't meant to touch, and
 ## AI never taps Running/Aggressive by default (AIBrain only does behind
 ## Tuning.AI_MARK_USE_CUE_MODEL, off — and those two tiers are graded the
 ## same for every brain anyway), so only Safe needs the split.
@@ -3858,7 +4018,10 @@ func _finish_mark_catch(ball: Ball, tier: Tuning.Action) -> void:
 		_apply_stand_the_mark()
 		_begin_mark_retreat()
 	if _brain is HumanBrain:
-		InputManager.rumble(Tuning.RUMBLE_MARK)
+		# last_mark_contest was written this very frame by _wins_mark_contest
+		# on every path that reaches a catch.
+		var contested := int(last_mark_contest.get("contestants", 1)) > 1
+		InputManager.rumble(Tuning.RUMBLE_MARK_CONTESTED if contested else Tuning.RUMBLE_MARK)
 	mark_caught.emit(tier, legal_mark)
 
 
@@ -4600,9 +4763,18 @@ func _hit_out_aim() -> Vector3:
 ## The one ball in the scene, found by group rather than a wired reference —
 ## every mode's Ball adds itself to the "ball" group (see Ball._ready()), so
 ## this needs no per-mode setup the way AIBrain.ball does.
+## The match ball. Cached: this runs several times per player per tick and
+## get_nodes_in_group allocates an array each call (2026-12-08, W1). Looked up
+## again when the cached ball is freed or has left the tree.
+static var _ball_cache: Ball = null
+
+
 func _live_ball() -> Ball:
+	if is_instance_valid(_ball_cache) and _ball_cache.is_inside_tree():
+		return _ball_cache
 	var nodes := get_tree().get_nodes_in_group(&"ball")
-	return nodes[0] as Ball if not nodes.is_empty() else null
+	_ball_cache = nodes[0] as Ball if not nodes.is_empty() else null
+	return _ball_cache
 
 
 # ── Disposal ─────────────────────────────────────────────────────────
@@ -4825,10 +4997,10 @@ func _current_look_yaw() -> float:
 func _apply_aim_assist(delta: float) -> void:
 	if InputManager.device != InputManager.Device.GAMEPAD or _goal_set_shot_locked:
 		return
-	var target := _nearest_teammate_for_assist()
-	if target == null:
+	var pick := _pick_kick_receiver()
+	if pick.is_empty():
 		return
-	var to_target := target.global_position - _boot_point.global_position
+	var to_target: Vector3 = (pick.point as Vector3) - _boot_point.global_position
 	to_target.y = 0.0
 	if to_target.length_squared() < 0.0001:
 		return
@@ -4837,29 +5009,162 @@ func _apply_aim_assist(delta: float) -> void:
 	_kick_aim_yaw = lerp_angle(_kick_aim_yaw, target_yaw, k)
 
 
-## Nearest teammate within KICK_AIM_ASSIST_RANGE and KICK_AIM_ASSIST_CONE_
-## DEG of the *current* aim direction — cone gates it to "roughly where
-## you're already pointing", same spirit as P1's radius gate around the
-## cursor, adapted from screen-space pixels to a world-space angle since
-## there's no 2D cursor here to measure a pixel radius around.
-func _nearest_teammate_for_assist() -> PlayerController:
-	var aim_dir := _yaw_direction(_kick_aim_yaw)
-	var cone := deg_to_rad(Tuning.KICK_AIM_ASSIST_CONE_DEG)
-	var best: PlayerController = null
-	var best_dist := Tuning.KICK_AIM_ASSIST_RANGE
+## The teammate a kick at the current aim and charge would go to, with the
+## point to aim at: the nearest within KICK_AIM_ASSIST_RANGE whose lead point
+## (PassLead: where they'll be when the ball gets there, so a runner is
+## aimed ahead of) is within KICK_AIM_ASSIST_CONE_DEG of the *current* aim
+## direction. The cone gates it to "roughly where you're already pointing",
+## same spirit as P1's radius gate around the cursor, adapted from
+## screen-space pixels to a world-space angle. The cone is measured to the
+## lead point, so aiming at the space a runner is heading into still picks
+## him. Empty if nobody qualifies. The flight is read off the same flight
+## model the aiming line draws (KickTrajectory._simulate) at the live charge,
+## so the lead always matches the line on screen.
+func _pick_kick_receiver() -> Dictionary:
+	if _kick_trajectory == null:
+		return {}
+	var params := _kick_parameters(_kick_charge)
+	var points: Array[Vector3] = _kick_trajectory._simulate(params.origin, params.launch_velocity)
+	var origin: Vector3 = params.origin
+	var flight := func(distance: float) -> float:
+		return PassLead.kick_time(points, origin, distance)
+	return _pick_receiver(_yaw_direction(_kick_aim_yaw), Tuning.KICK_AIM_ASSIST_CONE_DEG,
+		Tuning.KICK_AIM_ASSIST_RANGE, flight, Tuning.action_contact_time(Tuning.Action.KICK))
+
+
+## Shared by the kick and handball picks: the nearest teammate (by the
+## distance to his lead point) inside `cone_deg` of `dir` and `max_range`.
+## `flight` maps a flat distance to the ball's flight time, `delay` is the
+## time from the press to the ball leaving the hand or boot.
+func _pick_receiver(dir: Vector3, cone_deg: float, max_range: float,
+		flight: Callable, delay: float) -> Dictionary:
+	var cone := deg_to_rad(cone_deg)
+	var best := {}
+	var best_dist := max_range
 	for other in PlayerRegistry.all():
-		if other == self or other.team != team:
+		if other == self or other.team != team or other.is_ragdolled():
 			continue
-		var to_other := other.global_position - global_position
-		to_other.y = 0.0
-		var dist := to_other.length()
+		var point := PassLead.lead_point(global_position, other.global_position,
+			other.velocity, flight, delay)
+		var to_point := point - global_position
+		to_point.y = 0.0
+		var dist := to_point.length()
 		if dist < 0.01 or dist > best_dist:
 			continue
-		if aim_dir.angle_to(to_other.normalized()) > cone:
+		if dir.angle_to(to_point / dist) > cone:
 			continue
 		best_dist = dist
-		best = other
+		best = {"mate": other, "point": point}
 	return best
+
+
+## Where the left stick points a handball (body facing if it's neutral),
+## flat and unit length. Read off the brain, not _wish_dir: standing on a
+## mark returns from movement before the stick is read, so _wish_dir there is
+## still the run you marked on and a handball off the mark went that way
+## whatever you held (found 2026-11-02 in the kicking-circuit drill, C's
+## handball to A).
+func _handball_stick_dir() -> Vector3:
+	var wish := _brain.wish_direction(self)
+	wish.y = 0.0
+	if wish.length_squared() > 0.0001:
+		return wish.normalized()
+	var forward := -global_transform.basis.z
+	forward.y = 0.0
+	return forward.normalized()
+
+
+## The teammate a handball in `stick_dir` would go to, with its lead point.
+func _pick_handball_receiver(stick_dir: Vector3) -> Dictionary:
+	var carried := Vector3(velocity.x, 0.0, velocity.z) * Tuning.DISPOSAL_MOMENTUM_TRANSFER
+	var flight := func(distance: float) -> float:
+		return PassLead.handball_time(distance, stick_dir, carried)
+	return _pick_receiver(stick_dir, Tuning.PASS_ASSIST_HANDBALL_CONE_DEG,
+		Tuning.PASS_ASSIST_HANDBALL_RANGE, flight,
+		Tuning.action_contact_time(Tuning.Action.HANDBALL))
+
+
+## A human's handball turned PASS_ASSIST_HANDBALL_BLEND of the way from the
+## stick onto the lead point of the teammate in its cone. Everyone else's
+## (an AI aims by turning onto its receiver, AIBrain._pass_to) is the stick
+## as given, and so is a handball with nobody in the cone.
+func _assisted_handball_dir(stick_dir: Vector3) -> Vector3:
+	if not (_brain is HumanBrain) or PassLead.handball_blend <= 0.0:
+		return stick_dir
+	var pick := _pick_handball_receiver(stick_dir)
+	if pick.is_empty():
+		return stick_dir
+	var to_point: Vector3 = (pick.point as Vector3) - global_position
+	to_point.y = 0.0
+	if to_point.length_squared() < 0.0001:
+		return stick_dir
+	return stick_dir.slerp(to_point.normalized(), PassLead.handball_blend).normalized()
+
+
+## Refreshes pass_target() / pass_lead_point(): in kick stance, the kick
+## pick; otherwise the handball pick off the stick. A human who is carrying
+## and on his feet only.
+func _update_pass_target() -> void:
+	_pass_target = null
+	if not (_brain is HumanBrain) or not is_carrying() or is_ragdolled() or _stun_timer > 0.0:
+		return
+	var pick := _pick_kick_receiver() if _charging else _pick_handball_receiver(_handball_stick_dir())
+	if pick.is_empty():
+		return
+	_pass_target = pick.mate
+	_pass_lead = pick.point
+
+
+## The teammate a disposal would go to right now, or null (PassTargetMarker).
+func pass_target() -> PlayerController:
+	return _pass_target if is_instance_valid(_pass_target) else null
+
+
+## Where that disposal is aimed: the teammate's lead point.
+func pass_lead_point() -> Vector3:
+	return _pass_lead
+
+
+## The charge and the point for a kick to `receiver` by a scripted kicker
+## (AIBrain): the charge that reaches the receiver's lead point by the same
+## flight model the aiming line draws, and that point. `release_delay` is
+## the time before the kick is struck, beyond the charge hold and the
+## action's own wind-up. Two passes of charge-then-lead settle it. With
+## PASS_LEAD_ENABLED off the point is where the receiver stands.
+func pass_kick_for(receiver: PlayerController, release_delay: float) -> Dictionary:
+	var point := receiver.global_position
+	var charge := Tuning.AI_PASS_KICK_CHARGE
+	for i in 2:
+		charge = charge_for_distance(Vector2(point.x - global_position.x,
+			point.z - global_position.z).length())
+		point = kick_lead_point(receiver, charge, release_delay + Tuning.KICK_CHARGE_TIME * charge)
+	return {"charge": charge, "point": point}
+
+
+## The lead point of `receiver` for a kick struck `release_delay` seconds
+## from now at `charge`: the hold still to run, plus the action's wind-up
+## to the boot meeting the ball, plus the flight. One flight simulation.
+func kick_lead_point(receiver: PlayerController, charge: float, release_delay: float) -> Vector3:
+	var params := _kick_parameters(charge, false)
+	var points: Array[Vector3] = _kick_trajectory._simulate(params.origin, params.launch_velocity)
+	var origin: Vector3 = params.origin
+	var flight := func(distance: float) -> float:
+		return PassLead.kick_time(points, origin, distance)
+	return PassLead.lead_point(global_position, receiver.global_position, receiver.velocity,
+		flight, release_delay + Tuning.action_contact_time(Tuning.Action.KICK))
+
+
+## The lead point of `receiver` for a handball this player throws
+## `release_delay` seconds from now (AIBrain's turn-then-release).
+func handball_lead_point(receiver: PlayerController, release_delay: float) -> Vector3:
+	var toward := receiver.global_position - global_position
+	toward.y = 0.0
+	var dir := toward.normalized() if toward.length_squared() > 0.0001 else -global_transform.basis.z
+	var carried := Vector3(velocity.x, 0.0, velocity.z) * Tuning.DISPOSAL_MOMENTUM_TRANSFER
+	var flight := func(distance: float) -> float:
+		return PassLead.handball_time(distance, dir, carried)
+	return PassLead.lead_point(global_position, receiver.global_position, receiver.velocity,
+		flight, release_delay + Tuning.action_contact_time(Tuning.Action.HANDBALL))
 
 
 func is_kick_aiming() -> bool:
@@ -4913,10 +5218,7 @@ func _begin(action: Tuning.Action) -> void:
 		# _wish_dir there is still the run you marked on and a handball off
 		# the mark went that way whatever you held (found 2026-11-02 in the
 		# kicking-circuit drill, C's handball to A).
-		var wish := _brain.wish_direction(self)
-		wish.y = 0.0
-		_handball_aim_dir = wish.normalized() if wish.length_squared() > 0.0001 \
-			else -global_transform.basis.z
+		_handball_aim_dir = _assisted_handball_dir(_handball_stick_dir())
 	elif action == Tuning.Action.HIT_OUT:
 		# Captured on the RB press so a ruckman can palm it to a runner
 		# rather than only straight off the body: the right stick for a
@@ -5186,7 +5488,15 @@ func _nearest_opponent_within(radius: float) -> PlayerController:
 ## fending, or from behind. The caller still compares p_break with its
 ## tackle type's threshold: a fend shifts the comparison, it rolls nothing.
 func fend_impact(tackler: PlayerController, impact: Dictionary) -> Dictionary:
-	if impact.is_empty() or not is_fending():
+	if impact.is_empty():
+		return impact
+	# The spin's roll-off goes on top of a fend (both can be up at once).
+	return _spin_impact(_fend_cut(tackler, impact))
+
+
+## The fend's own cut (see fend_impact).
+func _fend_cut(tackler: PlayerController, impact: Dictionary) -> Dictionary:
+	if not is_fending():
 		return impact
 	var to_tackler := tackler.global_position - global_position
 	to_tackler.y = 0.0
@@ -5210,6 +5520,138 @@ func _fended_off(impact: Dictionary) -> void:
 		return
 	var line: Vector3 = impact.direction
 	take_knock(-line * Tuning.FEND_PUSH_SPEED, 0.5)
+
+
+# ── Juke and spin (Tuning's "Juke and spin") ─────────────────────────
+
+## The right stick flicked while carrying: a flick sideways to the run is a
+## juke, one back toward where the run came from is a spin, one ahead does
+## nothing. The flick is read camera-relative (_flick_world_direction), the
+## same as the bump's, then against the heading the body has now. A flick
+## while the kick or handball is being set up, or in any action, is left for
+## that (the right stick aims the kick).
+func _update_evade() -> void:
+	if not Tuning.JUKE_ENABLED:
+		return
+	# One already running: it ends if the body stops being free to run it (a
+	# tackle's hold, a knock, the ground), or the moment a disposal begins
+	# (so a juke into a handball hands the body straight back).
+	if _evade_timer > 0.0 or _spin_timer > 0.0:
+		if not _juke_free() or _action != Tuning.Action.NONE:
+			_evade_timer = 0.0
+			_spin_timer = 0.0
+		return
+	if not _juke_free() or _action != Tuning.Action.NONE or _charging or _mark_readying:
+		return
+	var flick := _brain.evade_flick()
+	if flick == Vector2.ZERO or _speed < Tuning.EVADE_MIN_SPEED:
+		return
+	var run := Vector3(_heading.x, 0.0, _heading.z)
+	if run.length_squared() < 0.0001:
+		return
+	run = run.normalized()
+	var off := rad_to_deg(run.signed_angle_to(_flick_world_direction(flick), Vector3.UP))
+	if absf(off) < Tuning.EVADE_FORWARD_DEAD_DEG:
+		return
+	if absf(off) >= Tuning.SPIN_BACK_DEG:
+		_begin_spin(run, signf(off))
+	else:
+		_begin_evade(run, signf(off))
+
+
+## Carrying, on the feet and free: not stunned, down, held, or being knocked.
+func _juke_free() -> bool:
+	return is_carrying() and _stun_timer <= 0.0 and _shove_free() and _frozen_timer <= 0.0
+
+
+func _begin_evade(run: Vector3, side: float) -> void:
+	if _evade_cooldown > 0.0:
+		return
+	_evade_from = run
+	_evade_dir = run.rotated(Vector3.UP, side * deg_to_rad(Tuning.EVADE_ANGLE_DEG)).normalized()
+	_evade_speed = _speed * Tuning.EVADE_SPEED_KEEP
+	_evade_timer = Tuning.EVADE_DURATION
+	_evade_cooldown = Tuning.EVADE_COOLDOWN
+
+
+## `side` is the way the flick leaned (+1 left of the run), the fallback for
+## which way to spin when nobody is near; with a defender within
+## Tuning.SPIN_AWAY_RANGE the spin goes the other side to them.
+func _begin_spin(run: Vector3, side: float) -> void:
+	if _spin_cooldown > 0.0:
+		return
+	var away := side if side != 0.0 else 1.0
+	var opponent := _nearest_opponent_within(Tuning.SPIN_AWAY_RANGE)
+	if opponent != null:
+		var to_opponent := opponent.global_position - global_position
+		to_opponent.y = 0.0
+		var their_side := signf(run.signed_angle_to(to_opponent, Vector3.UP))
+		if their_side != 0.0:
+			away = -their_side
+	_spin_side = away
+	_spin_from = run
+	_spin_speed = _speed * Tuning.SPIN_SPEED_KEEP
+	_spin_timer = Tuning.SPIN_DURATION
+	_spin_cooldown = Tuning.SPIN_COOLDOWN
+
+
+func is_evading() -> bool:
+	return _evade_timer > 0.0 and is_carrying()
+
+
+func is_spinning() -> bool:
+	return _spin_timer > 0.0 and is_carrying()
+
+
+## How far round the spin the body is, radians (signed with the spin's
+## side), for PlayerAnimation to turn the rig by. Zero when not spinning.
+func spin_yaw() -> float:
+	if not is_spinning():
+		return 0.0
+	return _spin_side * TAU * (1.0 - _spin_timer / Tuning.SPIN_DURATION)
+
+
+## Whether this carrier's juke has them out of `tackler`'s reach right now
+## (Tuning's "Juke and spin"): into the cut's quick part, the tackler in
+## front or alongside (inside EVADE_SLIP_ARC_DEG of the run before the cut)
+## and not out on the side being cut into. A tackler behind, or already on
+## the cut side, still gets there. Read by the tackle gate
+## (_resolve_tackle_contact) and a Lunge's landing, so a whiff costs the
+## tackler what any whiff does.
+func evade_slips(tackler: PlayerController) -> bool:
+	if _evade_timer <= 0.0 or not is_carrying():
+		return false
+	var into := Tuning.EVADE_DURATION - _evade_timer
+	if into < Tuning.EVADE_SLIP_FROM or into > Tuning.EVADE_SLIP_TO:
+		return false
+	var to_tackler := tackler.global_position - global_position
+	to_tackler.y = 0.0
+	if to_tackler.length_squared() < 0.0001:
+		return false
+	var line := to_tackler.normalized()
+	if rad_to_deg(_evade_from.angle_to(line)) > Tuning.EVADE_SLIP_ARC_DEG:
+		return false
+	var cut_side := _evade_dir - _evade_from * _evade_dir.dot(_evade_from)
+	if cut_side.length_squared() > 0.0001 and line.dot(cut_side.normalized()) > Tuning.EVADE_SLIP_MAX_SIDE:
+		return false
+	return true
+
+
+## `impact` with the spin's roll-off applied: through SPIN_ROLL_FROM to
+## SPIN_ROLL_TO the balance loss b is cut by SPIN_B_CUT from any direction (a
+## body turning through the hit gives the arms nothing to close on), p_break
+## follows, and the callers judge a spun tackle as a strip (impact.spun).
+func _spin_impact(impact: Dictionary) -> Dictionary:
+	if not is_spinning():
+		return impact
+	var into := Tuning.SPIN_DURATION - _spin_timer
+	if into < Tuning.SPIN_ROLL_FROM or into > Tuning.SPIN_ROLL_TO:
+		return impact
+	var out := impact.duplicate()
+	out.b = float(impact.b) * (1.0 - Tuning.SPIN_B_CUT)
+	out.p_break = 1.0 - float(out.b)
+	out.spun = true
+	return out
 
 
 ## RB in a live mark contest (6Y): the ruck tap's leap, then a punch

@@ -1,4 +1,4 @@
-"""check_8thbuild_deform.py on the reworked Build 6 (rework_6thbuild.py):
+"""check_deform.py on the reworked Build 6 (rework_6thbuild.py):
 every clip and the twelve ragdoll-limit poses, looking for skin through
 the guernsey or the shorts, the shorts through the guernsey, and a sock
 through its boot. Nothing is saved.
@@ -18,7 +18,7 @@ import sys
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import check_8thbuild_deform as C  # noqa: E402
+import check_deform as C  # noqa: E402
 import rework_6thbuild as R  # noqa: E402  (importing it only sets two head constants)
 
 NAMES = {"B8_Body": "Body", "B8_Guernsey": "Shirt", "B8_Shorts": "Shorts", "B8_Boots": "Shoes"}

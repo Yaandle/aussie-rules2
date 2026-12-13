@@ -37,10 +37,6 @@ static func league_name(index: int) -> String:
 	return String(LEAGUES[clampi(index, 0, LEAGUES.size() - 1)]["name"])
 
 
-static func league_tagline(index: int) -> String:
-	return String(LEAGUES[clampi(index, 0, LEAGUES.size() - 1)]["tagline"])
-
-
 static func is_top_league(index: int) -> bool:
 	return index >= LEAGUES.size() - 1
 

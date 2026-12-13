@@ -105,8 +105,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# The roster table is its own page with its own BACK control (see
 	# _build_roster_table()) — Esc/B closing it straight to the main menu
 	# instead of back to the dashboard would contradict the button sitting
-	# right there on screen (ui_audit.md finding #3's fix needs this to
-	# actually be true, not just claimed in the hint bar).
+	# right there on screen.
 	if is_instance_valid(_roster_overlay) and _roster_overlay.visible:
 		_roster_overlay.visible = false
 		if is_instance_valid(_view_roster_button):
@@ -196,9 +195,7 @@ func _build() -> void:
 	_link_focus([_next_game_card, edit_button, _view_roster_button],
 		[_view_roster_button, view_stats_button, view_fixture_button])
 
-	# Hint bar — no control legend existed on this screen at all
-	# (ui_audit.md finding #2, missed by the audit's own file list but the
-	# same gap every other screen there had).
+	# Hint bar: the control legend this screen was missing.
 	var hints := DeviceHintBar.new()
 	left.add_child(hints)
 	var keyboard_hints: Array = [
@@ -380,7 +377,7 @@ func _set_next_game_hover(panel: Panel, hovering: bool) -> void:
 ## _build_next_game_card() already gives its own card — before this, VIEW
 ## ROSTER, the roster table's BACK, and the old lock screen's MAIN MENU were
 ## all mouse-only with no way for a keyboard/gamepad player to reach them
-## at all (ui_audit.md finding #3).
+## at all.
 ##
 ## `icon_name` empty draws the label alone; `size` defaults to the 200 x 48
 ## dialog button.

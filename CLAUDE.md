@@ -16,6 +16,11 @@ Keep only the `main`, `dev` and `update` branches.
   ragdoll plan (stage 1 done).
 - `docs/ANIMATION_RAGDOLL_AUDIT.md`: movement animation and ragdoll tackle
   audit (2026-10-28): what was fixed, what's left, what needs a playtest.
+- `docs/MOTOR_CONTROL_AUDIT.md`: (2026-12-08) the body-model audit (why a
+  standing player has no physical body), the target body stack, the six-phase
+  plan (scenario and telemetry spine, Body Lab, honest balance, stepping, one
+  contact interface, hand-offs) and the task-board review. Read it before any
+  ragdoll, contact or dev-tool work.
 - `docs/BUILD7_MODEL.md`: the Build 7 player model (6thbuild's skeleton,
   new skin): assets, export, skinning rules, replacing the mesh with a scan.
 - `docs/BUILD8_MODEL.md`: Build 8 (2026-11-20), Build 7 restyled to a
@@ -28,6 +33,9 @@ Keep only the `main`, `dev` and `update` branches.
 - `docs/HIGHLIGHTS.md`: the highlights recorder, replay and exporter, and
   the `moments.json` format. `docs/HIGHLIGHTS_AUDIT.md`: the 2026-11-24
   capture audit, the camera director and the plan for what's left.
+- `docs/REAL_AFL_REFERENCE.md`: (2026-12-09) what the 2024-26 Grand Finals show about
+  off-ball movement, matchups, stoppages and contests, the stat ratios against AR2, and
+  where `AIBrain` differs. Read it before changing AI positioning or movement.
 - `docs/PLAYTEST_CHECKLIST.md`: one-line checks for everything that needs
   the user to play it. Add to it whenever you ship something like that.
 - Code comments carry the "why". Read a script's header before changing it.
@@ -45,6 +53,10 @@ superseded. `LESSONS.md` keeps what still matters from them.
 - `scripts/mechanics/ai_brain.gd`: AI. `human_brain.gd`: input.
 - `scripts/dev/` and `scenes/dev/`: dev tools (animation viewer, ML page,
   ragdoll lab, data harnesses). New dev tooling goes here.
+- `scripts/dev/body_lab/`, `data/scenarios/`, `docs/baselines/`: the Body Lab
+  (`scenes/dev/body_lab.tscn`, from the viewer), scenarios as JSON, and
+  `scenario_batch.tscn`, the headless regression that replaces the tackle
+  sweep (`-- --compare`). See the Status block in `docs/MOTOR_CONTROL_AUDIT.md`.
 - `data/ml/`: ML datasets (`.gdignore`d) and trained weights.
 
 ## Rules of thumb

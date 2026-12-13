@@ -172,6 +172,16 @@ func wants_bump_stance() -> bool:
 	return false
 
 
+## Edge-triggered: the carrier's juke or spin (2026-12-09), the right stick
+## flicked while carrying. The stick's raw (x, y) on the frame the sweep
+## completes, ZERO on every other frame; PlayerController._update_evade turns
+## it into a world direction and decides which move it is. AI never jukes (a
+## balance call: the juke beats a committed tackle, and every AI carrier with
+## it would be hard to tackle for the human).
+func evade_flick() -> Vector2:
+	return Vector2.ZERO
+
+
 ## Held: the shepherd stance (LT, not carrying). AI never shepherds.
 func wants_shepherd() -> bool:
 	return false

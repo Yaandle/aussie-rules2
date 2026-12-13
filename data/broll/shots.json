@@ -1,0 +1,1055 @@
+[
+ {
+  "situation": "mark_contested",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #15",
+  "fov": 26,
+  "frac": [
+   0.2,
+   0.26
+  ],
+  "side": 1,
+  "height": 1.8,
+  "from": 13713,
+  "to": 13848,
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #15 marks",
+  "id": "k006"
+ },
+ {
+  "situation": "mark_contested",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Home #10",
+  "fov": 26,
+  "frac": [
+   0.2,
+   0.26
+  ],
+  "side": -1,
+  "height": 1.8,
+  "from": 2680,
+  "to": 2815,
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #10 marks",
+  "id": "k028"
+ },
+ {
+  "situation": "mark_clean",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #2",
+  "fov": 26,
+  "frac": [
+   0.2,
+   0.26
+  ],
+  "side": 1,
+  "height": 1.8,
+  "from": 3154,
+  "to": 3289,
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #2 marks",
+  "id": "k029"
+ },
+ {
+  "situation": "mark_clean",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #13",
+  "fov": 26,
+  "frac": [
+   0.2,
+   0.26
+  ],
+  "side": 1,
+  "height": 1.8,
+  "from": 17137,
+  "to": 17272,
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #13 marks",
+  "id": "k030"
+ },
+ {
+  "situation": "mark_contested",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #15",
+  "fov": 26,
+  "frac": [
+   0.2,
+   0.26
+  ],
+  "side": -1,
+  "height": 1.8,
+  "from": 5967,
+  "to": 6102,
+  "match": "2026-12-07_185626_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #15 marks",
+  "id": "k047"
+ },
+ {
+  "situation": "mark_contested",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #8",
+  "fov": 26,
+  "frac": [
+   0.2,
+   0.26
+  ],
+  "side": 1,
+  "height": 1.8,
+  "from": 12795,
+  "to": 12930,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #8 marks",
+  "id": "k068"
+ },
+ {
+  "situation": "mark_contested",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Home #9",
+  "fov": 26,
+  "frac": [
+   0.2,
+   0.26
+  ],
+  "side": 1,
+  "height": 1.8,
+  "from": 11717,
+  "to": 11852,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #9 marks",
+  "id": "k069"
+ },
+ {
+  "situation": "mark_clean",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Home #17",
+  "fov": 26,
+  "frac": [
+   0.2,
+   0.26
+  ],
+  "side": 1,
+  "height": 1.8,
+  "from": 8469,
+  "to": 8604,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #17 marks",
+  "id": "k071"
+ },
+ {
+  "situation": "goal_run",
+  "rig": "side",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Home #16"
+    ],
+    [
+     6257,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 26,
+  "frac": [
+   0.22,
+   0.1
+  ],
+  "side": -1,
+  "height": 2.0,
+  "dof": false,
+  "from": 6183,
+  "to": 6344,
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #16 kicks a goal from 18m",
+  "id": "k001"
+ },
+ {
+  "situation": "goal_set",
+  "rig": "side",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Away #16"
+    ],
+    [
+     6655,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 26,
+  "frac": [
+   0.22,
+   0.1
+  ],
+  "side": -1,
+  "height": 2.0,
+  "dof": false,
+  "from": 6581,
+  "to": 6788,
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #16 kicks a goal from 32m",
+  "id": "k024"
+ },
+ {
+  "situation": "goal_run",
+  "rig": "side",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Home #1"
+    ],
+    [
+     16732,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 26,
+  "frac": [
+   0.22,
+   0.1
+  ],
+  "side": -1,
+  "height": 2.0,
+  "dof": false,
+  "from": 16658,
+  "to": 16816,
+  "match": "2026-12-07_185626_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #1 kicks a goal from 17m",
+  "id": "k042"
+ },
+ {
+  "situation": "goal_run",
+  "rig": "side",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Home #17"
+    ],
+    [
+     16707,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 26,
+  "frac": [
+   0.22,
+   0.1
+  ],
+  "side": -1,
+  "height": 2.0,
+  "dof": false,
+  "from": 16633,
+  "to": 16804,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #17 kicks a goal from 28m",
+  "id": "k063"
+ },
+ {
+  "situation": "behind",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Away #5"
+    ],
+    [
+     4679,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 30,
+  "frac": [
+   0.2,
+   0.08
+  ],
+  "height": 9.0,
+  "side": 1,
+  "from": 4615,
+  "to": 4730,
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #5 just misses",
+  "id": "k005"
+ },
+ {
+  "situation": "behind",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Home #16"
+    ],
+    [
+     4625,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 30,
+  "frac": [
+   0.2,
+   0.08
+  ],
+  "height": 9.0,
+  "side": 1,
+  "from": 4561,
+  "to": 4714,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #16 just misses",
+  "id": "k067"
+ },
+ {
+  "situation": "behind",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Home #14"
+    ],
+    [
+     17852,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 30,
+  "frac": [
+   0.2,
+   0.08
+  ],
+  "height": 9.0,
+  "side": 1,
+  "from": 17788,
+  "to": 17963,
+  "match": "2026-12-07_185626_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #14 just misses",
+  "id": "k046"
+ },
+ {
+  "situation": "kick_flight",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": "ball",
+  "fov": 28,
+  "frac": 0.07,
+  "height": 10.0,
+  "side": -1,
+  "from": 9042,
+  "to": 9140,
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "description": "A kick from Away #5 found by Away #1",
+  "id": "k012"
+ },
+ {
+  "situation": "kick_flight",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": "ball",
+  "fov": 28,
+  "frac": 0.07,
+  "height": 10.0,
+  "side": -1,
+  "from": 2073,
+  "to": 2175,
+  "match": "2026-12-07_185626_Home-v-Away",
+  "replay": "match.replay",
+  "description": "A kick from Away #17 found by Away #16",
+  "id": "k053"
+ },
+ {
+  "situation": "kick_flight",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": "ball",
+  "fov": 28,
+  "frac": 0.07,
+  "height": 10.0,
+  "side": -1,
+  "from": 11085,
+  "to": 11204,
+  "match": "2026-11-21_083910_Home-v-Away",
+  "replay": "match.replay",
+  "description": "A kick from Home #14 found by Home #16",
+  "id": "k117"
+ },
+ {
+  "situation": "tackle",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #7",
+  "fov": 24,
+  "frac": [
+   0.3,
+   0.3
+  ],
+  "side": -1,
+  "height": 1.6,
+  "from": 2647,
+  "to": 2767,
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Tackle by Away #7",
+  "id": "k015"
+ },
+ {
+  "situation": "tackle",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #5",
+  "fov": 24,
+  "frac": [
+   0.3,
+   0.3
+  ],
+  "side": -1,
+  "height": 1.6,
+  "from": 18263,
+  "to": 18383,
+  "match": "2026-12-07_185626_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Tackle by Away #5",
+  "id": "k055"
+ },
+ {
+  "situation": "tackle",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #13",
+  "fov": 24,
+  "frac": [
+   0.3,
+   0.3
+  ],
+  "side": 1,
+  "height": 1.6,
+  "from": 7741,
+  "to": 7861,
+  "match": "2026-12-07_185626_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Tackle by Away #13",
+  "id": "k056"
+ },
+ {
+  "situation": "tackle",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #11",
+  "fov": 24,
+  "frac": [
+   0.3,
+   0.3
+  ],
+  "side": 1,
+  "height": 1.6,
+  "from": 14053,
+  "to": 14173,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Tackle by Away #11",
+  "id": "k075"
+ },
+ {
+  "situation": "tackle",
+  "rig": "side",
+  "field": "classic",
+  "subject": "Home #7",
+  "fov": 24,
+  "frac": [
+   0.3,
+   0.3
+  ],
+  "side": 1,
+  "height": 1.6,
+  "from": 9195,
+  "to": 9315,
+  "match": "2026-11-24_080809_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Tackle by Home #7",
+  "id": "k106"
+ },
+ {
+  "situation": "tackle",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Away #1",
+  "fov": 24,
+  "frac": [
+   0.3,
+   0.3
+  ],
+  "side": -1,
+  "height": 1.6,
+  "from": 11669,
+  "to": 11789,
+  "match": "2026-11-21_083910_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Tackle by Away #1",
+  "id": "k120"
+ },
+ {
+  "situation": "bump",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Home #1",
+  "fov": 24,
+  "frac": 0.3,
+  "side": 1,
+  "height": 1.6,
+  "from": 15193,
+  "to": 15303,
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Bump by Home #1",
+  "id": "k016"
+ },
+ {
+  "situation": "bounce",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": "ball",
+  "fov": 30,
+  "frac": 0.1,
+  "height": 7.0,
+  "side": 1,
+  "from": 4303,
+  "to": 4483,
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Bounce / ball-up",
+  "id": "k018"
+ },
+ {
+  "situation": "bounce",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": "ball",
+  "fov": 30,
+  "frac": 0.1,
+  "height": 7.0,
+  "side": 1,
+  "from": 18340,
+  "to": 18520,
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Bounce / ball-up",
+  "id": "k038"
+ },
+ {
+  "situation": "bounce",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": "ball",
+  "fov": 30,
+  "frac": 0.1,
+  "height": 7.0,
+  "side": 1,
+  "from": 5580,
+  "to": 5760,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Bounce / ball-up",
+  "id": "k079"
+ },
+ {
+  "situation": "bounce",
+  "rig": "wing",
+  "field": "oval1",
+  "subject": "ball",
+  "fov": 30,
+  "frac": 0.1,
+  "height": 7.0,
+  "side": 1,
+  "from": 428,
+  "to": 608,
+  "match": "2026-11-21_083910_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Bounce / ball-up",
+  "id": "k124"
+ },
+ {
+  "situation": "handball",
+  "rig": "side",
+  "field": "oval1",
+  "subject": "Home #3",
+  "fov": 24,
+  "frac": 0.26,
+  "side": 1,
+  "height": 1.7,
+  "from": 12396,
+  "to": 12506,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Handball by Home #3",
+  "id": "k081"
+ },
+ {
+  "situation": "handball",
+  "rig": "side",
+  "field": "classic",
+  "subject": "Away #18",
+  "fov": 24,
+  "frac": 0.26,
+  "side": 1,
+  "height": 1.7,
+  "from": 3179,
+  "to": 3289,
+  "match": "2026-11-24_080809_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Handball by Away #18",
+  "id": "k111"
+ },
+ {
+  "situation": "run_carry",
+  "rig": "chase",
+  "field": "oval1",
+  "subject": "Away #15",
+  "fov": 34,
+  "frac": 0.22,
+  "height": 2.6,
+  "tau": 0.25,
+  "from": 6245,
+  "to": 6390,
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #15 carries then kicks",
+  "id": "k040"
+ },
+ {
+  "situation": "run_carry",
+  "rig": "chase",
+  "field": "oval1",
+  "subject": "Away #16",
+  "fov": 34,
+  "frac": 0.22,
+  "height": 2.6,
+  "tau": 0.25,
+  "from": 2107,
+  "to": 2252,
+  "match": "2026-12-07_185626_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #16 carries then kicks",
+  "id": "k062"
+ },
+ {
+  "situation": "run_carry",
+  "rig": "chase",
+  "field": "oval1",
+  "subject": "Away #8",
+  "fov": 34,
+  "frac": 0.22,
+  "height": 2.6,
+  "tau": 0.25,
+  "from": 10999,
+  "to": 11144,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #8 carries then kicks",
+  "id": "k083"
+ },
+ {
+  "situation": "goal_behind_posts",
+  "rig": "posts",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Home #16"
+    ],
+    [
+     6257,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 24,
+  "back": 18.0,
+  "height": 6.5,
+  "from": 6233,
+  "to": 6354,
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #16 goal seen from behind the posts",
+  "id": "k002"
+ },
+ {
+  "situation": "goal_behind_posts",
+  "rig": "posts",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Away #16"
+    ],
+    [
+     6655,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 24,
+  "back": 18.0,
+  "height": 6.5,
+  "from": 6631,
+  "to": 6798,
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Away #16 goal seen from behind the posts",
+  "id": "k025"
+ },
+ {
+  "situation": "goal_behind_posts",
+  "rig": "posts",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Home #1"
+    ],
+    [
+     16732,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 24,
+  "back": 18.0,
+  "height": 6.5,
+  "from": 16708,
+  "to": 16826,
+  "match": "2026-12-07_185626_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #1 goal seen from behind the posts",
+  "id": "k043"
+ },
+ {
+  "situation": "goal_behind_posts",
+  "rig": "posts",
+  "field": "oval1",
+  "subject": {
+   "switch": [
+    [
+     0,
+     "Home #17"
+    ],
+    [
+     16707,
+     "ball"
+    ]
+   ]
+  },
+  "fov": 24,
+  "back": 18.0,
+  "height": 6.5,
+  "from": 16683,
+  "to": 16814,
+  "match": "2026-12-04_191231_Home-v-Away",
+  "replay": "match.replay",
+  "description": "Home #17 goal seen from behind the posts",
+  "id": "k064"
+ },
+ {
+  "id": "s_est1",
+  "situation": "establishing_wide",
+  "description": "Wide establishing shot of the oval before the first bounce, slow push-in",
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "from": 0,
+  "to": 200,
+  "rig": "path",
+  "fov": [
+   44,
+   36
+  ],
+  "pos0": [
+   -30,
+   26,
+   -102
+  ],
+  "pos1": [
+   -22,
+   19,
+   -90
+  ],
+  "look0": [
+   0,
+   1,
+   0
+  ],
+  "look1": [
+   0,
+   1,
+   0
+  ],
+  "field": "oval1"
+ },
+ {
+  "id": "s_est2",
+  "situation": "establishing_goalend",
+  "description": "Slow pan across the goal end and posts",
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "from": 0,
+  "to": 200,
+  "rig": "path",
+  "fov": 34,
+  "pos0": [
+   40,
+   6,
+   -70
+  ],
+  "pos1": [
+   48,
+   6,
+   -72
+  ],
+  "look0": [
+   82,
+   5,
+   -6
+  ],
+  "look1": [
+   82,
+   5,
+   8
+  ],
+  "field": "oval1"
+ },
+ {
+  "id": "s_tactical",
+  "situation": "tactical_overhead",
+  "description": "High wide tactical view of the whole ground",
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "from": 900,
+  "to": 1100,
+  "rig": "path",
+  "fov": 46,
+  "pos0": [
+   0,
+   95,
+   -60
+  ],
+  "pos1": [
+   0,
+   90,
+   -55
+  ],
+  "look0": [
+   0,
+   0,
+   0
+  ],
+  "look1": [
+   0,
+   0,
+   0
+  ],
+  "field": "oval1"
+ },
+ {
+  "id": "s_tactical2",
+  "situation": "tactical_overhead",
+  "description": "Overhead following the ball",
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "from": 2400,
+  "to": 2600,
+  "rig": "overhead",
+  "subject": "ball",
+  "fov": 40,
+  "height": 85.0,
+  "off_z": 12.0,
+  "tau": 0.8,
+  "field": "classic"
+ },
+ {
+  "id": "s_lineup",
+  "situation": "players_lineup",
+  "description": "Push-in on the players before the first bounce",
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "from": 0,
+  "to": 170,
+  "rig": "path",
+  "fov": [
+   30,
+   24
+  ],
+  "pos0": [
+   -26,
+   2.4,
+   -14
+  ],
+  "pos1": [
+   -16,
+   2.2,
+   -9
+  ],
+  "look0": [
+   0,
+   1.4,
+   0
+  ],
+  "look1": [
+   0,
+   1.4,
+   0
+  ],
+  "field": "oval1"
+ },
+ {
+  "id": "s_lineup2",
+  "situation": "players_lineup",
+  "description": "Low push-in on the centre square before the bounce",
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "from": 0,
+  "to": 170,
+  "rig": "path",
+  "fov": [
+   28,
+   22
+  ],
+  "pos0": [
+   10,
+   1.6,
+   -24
+  ],
+  "pos1": [
+   8,
+   1.7,
+   -15
+  ],
+  "look0": [
+   0,
+   1.4,
+   0
+  ],
+  "look1": [
+   0,
+   1.4,
+   0
+  ],
+  "field": "classic"
+ },
+ {
+  "id": "s_u1",
+  "situation": "goal_umpire_signal",
+  "description": "Goal umpire signals after Away #16's goal",
+  "match": "2026-12-07_173809_Home-v-Away",
+  "replay": "match.replay",
+  "from": 820,
+  "to": 940,
+  "rig": "path",
+  "fov": [
+   26,
+   24
+  ],
+  "subject": "ball",
+  "field": "oval1",
+  "pos0": [
+   70,
+   1.8,
+   13
+  ],
+  "pos1": [
+   72,
+   1.8,
+   12
+  ],
+  "look0": [
+   84.5,
+   2.0,
+   0
+  ],
+  "look1": [
+   84.5,
+   2.0,
+   0
+  ],
+  "mirror": true,
+  "end_frame": 810
+ },
+ {
+  "id": "s_u2",
+  "situation": "goal_umpire_signal",
+  "description": "Goal umpire signals after Home #16's goal",
+  "match": "2026-12-08_082042_Home-v-Away",
+  "replay": "match.replay",
+  "from": 835,
+  "to": 955,
+  "rig": "path",
+  "fov": [
+   26,
+   24
+  ],
+  "subject": "ball",
+  "field": "oval1",
+  "pos0": [
+   70,
+   1.8,
+   13
+  ],
+  "pos1": [
+   72,
+   1.8,
+   12
+  ],
+  "look0": [
+   84.5,
+   2.0,
+   0
+  ],
+  "look1": [
+   84.5,
+   2.0,
+   0
+  ],
+  "mirror": true,
+  "end_frame": 825
+ }
+]

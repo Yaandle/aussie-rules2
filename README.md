@@ -78,8 +78,8 @@ Each demo was recorded by `scenes/dev/demo_recorder.tscn` on the game's own
 grounds (marking and tackling on the bush oval, the ruck and the kick on the
 park) under the match's sun. It runs the real gameplay code on real players,
 not canned poses. The recorder only presses the buttons and moves the
-camera; its header lists the staging. Clean 1600×900, 30 fps copies for
-video are in `docs/media/video/`, and `docs/media/demos.json` describes each
+camera; its header lists the staging. Clean 1600×900, 30 fps video copies were archived out of the repo
+(2026-12-11; regenerate with the recorder), and `docs/media/demos.json` describes each
 one.
 
 ### Marking
@@ -141,6 +141,8 @@ There are three ways to take a mark. Each trades reach against commitment.
 | **Bump (off the ball)** | `E` (tap) | B (tap) | With nobody's ball to tackle and the ball loose or in the air within 5 m: alongside an opponent it's a shoulder nudge off their line; closing on one head-on it's a hip-and-shoulder that knocks them back, or down on the ragdoll if they run onto it. Legal, so never a free kick. |
 | **Fend off** | `J` (tap, carrying) | RB (tap, carrying) | The "don't argue": a straight arm for 0.45 s. A tackle that lands in that time from inside 100° of where you're facing has its balance loss `b` cut by 35%, so more tackles break, and a tackler who is broken is shoved back. A soft or glancing tackle breaks; a hard square one still holds; from behind it does nothing. |
 | **Hit stick (Bump)** | `L` + arrow tap | LB + right-stick flick | Dashes in the flick's direction, with a little homing. A clean hit on a carrier running onto it spills the ball, throws the carrier and sends the bumper diving after them. A whiff sends the bumper stumbling. |
+| **Juke** | arrow tap sideways (carrying, running) | right-stick flick sideways (carrying, running) | A hard 60° cut off the run for 0.3 s at 85% pace. A tackle that lands from 0.04 s to 0.26 s into the cut, from in front or the side and not from the side you cut into, whiffs, and a tackler who whiffs is stunned. Too early or too late it's just a turn; a tackler behind you still gets there. 1 s cooldown. |
+| **Spin** | arrow tap back (carrying, running) | right-stick flick back (carrying, running) | The body turns a full circle while the run curves 35° away from the nearest defender, at 70% pace, for 0.5 s. A tackle landing from 0.08 s to 0.40 s in has its balance loss cut by 55% from any direction and is judged as a strip, so it breaks. A mistimed spin is half a second of lost pace. 2.5 s cooldown. |
 
 How a tackle is decided:
 
@@ -474,9 +476,9 @@ catch assist.)
   const TACKLE_SLIDE_BREAK_P := 0.95              # unplaytested feel guess
   ```
 
-- Changes are verified headless. `scenes/dev/tackle_sweep.tscn` runs real
-  wrap, sling and bump connects and prints how every body fell. Its header
-  holds the baseline.
+- Changes are verified headless. `scenes/dev/scenario_batch.tscn -- --compare`
+  runs real wrap, sling and bump connects and checks how every body fell
+  against `docs/baselines/`.
 - Costs scale with what's happening, not with team size. Ragdolls are built
   on a player's first tackle ("never all 36 up front") and parked between
   tackles. Only players in the contact are simulated. Field props are
@@ -537,18 +539,30 @@ Most buttons do different things depending on whether you have the ball.
 | Wrap tackle (tap, not carrying) | `Q` | X |
 | Sling tackle (hold, not carrying) | `E` | B |
 | Hit stick / bump (hold, then flick) | `L` + arrow tap | LB + right-stick flick |
+| Juke (carrying: flick sideways) · spin (flick back) | arrow tap | right-stick flick |
 | Mark: Safe (hold) · Running (tap) · Aggressive (tap, leaps) | `G` · `Q` · `H` | A · X · Y |
 | Spoil (not carrying, near a contest) | `P` | LT (tap) |
 | Snap / banana (hold while kicking) | `L` | LB |
 | Fend off (carrying) · fist (mark contest) | `J` | RB |
 | Smother (opponent kicking) · hit-out (ruck contest) | `J` | RB |
 | Call for the ball (Single Player control) | `V` | A |
-| Switch player (Full Team control) | `Tab` | D-pad left, or tap LB on defence |
+| Switch player (Full Team control) | `Tab` | D-pad left (rebindable; hold it and flick the right stick to pick a teammate by direction). "Switch on defence" is a separate action, unbound by default |
 | Toggle Single Player / Team Command scheme | `M` | D-pad right |
 | Issue a move-here order (Team Command) | `B` | Share / Create |
 | Pause | `Esc` | Start |
 | Camera zoom (Full Game pause menu) | `←` / `→` on CAMERA ZOOM | D-pad ↔ on CAMERA ZOOM |
 | Reset ball · debug HUD | `R` · `F3` | Back · D-pad up |
+
+**Auto switch** (Settings > AUTO SWITCH, Full Team control; the settings
+screen spells these out too). **OFF**: control never moves by itself, only the
+switch button does. **ASSISTED** (default): on offence control is always on
+your ball carrier (a teammate gathers or marks it and you jump to them); your
+own kick leaves you on the kicker until a teammate has the ball; defence is by
+hand; a centre bounce, ball-up or throw-in sends you to the ruckman. **FULL**:
+ASSISTED, plus ahead of the ball: after any kick to whoever is nearest where it
+comes down, and on defence to whoever is nearest their carrier or the loose
+ball. The right stick never switches on its own: hold the switch button and
+flick to pick a teammate by direction.
 
 **Modes.** **Full Game** is a quick match, with the camera, control mode,
 formation and tactics set on the pregame screen. **Career** starts with
@@ -610,7 +624,7 @@ None of these are on the main menu. Open the scene in the editor and press
 | `scenes/dev/demo_recorder.tscn` | Records the demos above on a real ground (`-- demo=marking`, `tackling`, `ruck` or `kicking`, and `field=bush` or `park`); `tools/make_demo_gifs.py` builds the GIFs and the MP4s. Its header has the commands. |
 | `scenes/dev/mark_contest_check.tscn` | Headless regression check for contested marks |
 | `scenes/dev/physics_ragdoll_lab.tscn` | One ragdoll you can push, throw at or tackle |
-| `scenes/dev/tackle_sweep.tscn` | Headless regression check for ragdoll tackles |
+| `scenes/dev/scenario_batch.tscn` | Headless regression check for ragdoll tackles (`-- --compare`) |
 | `scenes/dev/mark_cue_harness.tscn` | Records marking attempts for the ML datasets |
 | `scenes/dev/rig_export.tscn` | Bakes the rig and clips to a skinned `.glb` for Blender |
 

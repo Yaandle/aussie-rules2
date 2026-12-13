@@ -140,7 +140,12 @@ var _pairs: Array[Dictionary] = []
 var _frame := 0
 
 
+func _exit_tree() -> void:
+	PlayerController.accel_taper_off = false
+
+
 func _ready() -> void:
+	PlayerController.accel_taper_off = true   # measures contacts, not the speed ramp
 	var model := "6thbuild"
 	var only: Array[int] = []
 	for arg in OS.get_cmdline_user_args():

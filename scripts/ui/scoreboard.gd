@@ -1,33 +1,25 @@
 class_name Scoreboard
 extends CanvasLayer
 
-## Always-visible match state: score, clock, quarter.
+## Always-visible match state: score, clock, quarter. Distinct from DebugHud (a
+## toggleable diagnostic overlay): this is what a player reads while playing.
+## Settings decides whether it shows at all (`scoreboard`, off by default), which
+## face it shows (`scoreboard_style`: this card, or the seven-segment board
+## top-centre) and whether flash() banners show (`umpire_banner`, on by default);
+## all three apply live through Settings.hud_changed.
 ##
-## Distinct from DebugHud, which is a toggleable diagnostic overlay for
-## judging feel — this is what a player is actually meant to read while
-## playing. Since the HUD options (playtest 2026-10-30) Settings decides
-## whether it shows at all (`scoreboard`, off by default), which face it
-## shows (`scoreboard_style`: this card, or 1.4.0's seven-segment board
-## top-centre), and whether flash() banners show (`umpire_banner`, on by
-## default). All three apply live through Settings.hud_changed.
+## A small Soft Brutalist card in the bottom-left corner, in the ground board's
+## format (goals | behinds | total per team, as FieldScoreboard shows it):
 ##
-## A small Soft Brutalist card in the bottom-left corner (playtest
-## 2026-10-30: back to the card look, but keep the ground board's format,
-## and out of the top of the screen):
+##            G      B     PTS  â”‚  QTR 1
+##   HOME    02  |  03  |  015  â”‚  12:34
+##   AWAY    01  |  04  |  010  â”‚
 ##
-##            G      B     PTS  │  QTR 1
-##   HOME    02  |  03  |  015  │  12:34
-##   AWAY    01  |  04  |  010  │
-##
-## Goals | behinds | total per team, as the board out on the oval shows it
-## (FieldScoreboard). 1.4.0 put the seven-segment ScoreboardFace here,
-## top-centre; the user preferred the card. The digits are real Label
-## nodes through SoftBrutalist.numeric_label(), zero-padded and tabular,
-## so the card never changes width as the score climbs.
-##
-## flash()'s messages ("GOAL!", "QUARTER TIME") show in their own card
-## top-centre, where the eye already goes for them, so the score that just
-## changed stays readable down in the corner.
+## The digits are real Label nodes through SoftBrutalist.numeric_label(),
+## zero-padded and tabular, so the card never changes width as the score climbs.
+## flash()'s messages ("GOAL!", "QUARTER TIME") show in their own card top-centre,
+## where the eye already goes for them, so the score that just changed stays
+## readable down in the corner.
 
 ## Same colours as HumanoidRig's home/away guernsey — HOME and AWAY read
 ## at a glance without needing the word to be parsed. The full-time screen

@@ -1,7 +1,7 @@
 # Mechanics ("skills") code audit + next-features brief
 
-**Date:** 2026-08-30 · **Branch:** `debug` · Companion to `FEATURE_AUDIT.md (archived)`
-(feature inventory / roadmap) and `HANDOVER.md (archived, see docs/LESSONS.md)` (session log).
+**Date:** 2026-08-30 · **Branch:** `debug` · Written against the feature
+roadmap and session log that `docs/LESSONS.md` now summarises.
 
 ## Context
 
@@ -22,7 +22,7 @@ structural / performance / headroom findings.
 
 ## Part A — Code audit
 
-> **Progress (2026-08-30):** A1, A2, A6 done — see `HANDOVER.md (archived, see docs/LESSONS.md)`.
+> **Progress (2026-08-30):** A1, A2, A6 done; see `docs/LESSONS.md`.
 > `PlayerRegistry` + `SpatialQuery` (`scripts/ai/`) replaced every
 > `get_nodes_in_group(&"players")` gameplay scan; the `&"players"` group is
 > gone. `ACTION_DURATION`/`ACTION_CONTACT` are now enum-keyed Dictionaries.
@@ -154,8 +154,7 @@ on the 165×135 m oval — then rebuild the player model against that budget and
   RENDER_TOTAL_DRAW_CALLS_IN_FRAME / RENDER_TOTAL_PRIMITIVES_IN_FRAME)` into
   an on-screen readout.
 - Run it headless where possible for numeric capture, and in-editor for the
-  screenshots (this project has never had a GUI/screenshot pass — see
-  `FEATURE_AUDIT.md`).
+  screenshots (this project has never had a GUI/screenshot pass).
 - **Deliverable:** a short budget note (draw calls / triangles / bones /
   material passes per player that hold 60 fps at 72 bodies with headroom)
   and before/after screenshots of the current primitive rig vs a new one.
@@ -202,6 +201,16 @@ Leads out of B1 (know the bone/anim budget first).
   FIFA / Madden handle the input models).
 
 ### B3. New control — B = Evade / fend, double-tap = spin
+
+**Status (2026-12-09): built, on the right stick, not on B.** B is the tackle
+button and RB is the fend (2026-11-11), so the evade went to the free stick, the
+way Madden's juke is: a right-stick flick while carrying, sideways = juke, back
+= spin (`PlayerController._update_evade`, `Tuning`'s "Juke and spin",
+`scripts/dev/juke_check.gd`). The text below is the original brief, kept for
+the reasoning. What differs from it: no double-tap detector (the flick direction
+picks the move), no new `Tuning.Action` values or animation clips (the spin is
+the rig's yaw over a running body), and the i-frames are a timing window read by
+the tackle gate rather than a flag.
 
 Not yet designed or implemented (grep confirms "fend" appears nowhere in
 `scripts/`). Intended: ball-carrier only, `B` tap = a fend/evade (brief

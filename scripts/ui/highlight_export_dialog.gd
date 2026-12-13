@@ -64,6 +64,7 @@ var _cameras: Array = []
 const AMOUNT_X := 190.0
 const CAMERA_X := 370.0
 var _list: VBoxContainer
+var _scroll: ScrollContainer
 var _actions: HBoxContainer
 var _status: Label
 var _count: Label
@@ -108,9 +109,15 @@ func _init(moments: Array[Dictionary]) -> void:
 	_rule(column)
 
 	column.add_child(StudioStyle.text("CLIPS IN THE HIGHLIGHT VIDEO", 11, StudioStyle.INK_SOFT, StudioStyle.mono_font()))
+	# The rows scroll: with every option listed the window is taller than a
+	# small screen, which cut off the bottom rows and the EXPORT button.
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override(&"separation", 4)
-	column.add_child(_list)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_list)
 	_rule(column)
 
 	_count = StudioStyle.text("", 12, StudioStyle.INK, StudioStyle.body_font())
@@ -164,12 +171,29 @@ func _rebuild() -> void:
 		_add_entry(_list, {"kind": "type", "type": type})
 	_add_entry(_list, {"kind": "framing"})
 	if has_full_match():
+		_add_entry(_list, {"kind": "fullmatch"})
+	_add_entry(_list, {"kind": "slow"})
+	_add_entry(_list, {"kind": "quality"})
+	_add_entry(_list, {"kind": "dof"})
+	if has_full_match():
 		_add_entry(_list, {"kind": "clips"})
 	for kind in ["export", "close"]:
 		var panel := _add_entry(_actions, {"kind": kind})
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cursor = clampi(_cursor, 0, _entries.size() - 1)
 	_refresh()
+	_fit_scroll.call_deferred()
+
+
+## Caps the list's height to what's left of the screen after the title, the
+## text above and the buttons below, and keeps the highlighted row in view.
+func _fit_scroll() -> void:
+	if not is_inside_tree() or not is_instance_valid(_scroll):
+		return
+	var room := get_viewport_rect().size.y - 330.0
+	_scroll.custom_minimum_size = Vector2(0.0, clampf(_list.get_combined_minimum_size().y, 80.0, maxf(room, 80.0)))
+	if _cursor >= 0 and _cursor < _rows.size() and _scroll.is_ancestor_of(_rows[_cursor]):
+		_scroll.ensure_control_visible(_rows[_cursor])
 
 
 func _add_entry(parent: Control, entry: Dictionary) -> Panel:
@@ -257,6 +281,20 @@ func _refresh() -> void:
 				_labels[i].text = "CAMERA FRAMING  ◂ %s ▸   players at least %d%% of the frame's height" % [
 					String(HighlightTable.FRAMING_LABELS[framing]),
 					roundi(float(HighlightTable.FRAMING_FRACTION[framing]) * 100.0)]
+			"fullmatch":
+				_labels[i].text = "%s  ALSO EXPORT THE FULL MATCH  (off: only the highlights are rendered; the full match is about 10 minutes more)" % [
+					"■" if HighlightPrefs.full_match_video() else "□"]
+			"slow":
+				_labels[i].text = "%s  SLOW MOTION  goals, behinds, marks, tackles and bumps slow to 0.3x at the key frame (match and highlight videos)" % [
+					"■" if HighlightPrefs.slow_motion() else "□"]
+			"quality":
+				_labels[i].text = "VIDEO QUALITY  ◂ %s ▸   %s" % [
+					String(HighlightTable.QUALITY[HighlightPrefs.quality()].label),
+					"for uploads: a bigger, cleaner file and a slower encode" if HighlightPrefs.quality() == "high"
+						else "the quick encode"]
+			"dof":
+				_labels[i].text = "%s  BLURRED BACKGROUND on close shots (DOF)" % [
+					"■" if HighlightPrefs.depth_of_field() else "□"]
 			"clips":
 				_labels[i].text = "%s  Also save each clip as its own file (old format, for the current video tool)" % [
 					"■" if HighlightPrefs.clip_files() else "□"]
@@ -317,6 +355,7 @@ func handle_input(event: InputEvent) -> bool:
 		return false
 	if is_inside_tree() and not is_queued_for_deletion():
 		_refresh()
+		_fit_scroll.call_deferred()
 	return true
 
 
@@ -336,7 +375,9 @@ func _sideways(step: int) -> void:
 					m.erase("camera")
 		"framing":
 			HighlightPrefs.set_framing(_cycled(HighlightTable.FRAMINGS, HighlightPrefs.framing(), step))
-		"clips":
+		"quality":
+			HighlightPrefs.set_quality(_cycled(HighlightTable.QUALITIES, HighlightPrefs.quality(), step))
+		"clips", "slow", "dof", "fullmatch":
 			pass
 		_:
 			var first := _entries.size() - 2
@@ -357,6 +398,14 @@ func _activate(index: int) -> void:
 				_rebuild()
 		"clips":
 			HighlightPrefs.set_clip_files(not HighlightPrefs.clip_files())
+		"fullmatch":
+			HighlightPrefs.set_full_match_video(not HighlightPrefs.full_match_video())
+		"slow":
+			HighlightPrefs.set_slow_motion(not HighlightPrefs.slow_motion())
+		"dof":
+			HighlightPrefs.set_depth_of_field(not HighlightPrefs.depth_of_field())
+		"quality":
+			HighlightPrefs.set_quality(_cycled(HighlightTable.QUALITIES, HighlightPrefs.quality(), 1))
 		"framing":
 			HighlightPrefs.set_framing(_cycled(HighlightTable.FRAMINGS, HighlightPrefs.framing(), 1))
 		"export":

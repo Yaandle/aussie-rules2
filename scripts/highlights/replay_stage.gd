@@ -135,10 +135,13 @@ func _ready() -> void:
 	sun.transform = Transform3D(Basis(Vector3(0.8637, -0.3627, 0.3499), Vector3(0.0, 0.6943, 0.7197),
 		Vector3(-0.5039, -0.6216, 0.5998)).transposed(), Vector3(0.0, 40.0, 0.0))
 	sun.light_energy = 1.05
-	sun.light_angular_distance = 2.2
+	sun.light_angular_distance = 0.0
+	sun.shadow_bias = 0.05
+	sun.shadow_normal_bias = 1.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.72
-	sun.directional_shadow_max_distance = 120.0
+	sun.shadow_opacity = 0.9
+	sun.directional_shadow_max_distance = 100.0
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 	_field = FIELD_SCENE.instantiate() as Field

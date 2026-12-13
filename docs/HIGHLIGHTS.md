@@ -48,6 +48,12 @@ type (tick, how many clips and how long, camera), one row for the old
 per-clip files (pref `clip_files`, off), and EXPORT / CLOSE. No per-moment
 rows and no format row: the clip files, when asked for, are 16:9.
 
+2026-12-07: four more rows under the types, all prefs in `highlights.cfg`: CAMERA FRAMING,
+SLOW MOTION (`slow_motion`, see `keep[].speed` below), VIDEO QUALITY (`quality`: FAST is CRF 20 "veryfast",
+HIGH is CRF 16 "slow", several times the encode time) and BLURRED BACKGROUND (`depth_of_field`: far blur
+on shots within 28 m of the subject; wide shots stay sharp). The last two are written into
+`match_video.json` as `quality` and `depth_of_field`.
+
 A match that wasn't recorded in full has nothing to cut the videos from: the
 window says so and the export saves each clip as its own file instead.
 
@@ -155,7 +161,7 @@ one to one.
 
 ## Full match
 
-Since 2026-11-16 (`docs/HIGHLIGHTS_FULLGAME_PLAN.md`, phase 1) the recorder
+Since 2026-11-16 the recorder
 also writes every frame of the match to `highlights/_recording/match.replay`
 as it plays (pref `full_match` in `user://highlights.cfg`, on by default;
 ~9 KB a frame, ~130 MB a match). The next match overwrites it; an export
@@ -207,6 +213,8 @@ better-ranked moment wins.
 
 ## Full-match video
 
+**Highlights only by default (2026-12-08).** Unless the export window's ALSO EXPORT THE FULL MATCH row is on (pref `full_match_video`, off by default), `FullMatchCut.build(..., highlights_only)` trims the kept ranges to the protected moment stretches, so only those are rendered (about 40-50% of the dead-time-cut frames on three old matches, and far less than a full render). `highlight.mp4` is cut from that as before; `match_video.json` has `highlights_only: true` and its MATCH timeline covers just those stretches.
+
 With the export window's FULL MATCH VIDEO row on (pref `full_video`, on by
 default) an export also renders the whole recording, 16:9 1920x1080 at
 30 fps from `HighlightTable.FULL_MATCH_CAMERA` (broadcast, following the
@@ -228,8 +236,13 @@ each quarter is an MJPEG `match_qN_16x9.avi` and `video` is null.
 `match_video.json` (`format` "aussie-rules-2-match-video", `version` 1):
 `fps`, `size`, `camera`, `video`, `parts` (`{quarter, file, video_from,
 frames}`, `file` null once joined into `video`), `frames`, `complete`, `recorded_s`, `video_s`, `trim` (the three
-numbers used), `keep` (`{from, to, quarter, video_from, video_frames}`:
-recording frames kept, inclusive, and where they start in the video),
+numbers used), `slow_motion` (whether the export used it), `keep` (`{from, to, quarter, video_from,
+video_frames, speed}`: recording frames kept, inclusive, and where they start in the video; `speed` is
+1 normally, 0.6 or 0.3 in a slow-motion stretch, so a range's video frames are 1/speed times its
+recorded time; added 2026-12-07 with the export window's SLOW MOTION row, off by default. A reader that
+assumed one video frame per recorded frame at 30 fps must use `speed`; the zones are
+`HighlightTable.SLOWMO_ZONES`, around each goal, behind, mark, tackle and bump's key frame, and pieces of
+one stretch are consecutive ranges),
 `markers` (every match.json event plus `video_frame` and `cut`: true when it
 happened in cut time, then `video_frame` is the next kept frame), `moments`
 (`{id, rank, type, label, video_from, video_to, video_frame, event_cut}` for
@@ -250,3 +263,13 @@ frame counts against the AVI headers, event frames, the generated flag, and
 that a goal's `kick_distance` is within 3 m of the ball's travel from
 `kick_frame` to `event_frame` with the kicker at the ball. `-- --cameras` also
 replays each clip on every camera preset and reports how far it strays.
+
+## B-roll pack (2026-12-08)
+
+`scripts/dev/broll_render.gd` (+ `scenes/dev/broll_render.tscn`, `broll_render.ps1`, `broll_pick.py`,
+`broll_contact.py`) renders no-HUD gameplay clips for the video-editor repo from real recorded play: a
+shot in `data/broll/shots.json` names a `.replay` (usually a match's `match.replay`), a frame range and what
+the lens follows. Poses come from `ReplayStage` at the recorded 30 fps; the camera is a separate dev-only
+rig set (side / wing / posts / overhead / chase / path, with lens and subject-size numbers), so the highlight
+cameras are untouched. Output goes to `highlights/broll/<date>/` (git-ignored) with `broll.json` and
+`contact.jpg`. 3840x2160 renders at ~0.09 s/frame on the GTX 1660 SUPER. The game has no night or weather.

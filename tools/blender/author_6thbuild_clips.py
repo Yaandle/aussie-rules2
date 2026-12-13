@@ -65,7 +65,7 @@ BASE_ACTION_KEPT = "idle_base"
 RUN_ACTION = "run_fwd"       # leg/pelvis source for the in-stride clips
 IDLE_ACTION = "idle"         # the standing idle the game blends clips back into
 
-## The 2026-12-01 motion pass (docs/BUILD8_ANIMATION_AUDIT.md), on for the
+## The 2026-12-01 motion pass (BUILD8_ANIMATION_AUDIT, archived), on for the
 ## files named here and off for the rest, so Builds 6 and 7 re-author byte
 ## for byte as before (and tackle_sweep, which runs on Build 6, can't move)
 ## until each is re-authored, re-exported and checked on purpose:
@@ -752,7 +752,7 @@ def author_clip(rig, clip, base, fps, idle=None):
 
 
 # ── Clip specs ─────────────────────────────────────────────────────────
-# Madden's catch types mapped to AFL (see NEXT_AGENT_MARKING_BRIEF.md (archived)):
+# Madden's catch types mapped to AFL:
 #   Safe       = possession / chest mark: square up, gather into the chest.
 #   Running    = catch in stride: hands mark on the lead, legs keep running.
 #   Aggressive = high-point / pack mark: leap, lead knee up, take it overhead.

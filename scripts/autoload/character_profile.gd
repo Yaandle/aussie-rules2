@@ -46,7 +46,10 @@ var apply_all := true
 ## CHARACTER_MODELS key — which body every HumanoidRig that doesn't
 ## override it explicitly (Umpire does) builds. Set from the character
 ## screen's MODEL row (see HumanoidRig.selected_model()).
-var model_id := "procedural"
+## Defaults to Build 8 (2026-12-07): a fresh install with no saved profile used
+## to show the placeholder primitives. The skin can't change gameplay
+## (LESSONS.md), and a saved choice still wins.
+var model_id := "8thbuild"
 
 ## Customise colour rows — hex strings ("#rrggbb"), empty means "unset"
 ## (HumanoidRig falls back to its own constant, same alpha-0 contract

@@ -35,6 +35,15 @@ static var _ffmpeg := ""
 ## The camera for the full match outside every moment's stretch
 ## (MatchCameraPlan): set on the Highlights screen's MATCH view.
 static var _match_camera := ""
+## Slow motion around each key frame (HighlightTable.SLOWMO_*). Off until
+## someone has watched it.
+static var _slow_motion := false
+## Also render the whole match (dead time cut), not just the highlights
+## (2026-12-08: a full match is ~10 minutes of rendering nobody asked for).
+static var _full_match_video := false
+## x264 quality (HighlightTable.QUALITIES) and far blur on close shots.
+static var _quality := HighlightTable.DEFAULT_QUALITY
+static var _depth_of_field := false
 ## How tight the highlight cameras frame (HighlightTable.FRAMINGS).
 static var _framing := HighlightTable.DEFAULT_FRAMING
 ## 2 since the director (ReplayStage "auto") became every type's default:
@@ -66,6 +75,12 @@ static func _ensure() -> void:
 	_full_video = bool(config.get_value(SECTION, "full_video", true))
 	_clip_files = bool(config.get_value(SECTION, "clip_files", false))
 	_ffmpeg = String(config.get_value(SECTION, "ffmpeg", ""))
+	_slow_motion = bool(config.get_value(SECTION, "slow_motion", false))
+	_full_match_video = bool(config.get_value(SECTION, "full_match_video", false))
+	_depth_of_field = bool(config.get_value(SECTION, "depth_of_field", false))
+	_quality = String(config.get_value(SECTION, "quality", HighlightTable.DEFAULT_QUALITY))
+	if not HighlightTable.QUALITIES.has(_quality):
+		_quality = HighlightTable.DEFAULT_QUALITY
 	_match_camera = String(config.get_value(SECTION, "match_camera", ""))
 	if not ReplayStage.CAMERA_PRESETS.has(_match_camera):
 		_match_camera = ""
@@ -89,6 +104,10 @@ static func _save() -> void:
 	config.set_value(SECTION, "full_video", _full_video)
 	config.set_value(SECTION, "clip_files", _clip_files)
 	config.set_value(SECTION, "ffmpeg", _ffmpeg)
+	config.set_value(SECTION, "slow_motion", _slow_motion)
+	config.set_value(SECTION, "full_match_video", _full_match_video)
+	config.set_value(SECTION, "depth_of_field", _depth_of_field)
+	config.set_value(SECTION, "quality", _quality)
 	config.set_value(SECTION, "match_camera", match_camera())
 	config.set_value(SECTION, "camera_version", CAMERA_VERSION)
 	config.set_value(SECTION, "framing", _framing)
@@ -125,21 +144,9 @@ static func full_match() -> bool:
 	return _full_match
 
 
-static func set_full_match(on: bool) -> void:
-	_ensure()
-	_full_match = on
-	_save()
-
-
 static func full_video() -> bool:
 	_ensure()
 	return _full_video
-
-
-static func set_full_video(on: bool) -> void:
-	_ensure()
-	_full_video = on
-	_save()
 
 
 static func match_camera() -> String:
@@ -164,6 +171,51 @@ static func set_clip_files(on: bool) -> void:
 	_save()
 
 
+static func full_match_video() -> bool:
+	_ensure()
+	return _full_match_video
+
+
+static func set_full_match_video(on: bool) -> void:
+	_ensure()
+	_full_match_video = on
+	_save()
+
+
+static func slow_motion() -> bool:
+	_ensure()
+	return _slow_motion
+
+
+static func set_slow_motion(on: bool) -> void:
+	_ensure()
+	_slow_motion = on
+	_save()
+
+
+static func quality() -> String:
+	_ensure()
+	return _quality
+
+
+static func set_quality(value: String) -> void:
+	_ensure()
+	if HighlightTable.QUALITIES.has(value):
+		_quality = value
+		_save()
+
+
+static func depth_of_field() -> bool:
+	_ensure()
+	return _depth_of_field
+
+
+static func set_depth_of_field(on: bool) -> void:
+	_ensure()
+	_depth_of_field = on
+	_save()
+
+
 static func ffmpeg_path() -> String:
 	_ensure()
 	return _ffmpeg
@@ -172,13 +224,6 @@ static func ffmpeg_path() -> String:
 static func aspect() -> String:
 	_ensure()
 	return _aspect
-
-
-static func set_aspect(value: String) -> void:
-	_ensure()
-	if HighlightTable.ASPECTS.has(value):
-		_aspect = value
-		_save()
 
 
 static func framing() -> String:

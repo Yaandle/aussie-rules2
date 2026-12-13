@@ -130,15 +130,6 @@ static func build(skeleton: Skeleton3D, base_clips: Dictionary) -> Dictionary:
 	return out
 
 
-## The base clip a variant bends — what PlayerAnimation falls back to when
-## the variant isn't in the library.
-static func base_of(variant: String) -> String:
-	for spec: Dictionary in _specs():
-		if spec["name"] == variant:
-			return spec["base"]
-	return ""
-
-
 ## Every variant PlayerAnimation can select, base clip first. Order is the
 ## build order only.
 static func variant_names() -> Array[String]:

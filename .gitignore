@@ -3,7 +3,6 @@
 /android/
 
 # Godot-specific ignores
-.godot/
 *.import
 export.cfg
 
@@ -31,14 +30,16 @@ desktop.ini
 # Claude Code local state (worktrees, session config)
 /.claude/
 
-
-
 # Highlights exports (videos, replays, moments.json), written beside the
 # game; from the editor that is the project root. Never tracked.
 /highlights/
 
 # Blender auto-backups
 *.blend1
+
+# Python bytecode (Blender and tool scripts)
+__pycache__/
+*.pyc
 
 # Godot user data (saves, logs), junctioned from %APPDATA%\Godot\app_userdata
 userdata/

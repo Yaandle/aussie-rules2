@@ -6,7 +6,7 @@ extends CanvasLayer
 ## Reads the final score from MatchState.scoreline() — the same call
 ## full_game.gd's `_finish_match()` uses for the scoreboard flash — and the
 ## per-team disposal/mark/tackle tallies from MatchState's own stat
-## dictionaries (FEATURE_AUDIT.md (archived)'s post-match-stats item), both
+## dictionaries, both
 ## fresh in _ready() rather than passed as scene-change parameters: nothing
 ## resets MatchState between full_game.gd's _finish_match() and this
 ## screen loading, so there's nothing to lose crossing the scene swap.
@@ -16,9 +16,8 @@ extends CanvasLayer
 ## RetroWindow shell + a real selectable/hover RETURN TO MENU row + a
 ## DeviceHintBar, matching this screen's siblings (settings/pause/remap/
 ## team-list/career_match_end) — this used to be a bare SoftBrutalist cream
-## card with a static button and no legend at all (ui_audit.md findings
-## #2/#3/#5, which named this screen specifically as the one place left
-## that never got the rest of the project's "windowed retro console" pass).
+## card with a static button and no legend at all (the one screen
+## that never got the project's "windowed retro console" pass).
 
 const CARD_WIDTH := 520.0
 
@@ -76,8 +75,7 @@ func _ready() -> void:
 
 	# RetroWindow shell — this screen was the one sibling left on a plain
 	# SoftBrutalist card instead of the "windowed retro console" shell
-	# settings/pause/remap/team-list/character already share (ui_audit.md
-	# finding #5).
+	# settings/pause/remap/team-list/character already share.
 	var card_wrapper := Control.new()
 	card_wrapper.custom_minimum_size = Vector2(CARD_WIDTH, card_height)
 	card_wrapper.position = Vector2((1280.0 - CARD_WIDTH) / 2.0, (720.0 - card_height) / 2.0)
@@ -134,8 +132,7 @@ func _ready() -> void:
 	_button_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_button_panel.add_child(_button_label)
 
-	# No control legend existed on this screen at all (ui_audit.md
-	# finding #2).
+	# Control legend (hint bar).
 	var hints := DeviceHintBar.new()
 	hints.position = Vector2(32.0, hint_top)
 	card.add_child(hints)

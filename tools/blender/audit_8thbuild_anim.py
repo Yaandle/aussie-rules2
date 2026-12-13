@@ -1,7 +1,7 @@
 """Animation deformation audit for Build 8: does the mesh stretch, squash or
 collapse unrealistically in any clip or ragdoll pose?
 
-check_8thbuild_deform.py answers "does one layer come through another"
+check_deform.py answers "does one layer come through another"
 and catches only gross faults (a face under 15% or over 300% of its rest
 area). This asks the finer question, per body region:
 
@@ -37,7 +37,7 @@ from mathutils import Matrix
 
 sys.dont_write_bytecode = True   # no __pycache__ in tools/blender
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import check_8thbuild_deform as chk   # noqa: E402  (RAGDOLL_POSES, _pose_ragdoll)
+import check_deform as chk   # noqa: E402  (RAGDOLL_POSES, _pose_ragdoll)
 
 ARMATURE = "Armature"
 MESHES = ["B8_Body", "B8_Guernsey", "B8_Shorts", "B8_Boots", "B8_Hair"]

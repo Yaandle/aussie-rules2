@@ -7,7 +7,7 @@ extends Control
 ## that also breathes with the tactics dials, rather than either extreme
 ## on its own: the previous design only drew whichever 4 slots a formation
 ## preset actually fielded (a FIFA/NBA 2K-style coaching board), and before
-## that the retired design drew all 18 but static (see HANDOVER.md) — this
+## that the retired design drew all 18 but static: this
 ## keeps the animation, not the fielded-subset filtering.
 ##
 ## Drawn vertically — attack direction points toward the top of the panel

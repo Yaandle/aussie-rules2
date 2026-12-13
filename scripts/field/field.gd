@@ -28,7 +28,6 @@ const ARC_SEGMENTS := 200
 const POST_RADIUS := 0.09
 
 const COLOUR_LINE := Color("#f4f1e0")   ## Prototype 1's LINE
-const COLOUR_POST_BASE := Color("#c65449")  ## Prototype 1's POST_RED
 
 ## The goal line sits just inside the boundary, the way it does on a real
 ## ground — there is playing surface behind the posts.
@@ -260,10 +259,6 @@ func _stripe(surface: SurfaceTool, points: PackedVector3Array, closed: bool) -> 
 		surface.add_vertex(left[i])
 		surface.add_vertex(right[j])
 		surface.add_vertex(left[j])
-
-
-func _ellipse(semi_x: float, semi_z: float, segments: int) -> PackedVector3Array:
-	return _ellipse_at(Vector3.ZERO, semi_x, semi_z, segments)
 
 
 ## Oval boundary with flat ends: follows the ellipse arc along the long sides

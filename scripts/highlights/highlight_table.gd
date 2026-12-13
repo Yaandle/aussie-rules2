@@ -150,6 +150,34 @@ const FULL_MATCH_CAMERA := "broadcast"
 ## frames.
 const FULL_MATCH_CRF := 20
 const FULL_MATCH_PRESET := "veryfast"
+## Export quality (2026-12-07, HighlightPrefs.quality): FAST is what the
+## full-match video always was; HIGH is for an upload (CRF 16, "slow": a
+## smaller-grained picture and several times the encode time).
+const QUALITIES := ["fast", "high"]
+const QUALITY := {
+	"fast": {"label": "FAST", "crf": FULL_MATCH_CRF, "preset": FULL_MATCH_PRESET},
+	"high": {"label": "HIGH (SLOWER)", "crf": 16, "preset": "slow"},
+}
+const DEFAULT_QUALITY := "fast"
+## Optional far blur on close shots (HighlightPrefs.depth_of_field; Godot's
+## CameraAttributesPractical): the background goes soft from DOF_FAR_START
+## metres behind the subject over DOF_FAR_RANGE, only when the camera is within
+## DOF_MAX_CAMERA_DISTANCE of the subject, so a broadcast wide shot is left
+## sharp. Unplaytested look guesses.
+const DOF_MAX_CAMERA_DISTANCE := 28.0
+const DOF_FAR_START := 6.0
+const DOF_FAR_RANGE := 30.0
+const DOF_AMOUNT := 0.1
+## Slow motion in the full-match video and highlight.mp4 (2026-12-07,
+## HighlightPrefs.slow_motion, off by default). Around each of these types'
+## key frame (the score, the catch, the hit) the video plays at the given
+## speed: [seconds from the key frame it starts, where it ends, speed]. Three
+## steps in and out rather than a smooth ramp, so each piece is one constant
+## speed (the video tool reads `speed` per keep range). The clip's own frames
+## are posed between recorded frames, so 0.3x isn't a stutter. Unplaytested
+## feel guesses.
+const SLOWMO_TYPES := ["goal", "behind", "mark", "tackle", "bump"]
+const SLOWMO_ZONES := [[-0.75, -0.30, 0.6], [-0.30, 0.45, 0.3], [0.45, 0.90, 0.6]]
 ## Highlight camera framing (2026-11-24): how big the main subject must be on
 ## screen at least, as a fraction of the frame's height. Every replay camera
 ## comes in until a player (SUBJECT_HEIGHT m) is that tall; the old fixed
@@ -173,7 +201,6 @@ const MOMENT_PROTECT_TAIL := 1.0
 ## Which shapes an export renders. "both" draws every frame twice, so 16:9
 ## or 9:16 alone is half the render.
 const ASPECTS := ["both", "16x9", "9x16"]
-const ASPECT_LABELS := {"both": "16:9 + 9:16", "16x9": "16:9 only", "9x16": "9:16 only"}
 
 
 ## A one-line caption for a moment, from its type and the facts the

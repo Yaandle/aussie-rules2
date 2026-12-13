@@ -1,77 +1,58 @@
 class_name AnimationViewer
 extends Node3D
 
-## Dev-only viewer for the placeholder animation set (FEATURE_AUDIT.md (archived)
-## "unbuilt but planned" tooling): a bare HumanoidRig driven by the real
-## AnimationTree, standing still, with buttons to force each locomotion
-## blend point and fire each discrete action clip in isolation. Not reachable
-## from the main menu — open scenes/dev/animation_viewer.tscn directly in the
-## editor and press F6, same precedent as scenes/main.tscn's own sandbox.
+## Dev-only viewer for the animation set: a bare HumanoidRig driven by the real
+## AnimationTree, standing still, with buttons to force each locomotion blend
+## point and fire each discrete action clip in isolation. Not reachable from the
+## main menu: open scenes/dev/animation_viewer.tscn in the editor and press F6.
 ##
-## Locomotion is previewed "on the spot" by driving PlayerAnimation's blend
-## space directly rather than moving a CharacterBody3D — the locomotion
-## clips only ever write hip bob + joint rotation tracks (see
-## player_animation.gd's own "NOT YET WIRED: root motion" note), so nothing
-## about the rig's own position needs to change for a gait to read.
+## Locomotion is previewed on the spot by driving PlayerAnimation's blend space
+## directly rather than moving a CharacterBody3D (the clips only write hip bob and
+## joint rotation tracks, so the rig needn't move for a gait to read).
 ##
-## Deliberately shows only what has a real clip. Spoil stays a pure physics
-## reaction today (knockback — see PlayerController._try_spoil) with no
-## AnimationTree state behind it (and no Tuning.Action of its own to hang
-## one on); player_animation.gd's ACTION_STATES map is the source of truth
-## for which Tuning.Action values actually animate. It shows as a disabled
-## button here rather than being left out silently, so this screen stays an
-## honest map of what exists versus what's still physics-only.
+## It shows only what has a real clip. Spoil is a pure physics reaction (knockback,
+## PlayerController._try_spoil) with no AnimationTree state and no Tuning.Action;
+## player_animation.gd's ACTION_STATES map is the source of truth for which
+## Actions animate. Spoil shows as a disabled button rather than being left out, so
+## this screen stays an honest map of what exists versus what's physics-only.
 ##
-## Every tackle-family clip (TACKLED, TACKLE_GRAB, TACKLE_HELD, TACKLE_
-## TAKEDOWN, KNOCKED_BACK, SMOTHERED, SMOTHER_DIVE) is an OUTCOME of a real
-## contest, not a canned pose — none of them have their own button in the
-## plain ACTIONS list below. Instead the CONTESTS
-## group spawns a second, real PlayerController (design brief: "if I select
-## the tackle features just generate another character in and run the
-## simulation of the player doing the action") and runs a short, fixed,
-## non-interactive scripted approach through the same real gameplay code
-## every contest resolves through in a match (_resolve_tackle_contact,
-## _try_bump_contact, _try_smother_contact) — not a simplified stand-in.
-## This replaces the previous pass's free-roam "Tackle Sandbox" mode
-## entirely (full field, switch_player, live human input) — deliberately
-## removed per direct feedback: this screen is a fixed preview you click and
-## watch, the same shape as every other button here, not a second thing to
-## learn how to drive.
+## Every tackle-family clip (TACKLED, TACKLE_GRAB, TACKLE_HELD, TACKLE_TAKEDOWN,
+## KNOCKED_BACK, SMOTHERED, SMOTHER_DIVE) is an OUTCOME of a real contest, so none
+## has its own button in the plain ACTIONS list. The CONTESTS group spawns a second
+## real PlayerController and runs a short, fixed, non-interactive scripted approach
+## through the same gameplay code a match resolves contests through
+## (_resolve_tackle_contact, _try_bump_contact, _try_smother_contact): a fixed
+## preview you click and watch, not a sandbox to learn to drive.
 ##
-## The SEQUENCES group (same column as CONTESTS) covers the motions that
-## aren't a single clip and aren't an opponent contest either: a bounce on
-## the run (carrier + real ball, driven into the turf and re-gathered), the
-## walk-back off a legal mark (Tuning.MARK_RETREAT_*, run_back blend while
-## facing stays downfield), and the field Umpire's ball-up throw-up (its own
-## rig and hand-posed crouch/wind/toss — see umpire.gd — with a real Ball
-## riding the grip then launched at Tuning.BALL_UP_TOSS_SPEED, the same
-## release FullGame._begin_ruck_contest performs). All run through the real
-## gameplay code, same as the contests.
+## The SEQUENCES group (same column as CONTESTS) covers motions that aren't a single
+## clip or an opponent contest: a bounce on the run (carrier + real ball, driven
+## into the turf and re-gathered), the walk-back off a legal mark
+## (Tuning.MARK_RETREAT_*, run_back blend while facing stays downfield), and the
+## field Umpire's ball-up throw-up (its own rig and hand-posed crouch/wind/toss,
+## see umpire.gd, with a real Ball launched at Tuning.BALL_UP_TOSS_SPEED, the
+## release FullGame._begin_ruck_contest performs). All run through real gameplay
+## code.
 ##
-## MARK DELIVERY (CONTESTS tab, under APPROACH): a real kick-flight Ball
-## delivered to a real, scripted PlayerController (B) from a chosen bearing,
-## arriving at a chosen height, with B running at a chosen speed and an
-## optional opponent standing at B's shoulder — then the real marking code
-## (_update_aerial_contest, mark_timing_offset, the tier reach tests) decides
-## the catch, and PlayerAnimation picks the situational variant from it.
-## B's brain presses the way a human following the MarkPrompt cue would
-## (see MarkPreviewBrain), and is a HumanBrain so Safe is timing-graded the
-## human way too. VIEW orbits the camera around the catch, so every variant
-## can be watched from any side. CUE picks whose countdown the Aggressive
-## press and the real MarkPrompt ring over B follow — SHIPPED (the analytic
-## ring as in matches), GATED, or MLP (the ML page's trained marking-cue
-## model; see MarkCueModel) — and the readout gives how far the ball was
-## from B's hands on the leap's contact frame, which is what the cue is for. The ACTIONS tab's MARK VARIANTS buttons
+## MARK DELIVERY (CONTESTS tab, under APPROACH): a real kick-flight Ball delivered
+## to a real scripted PlayerController (B) from a chosen bearing, at a chosen
+## height, with B running at a chosen speed and an optional opponent at B's
+## shoulder; the real marking code (_update_aerial_contest, mark_timing_offset, the
+## tier reach tests) decides the catch and PlayerAnimation picks the situational
+## variant. B's brain presses the way a human following the MarkPrompt cue would
+## (MarkPreviewBrain) and is a HumanBrain so Safe is timing-graded the human way.
+## VIEW orbits the camera around the catch. CUE picks whose countdown the
+## Aggressive press and the real MarkPrompt ring follow: SHIPPED (the analytic ring
+## as in matches), GATED, or MLP (the ML page's trained model; see MarkCueModel).
+## The readout gives how far the ball was from B's hands on the leap's contact
+## frame, which is what the cue is for. The ACTIONS tab's MARK VARIANTS buttons
 ## play each variant clip on its own.
 ##
-## A CONTROL group sits above the three preview columns with a FREE MOVE
-## toggle: swaps the bare preview rig for a real, solo PlayerController
-## under real input (see _ensure_free_player_built), roaming a bigger
-## bounded grid built by the same code the pose-preview studio floor uses.
-## Solo only for now — no second body to kick to, no camera changes while
-## moving; both are natural follow-ups once this lands. Toggling off
-## routes back through the same _show_single_subject every other button
-## already uses.
+## A CONTROL group above the three preview columns has a FREE MOVE toggle: it
+## swaps the bare preview rig for a real, solo PlayerController under real input
+## (_ensure_free_player_built), roaming a bigger bounded grid built by the same
+## code as the pose-preview studio floor. Solo only: no second body to kick to, no
+## camera changes while moving. Toggling off routes back through the same
+## _show_single_subject every other button uses.
 
 const STAND_ON := Vector3.ZERO
 
@@ -145,10 +126,6 @@ const ACTIONS := [
 	["RUNNING MISS", Tuning.Action.MARK_RUNNING_MISS],
 	["HIT-OUT", Tuning.Action.HIT_OUT],
 ]
-
-## No AnimationTree state exists for this yet (see class doc) — listed so
-## the gap is visible on the screen itself rather than a silent omission.
-const UNIMPLEMENTED := ["SPOIL"]
 
 ## Contest scenarios: label -> ContestKind. Each spawns/reuses a second real
 ## PlayerController and runs a short scripted approach ending in the real
@@ -241,12 +218,6 @@ const MARK_CUE_NAMES: Array[String] = ["SHIPPED", "GATED", "MLP"]
 ## the same stepping), spin-free so Magnus is zero.
 const MARK_FLIGHT_SIM_STEP := 1.0 / 120.0
 
-## Seconds a BOUNCE_RUN / MARK_RETREAT carrier runs (or holds) before the
-## scripted trigger fires, so the action has real motion behind it rather
-## than firing from a standstill. UMPIRE_BALLUP uses its own release point
-## instead (Tuning.BALL_UP_THROW_DURATION * Umpire.THROW_RELEASE_END).
-const SEQUENCE_TRIGGER_DELAY := 0.9
-
 ## How long a sequence runs before it stops being _step_sequence's problem
 ## and the bodies are just left to settle (same intent as CONTEST_TIMEOUT).
 const SEQUENCE_TIMEOUT := 4.5
@@ -321,14 +292,6 @@ const BUMP_MISS_CONTEST_DASH_SCALE := 0.5
 ## up and holding anyway (a missed cue shouldn't hang the screen forever).
 const CONTEST_TIMEOUT := 3.0
 
-## Synthetic vertical hop, independent of the skeleton — there is no jump
-## clip to preview (MARK — AGGRESSIVE is the only clip with a jump built
-## in, and it already has its own button). Arbitrary dev-tool timing, not
-## a gameplay number — does not touch Tuning.
-const JUMP_HEIGHT := 0.45
-const JUMP_RISE_TIME := 0.28
-const JUMP_FALL_TIME := 0.32
-
 ## The docked control panel (UIStyle's "Dev tool shell"). 560 wide is what
 ## the five-button control row needs; the contest camera's sidestep above
 ## already frames for a panel over the left half of a 1280-wide window.
@@ -344,6 +307,7 @@ const CAMERA_MOVE_TIME := 0.35
 ## By path, not preload — the lab would otherwise load (6thbuild rig and
 ## all) every time this viewer does, just to sit behind one button.
 const PHYSICS_RAGDOLL_LAB_SCENE := "res://scenes/dev/physics_ragdoll_lab.tscn"
+const BODY_LAB_SCENE := "res://scenes/dev/body_lab.tscn"
 
 const PlayerScene := preload("res://scenes/player/player.tscn")
 const BallScene := preload("res://scenes/ball/ball.tscn")
@@ -360,7 +324,6 @@ var _current_blend := Vector2.ZERO
 var _state_label: Label
 var _blend_label: Label
 var _model_label: Label
-var _jump_tween: Tween
 
 var _preview_columns: Control
 var _studio_floor: MeshInstance3D
@@ -446,6 +409,10 @@ var _mark_brain: MarkPreviewBrain
 ## follow (MarkCueModel.CueSource). Viewer-only: never touches
 ## Tuning.MARK_CUE_SOURCE, which is what real matches use.
 var _mark_cue_source := MarkCueModel.CueSource.ANALYTIC
+## YOU PLAY, and the two halves of the cue (MarkPrompt.letter_mode / ring_mode).
+var _mark_manual := false
+var _mark_show_letter := true
+var _mark_show_ring := true
 var _mark_prompt: MarkPrompt
 var _mark_contact_last := NAN   ## latest per-tick sample, see _sample_mark_contact
 var _mark_contact_dist := NAN   ## the contact frame's, frozen when the leap resolves
@@ -523,11 +490,22 @@ class MarkPreviewBrain extends HumanBrain:
 	var running_tap := false
 	var aggressive_tap := false
 	var fist_tap := false   ## 6Y's fist-away (mark_cue_harness's `fist` mode)
+	## YOU PLAY (2026-12-08): the real input drives B, as in a match. The
+	## stick steers (the scripted run-in carries on while it's centred) and
+	## A / X / Y are the live Safe / Running / Aggressive presses, so the cue
+	## can be judged by actually following it.
+	var manual := false
 
-	func wish_direction(_controller: PlayerController) -> Vector3:
+	func wish_direction(controller: PlayerController) -> Vector3:
+		if manual:
+			var stick := super.wish_direction(controller)
+			if stick.length_squared() > 0.01:
+				return stick
 		return wish_dir
 
 	func gait() -> float:
+		if manual and InputManager.get_move_vector().length_squared() > 0.01:
+			return super.gait()
 		return gait_value
 
 	func wants_kick() -> bool:
@@ -549,14 +527,18 @@ class MarkPreviewBrain extends HumanBrain:
 		return false
 
 	func wants_mark_safe() -> bool:
-		return safe_hold
+		return super.wants_mark_safe() if manual else safe_hold
 
 	func wants_mark_running() -> bool:
+		if manual:
+			return super.wants_mark_running()
 		var tap := running_tap
 		running_tap = false
 		return tap
 
 	func wants_mark_aggressive() -> bool:
+		if manual:
+			return super.wants_mark_aggressive()
 		var tap := aggressive_tap
 		aggressive_tap = false
 		return tap
@@ -954,6 +936,14 @@ func _build_control_group() -> HBoxContainer:
 	ragdoll_button.pressed.connect(func() -> void:
 		SceneWipe.change_scene(PHYSICS_RAGDOLL_LAB_SCENE))
 
+	# Body Lab (docs/MOTOR_CONTROL_AUDIT.md, Phase 1): a tackle or a push as
+	# data, a transport that steps a physics tick, and the body's balance as
+	# overlays. It is meant to replace CONTESTS and the Ragdoll Lab once played.
+	var body_lab_button := UIStyle.dev_button("BODY LAB")
+	body_lab_button.tooltip_text = "Open the Body Lab: scenarios, step a tick, balance overlays"
+	body_lab_button.pressed.connect(func() -> void:
+		SceneWipe.change_scene(BODY_LAB_SCENE))
+
 	var reset_button := UIStyle.dev_button("RESET")
 	reset_button.tooltip_text = "Reset the contest and show the single figure"
 	reset_button.pressed.connect(func() -> void:
@@ -967,7 +957,7 @@ func _build_control_group() -> HBoxContainer:
 			_subject.queue_free()
 			_build_subject())
 
-	for b: Button in [toggle, experiment_button, ragdoll_button, reset_button, rebuild_button]:
+	for b: Button in [toggle, experiment_button, body_lab_button, ragdoll_button, reset_button, rebuild_button]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		group.add_child(b)
 	return group
@@ -1173,6 +1163,30 @@ func _build_mark_delivery_panel() -> VBoxContainer:
 	cue_row.move_child(cue_label, 0)
 	panel.add_child(cue_row)
 
+	# YOU PLAY: the real controls drive B; the two CUE toggles show or hide
+	# the tier letter and the closing timing ring, to judge each alone.
+	var manual := UIStyle.dev_button("YOU PLAY", true)
+	manual.tooltip_text = "Control B yourself: stick to steer, A hold (Safe), X (Running), Y (Aggressive). Press a tier button again to re-deliver."
+	manual.toggled.connect(func(on: bool) -> void:
+		_mark_manual = on
+		if _mark_brain != null:
+			_mark_brain.manual = on)
+	panel.add_child(manual)
+	var letter := UIStyle.dev_button("CUE LETTER", true)
+	letter.button_pressed = _mark_show_letter
+	letter.toggled.connect(func(on: bool) -> void:
+		_mark_show_letter = on
+		if _mark_prompt != null:
+			_mark_prompt.letter_mode = 1 if on else 0)
+	panel.add_child(letter)
+	var ring := UIStyle.dev_button("TIMING RING", true)
+	ring.button_pressed = _mark_show_ring
+	ring.toggled.connect(func(on: bool) -> void:
+		_mark_show_ring = on
+		if _mark_prompt != null:
+			_mark_prompt.ring_mode = 1 if on else 0)
+	panel.add_child(ring)
+
 	return panel
 
 
@@ -1198,6 +1212,7 @@ func _launch_mark_preview(tier: MarkPreviewTier) -> void:
 	_mark_brain.safe_hold = false
 	_mark_brain.running_tap = false
 	_mark_brain.aggressive_tap = false
+	_mark_brain.manual = _mark_manual
 
 	_contest_b._animation._last_mark_selection = {}
 	_mark_tier = tier
@@ -1216,6 +1231,8 @@ func _launch_mark_preview(tier: MarkPreviewTier) -> void:
 		add_child(_mark_prompt)
 	_contest_b.camera = _camera
 	_mark_prompt.cue_source = _mark_cue_source
+	_mark_prompt.letter_mode = 1 if _mark_show_letter else 0
+	_mark_prompt.ring_mode = 1 if _mark_show_ring else 0
 	# The badge shows the tier picked here (RUN shows X, AGGRESSIVE Y), not
 	# whichever the live prompt would choose (it always picked A).
 	match tier:
@@ -1348,7 +1365,9 @@ func _step_mark_preview(delta: float) -> void:
 				tier = MarkPreviewTier.RUNNING
 			Tuning.Action.MARK_AGGRESSIVE:
 				tier = MarkPreviewTier.AGGRESSIVE
-	if ball.is_airborne() and not ball.is_held:
+	if _mark_manual:
+		pass   # the real input presses; this only reads the result
+	elif ball.is_airborne() and not ball.is_held:
 		match tier:
 			MarkPreviewTier.SAFE:
 				_mark_brain.safe_hold = ball.global_position.distance_to(b.catch_point_position()) < 8.0
@@ -1691,8 +1710,7 @@ func _ensure_contest_ball_built() -> void:
 	add_child(_contest_ball)
 
 
-## Same-frame-construction-race workaround (HANDOVER.md (archived, see docs/LESSONS.md), Tackle
-## Sandbox + TACKLED entries): a handful of throwaway PlayerControllers
+## Same-frame-construction-race workaround (docs/LESSONS.md): a handful of throwaway PlayerControllers
 ## spawned and freed first, ahead of any PlayerController that actually
 ## matters. Split into its own guarded function so whichever of contests
 ## or free-move builds first pays this cost exactly once, rather than it

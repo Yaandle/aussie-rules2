@@ -1,40 +1,30 @@
 class_name CareerPregameScreen
 extends CanvasLayer
 
-## Career mode's pregame screen — reached from the Dashboard's NEXT GAME
-## card. A trimmed, re-skinned relative of full_game_pregame_screen.gd:
-## the same match-feel settings (CAMERA, FORMATION, BALL MOVEMENT,
-## DEFENSIVE PRESSURE), reusing the exact same Settings
-## fields and SettingsScreen.Row cycling class that screen already uses —
-## a Career match is still just a Full Game match underneath, so there's
-## no reason to invent a second settings surface for the same dials. No
-## PLAYER CONTROL: Career is single-player only (full_game.gd's
-## _full_team_control() is false in Career). What's dropped: the four decorative locked
-## placeholder cards and the two-level horizontal card cursor — this is a
-## season fixture you glance at and start, not a settings screen, so a
-## plain vertical list (the same keyboard-driven StatRow-style cursor
-## character_screen.gd/career_character_screen.gd already use, just
-## styled with CareerTheme instead of RetroWindow) is the simpler fit.
+## Career mode's pregame screen, reached from the Dashboard's NEXT GAME card. A
+## trimmed, re-skinned relative of full_game_pregame_screen.gd: the same match-feel
+## settings (CAMERA, FORMATION, BALL MOVEMENT, DEFENSIVE PRESSURE) through the same
+## Settings fields and SettingsScreen.Row cycling class, since a Career match is
+## still just a Full Game match underneath. No PLAYER CONTROL (Career is
+## single-player only; full_game.gd's _full_team_control() is false in Career), no
+## decorative locked cards, no two-level card cursor: this is a season fixture you
+## glance at and start, so a plain vertical list (the same keyboard-driven
+## StatRow-style cursor character_screen.gd/career_character_screen.gd use, styled
+## with CareerTheme instead of RetroWindow) is the simpler fit.
 ##
-## CAMERA and CAMERA ZOOM are the rows that change what the left-hand
-## preview panel shows: selecting either swaps the formation whiteboard
-## for one live CameraModePreview of the selected mode (a real render, not
-## a screenshot), headed with that mode's name, with ZOOM and its % right
-## underneath. 2026-10-24 playtest: it used to show both modes at once,
-## with a grey ZOOM heading that was hard to read and zoom chevrons that
-## could only be reached through Godot focus, which nothing on this screen
-## ever grabs, so a controller couldn't change zoom at all. Zoom is now a
-## normal row in the list (left/right steps it, clamped, no wrap); the
-## chevrons stay for the mouse.
+## CAMERA and CAMERA ZOOM change what the left-hand preview panel shows: selecting
+## either swaps the formation whiteboard for one live CameraModePreview of the
+## selected mode (a real render, not a screenshot), headed with that mode's name,
+## with ZOOM and its % right underneath. Zoom is a normal row (left/right steps it,
+## clamped, no wrap) so a controller can change it; the chevrons stay for the mouse.
 ##
-## No YOUR POSITION either: your position is part of your player now, set
-## on the Edit Player page (docs/CAREER_AUDIT.md Phase 7), and full_game.gd
-## puts the human on your own roster entry. The whiteboard still rings
-## your slot.
+## No YOUR POSITION: your position is part of your player, set on the Edit Player
+## page (docs/CAREER_AUDIT.md Phase 7), and full_game.gd puts the human on your own
+## roster entry. The whiteboard still rings your slot.
 ##
-## START MATCH sets GameState.career_active so full_game.gd knows to pull
-## rosters from CareerProfile/the generated opponent instead of the
-## generic spawn, and launches the same full_game.tscn Full Game does.
+## START MATCH sets GameState.career_active so full_game.gd pulls rosters from
+## CareerProfile/the generated opponent instead of the generic spawn, and launches
+## the same full_game.tscn Full Game does.
 
 const CAMERA_ROW := 0
 const CAMERA_ZOOM_ROW := 1
@@ -395,7 +385,7 @@ func _build_settings_column() -> Control:
 
 	column.add_child(_build_start_row())
 
-	# DeviceHintBar, not a static caption (ui_audit.md finding #1/#2 — this
+	# DeviceHintBar, not a static caption (this
 	# line never changed with the last-used device, and used a KEY/A-style
 	# label — "A / D" — which means two different things on the two devices
 	# the project otherwise treats as equivalent: the A/D *keys*, not the

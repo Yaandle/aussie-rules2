@@ -163,7 +163,7 @@ change should fit them.
 - **Jolt's 6DOF swing limits won't go wide.** Asymmetric limits work, but a
   bend limit past ~75° from the joint's zero comes apart. Wide ranges cost
   stability in real falls even when a push test holds, so check limit
-  changes with `scenes/dev/tackle_sweep.tscn`.
+  changes with `scenes/dev/scenario_batch.tscn -- --compare`.
 - **Check what else a Tuning constant feeds before changing it.**
   `RUCK_HIT_OUT_REACH` was defined as the Aggressive mark's reach, so
   cutting mark reach would have cut the ruck tap from 3.1 m to 1.4 m.
@@ -252,6 +252,30 @@ change should fit them.
   body; don't run it on meshes with zero-area faces (6thbuild's shorts):
   it flips the wrong way there.
 
+- **The game isn't tick-rate invariant (2026-12-08).** The same tackle set at
+  `Engine.physics_ticks_per_second = 240` (scenario_batch `--hz=240`) changes
+  outcomes (the head-on Lunge fall -> stand, four carriers stay up) and cuts the
+  worst joint overshoot from 38 to 11 degrees. Four constants are a share
+  closed per tick, not per second (`MOTOR_GAIN`, `UPRIGHT_GAIN`,
+  `TACKLE_WRAP_GAIN`, and `TACKLE_RAGDOLL_BUILD_FRAMES` in frames), so a faster
+  tick is a stiffer body. Read from the code, not measured; not pursued, the
+  game stays at 60 Hz. Rescale those four before trusting any other rate.
+- **Stepping exactly one physics tick (2026-12-08):** a paused tree stops the
+  physics server, so a node set to ALWAYS and first in the tree (`BodyLab.Gate`)
+  unpauses at the start of a tick and pauses at the start of the next, before
+  anything else runs. Pausing at the *end* of a tick skips that tick's physics
+  step but not its scripts, so the next tick runs them twice. Cap
+  `Engine.max_fps` to the tick rate, or `_process` (the animation tree) runs
+  several frames per tick.
+- **Shared `Animation` resources (2026-12-09):** every rig built from one glb
+  shares its imported Animations, and `Animation.track_set_path` and
+  `loop_mode =` emit `changed` even when the value is unchanged. Rewriting them
+  per rig woke every earlier rig's AnimationTree, so the 32 MB message queue
+  filled and Godot segfaulted at ~84 players spawned in one frame
+  (`contact_sweep` with all 45 pairs). `HumanoidRig` now writes only when the
+  value differs; spawn cost is linear. Guard any per-instance write to a
+  shared resource the same way.
+
 ## Verification that works here
 
 - Headless runs use a dummy renderer: `MultiMesh.get_instance_transform()`
@@ -261,6 +285,14 @@ change should fit them.
 - A Packed*Array read out of a Dictionary is a copy: `(d.arr as
   PackedFloat32Array).append(x)` appends to nothing. Keep a plain Array in
   a Dictionary that's built up in place.
+- **Lead passes (2026-12-09):** `PassLead` is the one place a lead is worked out (receiver velocity times the ball's real flight time, handball closed form, kick off the aiming line's own `_simulate`), shared by the human's assists, `AIBrain` and the checks, so what a check measures is the aim the player gets. `pass_lead_check.tscn` measures it on real players (closest approach of the ball to a receiver crossing at 14-24 m, assist off, aimed at where he stands, and led); `ai_flow_check.tscn` runs an all-AI match headless and follows each pass to whoever gets it (`-- --seconds=400 --seed=N --lead=0|1`). One run is ~40 passes, so use eight seeds and read differences under ten points as noise. The AI's pass kick used to be a fixed 0.55 charge (about 30 m whoever it was for). 2026-12-09, 8 seeds x 400 s, ~450 passes each: kicks to the receiver 42% old, 47% with the lead, 50% with the lead and the off-ball runs (`AIBrain.offball_runs`); kick turnovers 32, 25, 24%; all passes kept 68, 73, 72%. Handball turnovers went the other way, 15 to 23% (about 100 handballs a batch, so near the noise): watch handballs to a runner.
+- **Juke and spin (2026-12-09):** a carrier's right-stick flick (sideways = juke, back = spin, ahead = nothing; `PlayerBrain.evade_flick`, `PlayerController._update_evade`, numbers in `Tuning`'s "Juke and spin"). The tackle model can't carry a dodge on geometry alone: b is a logistic of closing speed, and at 10 m/s it saturates near 1, so a 60-degree cut barely moves it (worked out before building: a head-on dive still holds). So the juke is a timing window instead: a tackle landing 0.04-0.26 s into the cut, from in front or the side and not from the side you cut into, is a whiff (`evade_slips`, read by the shared gate `_resolve_tackle_contact` and by `_land_lunge`, which skips the gate at arm's length), and a Slide whiff already stuns the tackler. The spin is the other half: a 0.08-0.40 s roll-off cuts b by 0.55 from any direction and the Slide judges it as a strip (`impact.spun`), so it breaks rather than whiffs. The spin's circle is the RIG's yaw (`PlayerAnimation._update_spin_yaw`), not the body's: the capsule, the facing and the locomotion blend stay put so the legs keep running forward. `juke_check.tscn` measures the windows on real players (a tackler charging head-on, closing about 15 m/s): a juke 0.10-0.22 s before contact whiffs, 0.02 s before or 0.60 s before it is tackled; a spin 0.13-0.27 s before contact breaks, 0.02 and 0.62 s before it holds. The slip rule itself is asked directly with a probe tackler, because a real cut takes the carrier out of reach of anyone on the far side before contact. Whiffs read close: the slipped carrier passed 0.74-0.83 m from the tackler. AI carriers never juke (a balance call, `PlayerBrain.evade_flick` is base ZERO for them).
+- **Scenario batch (2026-12-08):** `godot --headless --path . res://scenes/dev/scenario_batch.tscn --fixed-fps 60 --quit-after 900 -- --compare`
+  runs the sets in `data/scenarios/` and checks them against
+  `docs/baselines/`, exit 1 on a changed outcome or a number past the tolerance;
+  `--hz=240`, `--model=7thbuild`, `--set=`, `--write-baseline`. It reproduces
+  `tackle_sweep`'s rows byte for byte. `body_lab_check.tscn` checks the Body
+  Lab's transport (run it with and without `--fixed-fps 60`).
 - Highlight camera changes: measure with `highlight_camera_audit.tscn` (subject
   px, ball in frame, inside/blocked scenery, in-shot jumps, goal seen) before
   and after, on several real exports, and look at `--frames` stills.
@@ -303,7 +335,7 @@ change should fit them.
   a match: two matches on the same model already end differently.
   Compare imported clips key for key; `Quaternion.angle_to` reads ~0.006 rad
   on a clip against itself. Check skin and cloth with
-  `tools/blender/check_7thbuild_deform.py` and by eye (`build_compare.tscn`):
+  `tools/blender/check_deform.py` and by eye (`build_compare.tscn`):
   a face crossing a crease can show with every vertex inside (Build 7).
 - **Test a poke by the line from the vertex's own bone, not the nearest
   face.** A vertex deep in a folded crease finds a face whose normal points
@@ -348,7 +380,7 @@ change should fit them.
   (`author_6thbuild_clips.solve_arm(..., hinge=True)`).
 - **A rigid foot rolls over its toe tip, not the ball.** With no toe bone,
   a heel-off pivoting on the ball sank the toe 6 cm into the turf.
-- **Ragdoll tackles:** `scenes/dev/tackle_sweep.tscn` runs real X, B and
+- **Ragdoll tackles:** `scenes/dev/scenario_batch.tscn -- --compare` runs real X, B and
   bump connects between running 6thbuild players and prints how every body
   fell. Its header holds the 2026-10-28 baseline.
 - **Knocks on the feet:** `scenes/dev/contact_sweep.tscn` (collisions,
@@ -394,3 +426,20 @@ change should fit them.
   anything that picks players by where a kick comes down.
   `predicted_landing_position` ignores drag and was ~6 m out on kicks over
   15 m (`scenes/dev/switch_audit.tscn`).
+
+- **contact_sweep's `hold` rows depend on object instance IDs (2026-12-08).** Idle life seeds its phase from `get_instance_id()`, so any change that shifts how many objects exist at load (a new script or autoload, even a refactor) moves those rows with no logic change. To check a change is neutral, set `rng.seed = 12345` in `PlayerAnimation._apply_idle_life` in both the clean tree and yours, run `cs.sh` on each and diff (the LOD change matched this way).
+
+- **`scenes/dev/jump_probe.tscn` measures the Y leap** (peak, air time, pace kept in the air and on landing, time back to pace). 2026-12-08: peak 0.85 m at 0.42 s, 0.83 s in the air, the action locks you out for 0.95 s. The cue probe (`mark_cue_harness -- probe`) catch count moves by one delivery with leap physics changes (20/27 gated before, 19/27 after the momentum change), so compare its per-delivery rows, not only the total.
+
+- **Every automatic switch goes through `FullGame._auto_switch_at_least(mode)` (2026-12-09).** OFF is 0, ASSISTED 1, FULL 2 (`Settings.AutoSwitch`'s comment is the definition). A new automatic hand-over must start with it, or OFF stops meaning OFF: two playtests (2026-12-07, 2026-12-09) reported "OFF still switches" because paths were gated one by one. `FullGame.human_switched(reason, from, to)` names every hand-over; `scenes/dev/switch_check.tscn` counts them by reason against what each mode allows (`-- --probe=1` asks each gate directly). Its timed runs bind the switch button explicitly: a headless run reads the user's own `user://settings.cfg` (the playtester has SWITCH PLAYER on L3), so D-pad left isn't bound unless the run binds it.
+- **A separate input action is invisible to a rebind of its sibling.** LB's `switch_player_defence` is its own action, so rebinding SWITCH PLAYER to L3 left LB switching (playtest 2026-12-09). It is unbound by default now; if two actions can do the same thing, say so on the remap screen.
+- **The right stick switches only while the switch button is held.** `Tuning.SWITCH_BARE_FLICK` (false) is the old bare flick in FULL-SIDE.
+- **Check an animated pose against the ragdoll's hinges, not only its limits (2026-12-11).** Build 8's sprint holds the elbow at 128 deg (stop 120) and 29 deg off the hinge axis; the joint snapped it in one tick (94 deg overshoot). `PhysicsRagdoll.fit_hinges_to_limits` re-poses elbows and knees onto the hinge at the hand-off, and `limb_motion` carries limb velocity. A worst-of-21 sweep table moves ~20 rad/s between near-identical settings: read it as a band.
+- **Foot planting (2026-12-11):** `FootPlanter` locks the planted sole point, not the ankle (the ankle is only low for a frame), carries the lock across heel/ball/toe rolls, and softens leg stretch in the solver; a hard reach clamp pops the thigh 20+ rad/s because a near-straight knee swings as the square root of the slack.
+- **A sleeping ragdoll's drawn pose is cached relative to the skeleton (2026-12-12).** Moving the player (PlayerRagdoll `_begin_getup`) carried the whole lying body with it, 0.5 m and up to 178 degrees in one frame, until a body woke and the simulator re-published it. The physics bodies and their nodes never moved. The blend out of the ragdoll is now written by `PlayerRagdoll.apply_handback()` from a snapshot of the drawn pose. Waking the bodies only turns the permanent offset into a one-frame flash: the cache is refreshed in the physics callback, which always runs before the script that moves the player.
+- **`Skeleton3D.get_bone_global_pose` is the pose before the simulator (2026-12-12).** The drawn pose of a ragdoll is only readable inside `skeleton_updated`; reading it from `_process` or after a frame gives the animation's pose, 1 m from the body, which looked like a get-up jolt of 79 degrees that did not exist. Any "is the skeleton following the ragdoll" check has to hook that signal and run windowed.
+- **`Quaternion.slerp` picks the short way every frame (2026-12-12).** Blending a limb toward a clip that is moving it past the half-turn flips it sides in one frame (126 degrees on Build 6's leg). Keep the sign of the relative rotation continuous across frames and turn by axis and angle (`apply_handback`).
+- **A world-space lock needs a teleport guard (2026-12-12).** `FootPlanter`'s stationary mode held ankle positions in world space and, after a stoppage moved an idle player 20 m, kept them at the old spot (feet 1 m sideways at waist height) for good. It resets when a hold is further than `MAX_HOLD_DISTANCE` (0.7 m) from where the clip's foot is.
+- **A bone pose written over a bone the AnimationTree does not key stays written (2026-12-12).** The tree (deterministic mode) rewrites every track any clip has, every frame; the rest keep whatever was last set. On this skeleton all 18 bones have rotation tracks but only `Hips` has a position track, so a post-mix pass may write rotations freely and the hips' position, and must never write another bone's position (the first `apply_handback` did and left 8-37 mm of joint slack in the skeleton for good). Check with the track listing, not by eye: it is invisible in a still.
+- **Lay a locomotion clip out by its own sweep speed (2026-12-12).** A stance foot stays put only if the clip's foot sweeps at the body's speed, and the blend is barycentric, so `PlayerAnimation._side_geometry` puts each back and side clip at (its sweep / `SPRINT_SPEED`) along the way it travels, repeats it out to `LOCO_SIDE_HULL`, and plays it faster only past the ring (cap `LOCO_SIDE_MAX_RATE`): any point inside the ring then sweeps exactly the body's speed. A slow clip (1.1 m/s under a 4 m/s body) cannot be rescued by stride rate (3.4x). `anim_audit` slip counts touchdown and lift-off frames too, so judge a row against jog 0.32 and sprint 0.76, not 0. Moving which clips sit where moves Build 8's tackle rows (ragdolls are built from the pose, so it is chaotic, no outcome flipped): regenerate the baseline and say so.
+- **An additive crouch on an already crouched clip is a squat (2026-12-12).** The shepherd stance's 32 degree leg bend plus the lowest-foot hips drop suits the upright forward clips; on the new back and side clips (knees 32-99 degrees already) it gave 28 cm of hip bob, and scaling it down only moved the bob around. Over those clips `_crouch_on_ankles` lowers the hips by a constant (`LOCO_SIDE_SHEPHERD_DROP`) and solves the legs back to the clip's own ankles (`FootPlanter.place_ankle`).

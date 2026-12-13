@@ -25,85 +25,38 @@ extends RefCounted
 
 enum Team { HOME, AWAY, NONE }
 
-## Append new actions on the end (keeps int values stable for save data /
-## AnimationTree state names). ACTION_DURATION/ACTION_CONTACT below are
-## Dictionaries keyed by this enum, so reordering no longer silently
-## shifts every timing — but the enum ints are still worth keeping stable.
+## Append new actions on the end: the ints stay stable for save data and
+## AnimationTree state names (ACTION_DURATION / ACTION_CONTACT are keyed by this
+## enum). Most clips below are cosmetic: the outcome (ball spilled, mark taken)
+## is resolved before they start.
 ##
-## MARK_SAFE_MISS/MARK_RUNNING_MISS: the cosmetic reaction played when a
-## timing-graded attempt on that tier fails outside the window (see
-## PlayerController._attempt_running_mark and _update_marking's grounded
-## branch) — a distinct clip from the catch one, not a new gameplay
-## resolution path. MARK_AGGRESSIVE has no _MISS twin: its catch already
-## resolves mid-clip (see ACTION_CONTACT's own comment below), and there is
-## no cheap way to fork an already-playing AnimationNodeStateMachine state
-## without a visible pop, so its miss stays feedback-only (rumble/SFX/ring),
-## same clip either way. Later, animation-layer only: on a rig with
-## MarkVariants (6thbuild), PlayerAnimation cross-fades a missed leap into
-## mark_aggressive_miss at the contact instant — a state that plays from the
-## leap's own contact pose on (custom timeline start offset), so there's no
-## pop. Still no Action, no duration and no gameplay of its own.
-##
-## TACKLED: the cosmetic fall/recover reaction for anyone knocked flat by a
-## contest (PlayerController._knockdown) — a Lunge tackle connecting
-## (_get_tackled with is_slide=false), or a whiffed bump dash landing on
-## the bumper themselves (_resolve_bump_miss). Falls forward, in the
-## direction of travel — see _fall_toward(). A Slide connecting no longer
-## uses this (see TACKLE_HELD below) and a clean bump connect no longer
-## uses this either (see KNOCKED_BACK below) — both used to, until real
-## playtesting asked for a different read on each. Like the mark misses
-## above, the outcome (ball spilled, or not) is already resolved before
-## this ever starts; the clip is purely the visual consequence.
-##
-## TACKLE_GRAB: the TACKLER's own beat on a Slide connect, synced with the
-## target's TACKLE_HELD — playtest feedback wanted Slide to read as a wrap-
-## up hold (both stay standing) rather than a knockdown, so this clip
-## itself was softened to match (see HumanoidAnimations._build_tackle_
-## grab's own doc comment).
-##
-## TACKLE_HELD: the target's own reaction to a Slide connect — standing,
-## wrapped up, ball stripped, not knocked down. Distinct from TACKLED
-## (which Lunge's target still uses): playtest feedback specifically wanted
-## the two tackle types to read differently — Slide holds them up, Lunge
-## can take both players to the ground.
-##
-## TACKLE_TAKEDOWN: the TACKLER's own beat on a Lunge connect, synced with
-## the target's TACKLED fall — driving them down and ending low/kneeling
-## rather than standing untouched, since playtest feedback wanted "the
-## lunge tackle can take both players to the ground." The tackler
-## themselves doesn't get a hard stun or go fully prone (see
-## PlayerController._try_lunge_tackle's own doc comment) — this is a
-## cosmetic crouch, not a second knockdown.
-##
-## SMOTHERED: the reaction clip for a blocked kick (PlayerController.
-## _get_smothered) — a stumble/recoil, not a knockdown, so it does not
-## route through _knockdown() and gets its own (shorter, unstunned) slot.
-##
-## SMOTHER_DIVE: the beat on the SMOTHERER, not the smothered player — a
-## committed dive at the kicker's feet/boot (PlayerController._update_
-## smother), reworked after playtest feedback that the first version never
-## actually went to ground ("doesn't make the player dive at the ground
-## towards oppositions player feet"). Plays whether or not the dive
-## actually connects (see Tuning's own Smother section) — the dive itself
-## is the animation, the block is the separate game effect.
-##
-## KNOCKED_BACK: a clean Bump connect's own fall — playtest feedback: the
-## target was spinning 180° to face away before falling (TACKLED's own
-## "face the direction of the fall" convention, wrong for this case) when
-## a clean hit from the front should send them straight down onto their
-## back, still facing roughly where they were already facing. Mirrors
-## TACKLED's own pose data (see HumanoidAnimations._build_knocked_back's
-## doc comment) but skips _fall_toward()'s facing snap entirely — see
-## PlayerController._knockdown()'s own `snap_facing` parameter.
-##
+## MARK_SAFE_MISS / MARK_RUNNING_MISS: the reaction to a timing-graded mark that
+## fails outside its window, a distinct clip, not a new resolution path.
+## MARK_AGGRESSIVE has no _MISS twin: its catch resolves mid-clip and a state
+## can't be forked mid-play without a pop, so its miss is feedback-only (rumble,
+## SFX, ring). On a rig with MarkVariants, PlayerAnimation cross-fades a missed
+## leap into mark_aggressive_miss at the contact instant (animation layer only).
+## TACKLED: the fall/recover for anyone knocked flat (PlayerController.
+## _knockdown): a Lunge connect, or a whiffed bump landing on the bumper. Falls
+## forward, in the direction of travel (_fall_toward()).
+## TACKLE_GRAB / TACKLE_HELD: a Slide connect read as a wrap-up hold, both
+## standing: the tackler's beat and the target's reaction (ball stripped, not
+## knocked down). Lunge's target still falls with TACKLED, so the two tackle
+## types read differently.
+## TACKLE_TAKEDOWN: the tackler's beat on a Lunge connect, a cosmetic crouch
+## driving the target down (no stun, not a second knockdown; see
+## _try_lunge_tackle).
+## SMOTHERED: the recoil for a blocked kick (_get_smothered); not a knockdown,
+## so it skips _knockdown().
+## SMOTHER_DIVE: the smotherer's committed dive at the kicker's feet
+## (_update_smother). Plays whether or not it connects: the dive is the
+## animation, the block is the separate game effect.
+## KNOCKED_BACK: a clean Bump connect: straight down onto the back, still facing
+## where they were. Mirrors TACKLED's pose data but skips _fall_toward()'s
+## facing snap (_knockdown's snap_facing).
 ## TACKLE_SLING: the tackler's beat on a Slide that knocks the carrier over
-## (PlayerController._slide_connect). The tackler stays on their feet
-## (Slide is the tackle "closer to the bump") and swings the carrier down
-## across their body: wrap at the chest, twist and drive down to the left,
-## then rise. Replaced TACKLE_TAKEDOWN there after playtest 2026-10-27: "the
-## tackler animations needs more work because it looks like the old tackle
-## animation". The carrier's ragdoll is pushed the way the swing throws.
-## Appended last, so no other Action's index moves.
+## (_slide_connect): wrap at the chest, twist and drive down to the left, then
+## rise; the carrier's ragdoll is pushed the way the swing throws.
 enum Action { NONE, KICK, HANDBALL, BOUNCE, MARK_SAFE, MARK_RUNNING, MARK_AGGRESSIVE, HIT_OUT,
 	MARK_SAFE_MISS, MARK_RUNNING_MISS, TACKLED, TACKLE_GRAB, SMOTHERED, SMOTHER_DIVE,
 	TACKLE_HELD, TACKLE_TAKEDOWN, KNOCKED_BACK, TACKLE_SLING }
@@ -445,6 +398,28 @@ const KICK_AIM_ASSIST_STRENGTH := 6.0
 const KICK_AIM_ASSIST_CONE_DEG := 18.0
 const KICK_AIM_ASSIST_RANGE := 60.0
 
+# Lead passes (2026-12-09, FIFA's lead pass). A disposal at a receiver who is
+# running is aimed at where they will be when the ball gets there, not where
+# they are (PassLead): the time the ball takes (the action's wind-up to the
+# release plus the flight, from the real flight model) times their velocity.
+# The kick assist above used to home on the receiver's current spot, so a
+# runner was always passed behind. PASS_LEAD_ENABLED false brings that back
+# for a side-by-side playtest, for the human's assists and the AI's passes.
+# Every number here is an unplaytested feel guess.
+const PASS_LEAD_ENABLED := true
+const PASS_LEAD_MIN_SPEED := 2.0       # m/s: slower than this the receiver is treated as standing
+const PASS_LEAD_MAX_TIME := 2.5        # s of the receiver's run that a lead will bank on
+const PASS_LEAD_MAX_DISTANCE := 20.0   # m, the furthest a lead goes ahead of the receiver
+# Handball assist: the handball is aimed with the left stick (body facing if
+# it's neutral) at the instant of the press and can't be steered afterwards,
+# so a stick that's a little off a teammate misses them. Within this cone of
+# the stick the handball turns BLEND of the way onto the lead point (1 would
+# be a lock-on; the rest is the stick's own error, so a deliberate pass past
+# a teammate still goes past them).
+const PASS_ASSIST_HANDBALL_CONE_DEG := 28.0
+const PASS_ASSIST_HANDBALL_RANGE := 24.0
+const PASS_ASSIST_HANDBALL_BLEND := 0.85
+
 # Keyboard/mouse has no stick position for kick_charge_override() to read
 # (that's gamepad-only), so power comes from PlayerController._update_kick_
 # aim() instead: arrow up/down reads as a held rate over KICK_CHARGE_TIME,
@@ -472,71 +447,33 @@ const KICK_SIDE_AIM_TURN_RATE := 14.0          # per s, as a blend fraction
 const KICK_SIDE_AIM_MIN_REACH := 0.15
 const KICK_SIDE_AIM_START_REACH := 0.5
 
-# Action timing, keyed by Action. CONTACT is when the ball actually
-# leaves — partway through the swing, not at either end of it. Read them
-# through action_duration() / action_contact_time(), never by raw key.
+# Action timing, keyed by Action. CONTACT is when the ball actually leaves,
+# partway through the swing. Read both through action_duration() /
+# action_contact_time(), never by raw key. Constants only because the clips are
+# generated from them (humanoid_animations.gd); with mocap, contact becomes a
+# call track and the CONTACT row goes.
 #
-# These are constants only because the placeholder animations are
-# generated from them (see humanoid_animations.gd). When real mocap/Mixamo
-# clips arrive, contact becomes a call track on the animation and the
-# CONTACT row is deleted; nothing else changes.
-## HIT_OUT's timing is a straight copy of MARK_AGGRESSIVE's, not a new
-## number — it is the identical jump (see PlayerController._begin_hit_out),
-## just resolved as a palm instead of a catch, so it should peak and land
-## on exactly the same clock.
-##
-## MARK_SAFE_MISS/MARK_RUNNING_MISS (indices 8/9): short on purpose — a
-## whiffed reach reads as a quick stumble-and-reset, not a settle-into-
-## carry, so both are noticeably shorter than the catch clips they sit
-## beside (MARK_SAFE/MARK_RUNNING at indices 4/5).
-##
-## TACKLED (index 10): matches TACKLE_STUN_DURATION exactly, on purpose —
-## see that constant's own comment. Contact (0.30) is where the body
-## actually hits the ground mid-clip, not a resolution instant (nothing
-## fires there — see _update_action's cosmetic-only branch); the clip
-## still needs *a* contact time for Tuning.action_contact_time's shared
-## bookkeeping the same way MARK_SAFE_MISS/MARK_RUNNING_MISS do.
-##
-## TACKLE_GRAB (index 11): a wrap-and-hold beat, synced with TACKLE_HELD
-## (index 14) — both share this same 1.0s length so tackler and target
-## settle together, not one finishing well before the other. No stun of
-## its own; the tackler is free to move again the moment it ends, but they
-## are physically pinned to the target for its duration (see
-## TACKLE_HOLD_DISTANCE and PlayerController._begin_tackle_hold).
-## Lengthened from 0.55s: rulebook §6 asks for the two players to be held
-## together for 1-2s, and 0.55s was short enough that the wrap read as a
-## flinch. Still clearly shorter than Lunge's own 1.3s takedown, so the
-## playtest decision that the two tackle types should *feel* different
-## survives — it's the gap that carried that read, not the absolute value.
-##
-## SMOTHERED (index 12): shorter than TACKLED — a recoil, not a fall — and
-## unstunned like MARK_SAFE_MISS/MARK_RUNNING_MISS, just gated off other
-## actions for its own short span by the usual _action != NONE guard.
-##
-## SMOTHER_DIVE (index 13): matches SMOTHER_DIVE_DURATION — the clip plays
-## for exactly as long as the physical dive itself overrides locomotion.
-## Lengthened from an original 0.4s alongside the rework into a genuine
-## ground dive (see HumanoidAnimations._build_smother_dive) — the extra
-## time is what gives the dive somewhere to actually go before snapping
-## back to base.
-##
-## TACKLE_HELD (index 14): see TACKLE_GRAB above — same 1.0s length,
-## deliberately shorter than TACKLED's own 1.3s since nobody goes to
-## ground here; TACKLE_HELD_STUN_DURATION matches it the same way
-## TACKLE_STUN_DURATION matches TACKLED.
-##
-## TACKLE_TAKEDOWN (index 15): matches TACKLED's own 1.3s so the tackler's
-## drive-down-and-rise finishes around the same time the target's fall-
-## and-recover does — two bodies moving through one shared beat, not two
-## independently-timed animations that happen to overlap.
-##
-## KNOCKED_BACK (index 16): matches TACKLED's own 1.3s/0.30 contact split
-## exactly — see that clip's own comment; this is a sign-mirrored variant
-## of the same fall, not a differently-paced one.
-##
-## TACKLE_SLING (index 17): 1.0 s, contact at the wrap (0.12 s): the
-## carrier's ragdoll is already going down by the time the swing peaks,
-## and the tackler is upright again as the carrier lands.
+# Why these lengths:
+# HIT_OUT copies MARK_AGGRESSIVE: it is the identical jump, resolved as a palm,
+#   so it peaks and lands on the same clock.
+# MARK_SAFE_MISS / MARK_RUNNING_MISS: short on purpose, a whiffed reach is a
+#   quick stumble-and-reset, not a settle-into-carry.
+# TACKLED (1.3, contact 0.30): matches TACKLE_STUN_DURATION. Contact is where
+#   the body hits the turf mid-clip, not a resolution instant (nothing fires
+#   there); the clip still needs one for the shared bookkeeping. KNOCKED_BACK
+#   and TACKLE_TAKEDOWN share the 1.3 so the tackler's drive-down-and-rise ends
+#   with the target's fall-and-recover.
+# TACKLE_GRAB / TACKLE_HELD (1.0 each): tackler and target settle together. The
+#   tackler has no stun of its own but is pinned to the target for the clip
+#   (TACKLE_HOLD_DISTANCE, _begin_tackle_hold). Rulebook Â§6 asks for 1-2 s held
+#   and 0.55 s read as a flinch; still shorter than Lunge's 1.3 so the two
+#   tackle types feel different. TACKLE_HELD_STUN_DURATION matches it.
+# SMOTHERED: shorter than TACKLED (a recoil, not a fall), unstunned like the
+#   mark misses.
+# SMOTHER_DIVE: matches SMOTHER_DIVE_DURATION, the physical dive's own span;
+#   0.55 s (from 0.4) gives the ground dive somewhere to go.
+# TACKLE_SLING: 1.0 s, contact at the wrap (0.12 s): the carrier is going down
+#   by the swing's peak and the tackler is upright as the carrier lands.
 const ACTION_DURATION := {
 	Action.NONE: 0.0,
 	Action.KICK: 0.78, Action.HANDBALL: 0.45, Action.BOUNCE: 0.50,
@@ -614,10 +551,9 @@ const CAM_DISTANCE := 4.5              # m behind the focus point
 ## ways to adjust the camera settings... just start with zoom in/out").
 ## Widened 0.8-1.4 -> 0.5-3.0 (2026-11-24 highlights audit: "much closer and
 ## much further"); the steps and named presets are CameraZoom's, which every
-## screen uses. CAM_ZOOM_STEP is kept for anything still stepping linearly.
+## screen uses.
 const CAM_ZOOM_MIN := 0.5
 const CAM_ZOOM_MAX := 3.0
-const CAM_ZOOM_STEP := 0.1
 const CAM_ZOOM_DEFAULT := 1.0
 
 const CAM_FOCUS_HEIGHT := 1.6          # m up the player's body that the rig frames
@@ -822,6 +758,13 @@ const LOOK_CURVE := 2.0
 # actually acts on it. Short enough that a buffered press still reads as
 # "that responded fast", not as input queuing up.
 const INPUT_BUFFER_WINDOW := 0.12      # s
+## The Aggressive mark's jump (Y) waits longer for the ball to come into
+## MARK_CONTEST_RANGE (2026-12-08, playtest: the jump should feel fluent). A
+## fast kick is 8-10 m out at the ideal press instant, past the 6 m gate, so
+## a 0.12 s buffer let the press lapse before the gate opened and the jump
+## never went. A press that is still unmet after this is dropped as before.
+## Unplaytested feel guess.
+const INPUT_BUFFER_WINDOW_JUMP := 0.30  # s
 
 const RUMBLE_KICK := Vector3(0.35, 0.55, 0.18)     # (weak, strong, duration)
 const RUMBLE_GATHER := Vector3(0.12, 0.0, 0.08)
@@ -1129,6 +1072,13 @@ const TACKLE_RAGDOLL_IMPULSE_SCALE := 1.6       # unplaytested feel guess
 const TACKLE_RAGDOLL_IMPULSE_MAX := 700.0       # N·s
 const TACKLE_RAGDOLL_DRAG_DOWN := 0.25          # unplaytested feel guess
 const TACKLE_RAGDOLL_PUSH_DURATION := 0.12      # s, same as the lab's PUSH
+## A downed player's collision capsule shrinks from the standing 1.85 m to
+## this height (the capsule's own floor is twice its radius, 0.7 m) once
+## they've been falling this long, and grows back when the get-up is over.
+## Before it, others collided with an invisible standing body over someone
+## lying on the turf. Unplaytested feel guess.
+const TACKLE_DOWN_CAPSULE_HEIGHT := 0.7
+const TACKLE_DOWN_CAPSULE_DELAY := 0.35         # s into the fall
 const TACKLE_RAGDOLL_BODY_SHARE := 0.6          # unplaytested feel guess
 const TACKLE_RAGDOLL_CONTACT_SIDE_OFFSET := 0.12  # m from the body centre toward the tackler
 # The tackler: on a hit with b past TACKLER_MIN_B they lose balance too, by
@@ -1157,6 +1107,15 @@ const TACKLE_RAGDOLL_GETUP_MIN_TIME := 0.8      # s, unplaytested feel guess
 const TACKLE_RAGDOLL_GETUP_MAX_TIME := 1.3      # s, unplaytested feel guess — the headless sweep rarely settled before it
 const TACKLE_RAGDOLL_GETUP_SETTLED_SPEED := 0.8 # m/s, peak body speed
 const TACKLE_RAGDOLL_GETUP_BLEND := 0.3         # s
+# The get-up blend writes the bones itself (PlayerRagdoll.apply_handback)
+# instead of ramping the simulator's influence. When the hand-over moves the
+# player to line the clip up with the body, the simulator keeps showing its
+# last pose relative to the skeleton, so the whole lying body was carried
+# along with the player for the blend: up to 0.54 m and 178 degrees in the one
+# frame (measured on all three builds, docs/MOTOR_CONTROL_AUDIT.md §8). The
+# blend is the same smoothstep over the same time, so this is a correction and
+# not a feel change; false restores the old ramp.
+const RAGDOLL_GETUP_OWN_BLEND := true
 # Physics frames between building a player's ragdoll (first tackle only)
 # and switching it on — LESSONS.md's same-frame construction race.
 const TACKLE_RAGDOLL_BUILD_FRAMES := 2
@@ -1556,7 +1515,7 @@ const PRIOR_OPPORTUNITY_GRACE := 0.5   # s
 # full free kick) must clear out to it. Simplified to a freeze rather than
 # an active retreat-and-return (see PlayerController.grant_protection) —
 # same MVP scope as everywhere else "possession + protection at the right
-# spot" has been the deliberate stopping point (see HANDOVER.md (archived, see docs/LESSONS.md)). This
+# spot" has been the deliberate stopping point. This
 # is a real, well-known rule number, unlike Bump's dangerous-contact
 # threshold below, which genuinely has none to use.
 const FREE_KICK_RETREAT_DISTANCE := 10.0   # m
@@ -1634,7 +1593,6 @@ const SHEPHERD_LEAN_DEG := 14.0        # trunk forward
 # forward, whatever the run clip's arms were doing (it was 62° added on top
 # of the clip's swinging, bent arms). Moving, the thighs spread a further
 # SHEPHERD_STANCE_SPREAD_DEG at full SHEPHERD_SPEED.
-const SHEPHERD_ARMS_OUT_DEG := 62.0    # (the intercept's arms; the shepherd now uses the T below)
 const SHEPHERD_ARMS_DROP_DEG := 8.0
 const SHEPHERD_ARMS_AHEAD_DEG := 6.0
 const SHEPHERD_STANCE_SPREAD_DEG := 11.0
@@ -1785,6 +1743,54 @@ const FEND_SHOVE_SPEED := 3.0         # m/s back, at even mass
 const FEND_SHOVE_MASS_RATIO := Vector2(0.7, 1.35)
 const FEND_SHOVE_STUN := 0.4          # s
 
+# Juke and spin (2026-12-09; MECHANICS_AUDIT B3, "Madden's juke"). A carrier
+# flicks the RIGHT stick: sideways to the heading = a juke (a hard cut off
+# the run), back toward where they came from = a spin. Forward does nothing.
+# Both are ball-carrier only, need a run to cut off (EVADE_MIN_SPEED), and
+# are committed: a velocity override like Slide's dive or the bump dash, not
+# a nudge on the stick. Neither is a roll; both are a timing window against
+# the tackle that lands inside it, which is how a human beats a dive that's
+# already committed (a Slide dive's line is frozen at launch).
+#  JUKE: the heading swings EVADE_ANGLE_DEG onto the cut at EVADE_TURN_RATE
+#  and holds EVADE_SPEED_KEEP of the run for EVADE_DURATION. A tackle landing
+#  from EVADE_SLIP_FROM to EVADE_SLIP_TO into the cut, from in front or the
+#  side (inside EVADE_SLIP_ARC_DEG of the run before the cut) and not from
+#  the side the carrier is cutting into (EVADE_SLIP_MAX_SIDE = how far round
+#  to that side counts, as a dot), whiffs. A Slide whiff stuns the tackler
+#  (TACKLE_SLIDE_MISS_STUN_DURATION), the reward for the read. A tackler
+#  behind, or on the cut side, still gets there.
+#  SPIN: the body turns a full circle (the rig's yaw, PlayerAnimation) while
+#  the path curves SPIN_CURVE_DEG toward the side away from the nearest
+#  opponent within SPIN_AWAY_RANGE (else the side the flick leans) at
+#  SPIN_SPEED_KEEP of the run. A tackle landing from SPIN_ROLL_FROM to
+#  SPIN_ROLL_TO has its balance loss b cut by SPIN_B_CUT from ANY direction
+#  and is judged as a strip (like a fended Slide), so it breaks rather than
+#  holds. Costs more than the juke: slower, longer, a long cooldown, and a
+#  mistimed one is 0.5 s of lost pace.
+# All unplaytested feel guesses.
+const JUKE_ENABLED := true
+const EVADE_MIN_SPEED := 2.0           # m/s: below this there's no run to cut
+const EVADE_FORWARD_DEAD_DEG := 30.0   # a flick this close to the heading does nothing
+const SPIN_BACK_DEG := 140.0           # a flick this far round from the heading is a spin
+const EVADE_ANGLE_DEG := 60.0
+const EVADE_TURN_RATE := 720.0         # deg/s onto the cut
+const EVADE_DURATION := 0.30           # s
+const EVADE_SPEED_KEEP := 0.85
+const EVADE_COOLDOWN := 1.0            # s
+const EVADE_SLIP_FROM := 0.04          # s into the cut
+const EVADE_SLIP_TO := 0.26
+const EVADE_SLIP_ARC_DEG := 100.0
+const EVADE_SLIP_MAX_SIDE := 0.5
+const SPIN_DURATION := 0.5             # s
+const SPIN_SPEED_KEEP := 0.7
+const SPIN_CURVE_DEG := 35.0
+const SPIN_COOLDOWN := 2.5             # s
+const SPIN_ROLL_FROM := 0.08           # s into the spin
+const SPIN_ROLL_TO := 0.40
+const SPIN_B_CUT := 0.55
+const SPIN_AWAY_RANGE := 6.0           # m
+const SPIN_YAW_FOLLOW := 30.0          # 1/s: how tightly the rig's yaw follows the spin (PlayerAnimation)
+
 # Fist the ball away (6Y: "RB in a mark contest you might not win is a
 # fist-away, like the ruck tap"). The ruck tap's own leap (HIT_OUT, with its
 # drift under the ball) and reach, then a punch: harder and flatter than the
@@ -1848,20 +1854,14 @@ const MARK_STAND_MIN_DISTANCE := 15.0   # m
 # dispose. RULES_REFERENCE.md's MARK_HOLD_DURATION.
 const MARK_HOLD_DURATION := 5.0         # s
 
-# Walking back from the mark. A player who takes a legal mark retreats
-# before they can kick it or play on, the way a real one backs away from
-# the contest to give themselves a run-up. Playtest request: "the player
-# catching the ball pushes back on the mark, so they basically have to
-# move backwards about 5m then they can do the rest of the kicking
-# animation or play on."
-#
-# Not an Aussie Rules rule with a number attached — the real rule is that the mark
-# is *taken* where it was caught and the kicker may retreat as far as they
-# like; 5m is the requested feel value for how far that retreat carries.
-# Retreat is along the team's own defensive direction (away from the goal
-# being attacked), which is what "backwards" means from a kicker's point
-# of view. Comfortably inside MARK_HOLD_DURATION above, so the protection
-# outlasts the walk-back with time left to actually use it.
+# Walking back from the mark. A player who takes a legal mark retreats before
+# they can kick or play on, backing away from the contest to give themselves a
+# run-up (playtest: "they basically have to move backwards about 5m then they
+# can do the rest of the kicking animation or play on"). Not a rule with a
+# number: the real rule is the mark is taken where it was caught and the kicker
+# may retreat as far as they like. The retreat is along the team's own
+# defensive direction (away from the goal being attacked). Comfortably inside
+# MARK_HOLD_DURATION above, so the protection outlasts the walk-back.
 #
 # Raised 5 -> 7.5 m, a touch brisker (3.4 -> 4.0 m/s, ~1.9 s): playtest
 # 2026-10-27, "make player come back a bit further so they don't kick into
@@ -1935,25 +1935,22 @@ const MARK_STAND_ARRIVE_RADIUS := 0.3      # m — close enough, snap and hold
 const MARK_CATCH_RADIUS := 1.15         # m
 
 ## Hands on the ball (playtest 2026-10-29: "I can mark it too easily and
-## sometimes I mark it without the players grabbing the ball"). The three
-## scales below had been widened over several "I cannot catch the ball"
-## passes, to 2.2 / 1.15 / 2.7 with a 0.5 m bonus. That's a Safe catch with
-## the ball 3.0 m from the chest and an Aggressive one at 3.6 m, and the
-## ball then appeared in the hands. A probe of MARK DELIVERY's cue-timed
-## presses (18 deliveries a row) caught every Safe ball even 2.6 m wide of
-## the player, with the ball 2.8 m from the hands when it was called.
-## Now each tier is about an arm's reach from the chest, and a catch shows
-## the ball going into the hands (PlayerAnimation's "Catch glide"). Safe
-## is a hold, so it catches as the ball comes in; reach no longer has to
-## absorb a delivery 1-2 m off target, and the player has to get to it.
-## The Aggressive leap is graded across the top of the jump
-## (MARK_AGGRESSIVE_CATCH_WINDOW) instead of one instant, which is what the
-## old 2.7 was making up for. Probe after: see the 2026-10-29 commit.
-## Then too hard (playtest 2026-10-30: "A and X marks are hard to
-## trigger"). Safe 0.9 -> 1.19 m and Running 0.8 -> 1.0 m, with Safe's hop
-## (MARK_SAFE_JUMP_SPEED) for a ball over the hands and Running's catch
-## window (MARK_RUNNING_CATCH_WINDOW). Probe numbers in that commit.
-## Unplaytested feel guesses; AI Safe marks use the same reach.
+## sometimes I mark it without the players grabbing the ball"). Several "I
+## cannot catch the ball" passes had widened the three scales to 2.2 / 1.15 / 2.7
+## with a 0.5 m bonus: a Safe catch with the ball 3.0 m from the chest, an
+## Aggressive one at 3.6 m, the ball then appearing in the hands. A probe of
+## MARK DELIVERY's cue-timed presses caught every Safe ball even 2.6 m wide of
+## the player. Now each tier is about an arm's reach from the chest and a catch
+## shows the ball going into the hands (PlayerAnimation's "Catch glide"). Safe
+## is a hold, so it catches as the ball comes in; reach no longer absorbs a
+## delivery 1-2 m off target. The Aggressive leap is graded across the top of
+## the jump (MARK_AGGRESSIVE_CATCH_WINDOW) instead of one instant, which is
+## what the old 2.7 was making up for.
+## Then too hard (playtest 2026-10-30: "A and X marks are hard to trigger"):
+## Safe 0.9 -> 1.19 m and Running 0.8 -> 1.0 m, with Safe's hop
+## (MARK_SAFE_JUMP_SPEED) for a ball over the hands and Running's catch window
+## (MARK_RUNNING_CATCH_WINDOW). Unplaytested feel guesses; AI Safe marks use the
+## same reach.
 const MARK_SAFE_REACH_SCALE := 0.95        # 1.19 m from CatchPoint with the bonus
 const MARK_RUNNING_REACH_SCALE := 0.78      # 1.0 m
 const MARK_AGGRESSIVE_REACH_SCALE := 0.87   # 1.1 m
@@ -2000,6 +1997,9 @@ const MARK_SAFE_PLANT_TIME := 0.3          # s
 const MARK_SAFE_SPEED_SCALE := 0.30
 const MARK_RUNNING_SPEED_SCALE := 0.88
 const MARK_AGGRESSIVE_SPEED_SCALE := 0.45
+## The Aggressive leap keeps its run's pace in the air; MARK_AGGRESSIVE_SPEED_SCALE
+## only costs the landing (2026-12-08, jump pass). False restores the old drag.
+const MARK_LEAP_KEEPS_MOMENTUM := true
 
 # The vertical impulse a spectacular attempt launches with — real jump
 # physics through the same gravity/is_on_floor integration every other
@@ -2057,7 +2057,13 @@ const MARK_AGGRESSIVE_MIN_FLIGHT_DISTANCE := 3.5   # m
 ## the ball is already outside every tier's reach, contest range included.
 const MARK_SELF_CLEAR_DISTANCE := 7.5   # m, deliberately > MARK_CONTEST_RANGE
 
-const RUMBLE_MARK := Vector3(0.20, 0.35, 0.12)
+## A catch you can feel (2026-12-08, playtest: "marking should give a force
+## feedback vibration"): the old 0.20 / 0.35 for 0.12 s was easy to miss next
+## to a kick's. A catch is a firm two-motor thump; one taken against other
+## players in the contest (MarkContest) is longer and harder, so winning a
+## pack mark feels different from a free one. Unplaytested feel guesses.
+const RUMBLE_MARK := Vector3(0.45, 0.85, 0.22)
+const RUMBLE_MARK_CONTESTED := Vector3(0.70, 1.00, 0.38)
 
 # Timing-mechanic haptics (user brief: "subtle... on the press itself" plus
 # "a distinct pulse for a successful mark vs a missed one"). PRESS is
@@ -2079,24 +2085,22 @@ const RUMBLE_MARK_MISS := Vector3(0.30, 0.10, 0.20)
 ## pressed" (weak tick) vs "this is the moment" (strong tick).
 const RUMBLE_MARK_TIMING_CUE := Vector3(0.0, 0.10, 0.06)
 
-## Which countdown the MarkPrompt ring (and so RUMBLE_MARK_TIMING_CUE) runs
-## on in real matches — a MarkCueModel.CueSource, as an int so this file
-## needn't depend on that class: 0 ANALYTIC (the ring as it shipped),
-## 1 GATED (same countdown, but Aggressive's ring won't complete until a
-## press could actually register — the shipped ring cues a press the
-## controller ignores on fast run-ins from in front), 2 MLP (Aggressive on
-## the trained MarkCueModel countdown + the same gate). Only ever a cue —
-## catch resolution never reads it (RULES_REFERENCE.md §3).
+## Which countdown the MarkPrompt ring (and so RUMBLE_MARK_TIMING_CUE) runs on
+## in real matches: a MarkCueModel.CueSource, as an int so this file needn't
+## depend on that class. 0 ANALYTIC (the original ring); 1 GATED (same
+## countdown, but Aggressive's ring won't complete until a press could
+## register: the original cued a press the controller ignores on fast run-ins
+## from in front); 2 MLP (Aggressive on the trained MarkCueModel countdown plus
+## the same gate). Only ever a cue, catch resolution never reads it
+## (RULES_REFERENCE.md Â§3).
 ##
-## Set to 1 (GATED) by the user's call on 2026-10-24, closing the ML page's
-## MLP stage (docs/ML_AI_AUDIT.md §9). On the 27-delivery probe grid, real
-## presses on each cue caught 23/27 (shipped), 24/27 (GATED) and 25/27
-## (MLP). Every one of the shipped ring's misses was a press that expired
-## before the range gate opened. GATED fixes that with no model in the
-## loop. MLP stays a dev-page option.
-##
-## The ML page and MARK DELIVERY still switch their own cue without
-## touching this. How GATED FEELS at match speed is still unplaytested.
+## 1 (GATED) by the user's call 2026-10-24, closing the ML page's MLP stage
+## (docs/ML_AI_AUDIT.md Â§9): on the 27-delivery probe grid real presses caught
+## 23/27 (analytic), 24/27 (GATED), 25/27 (MLP), and every analytic miss was a
+## press that expired before the range gate opened. GATED fixes that with no
+## model in the loop; MLP stays a dev-page option. The ML page and MARK
+## DELIVERY switch their own cue without touching this. How GATED feels at
+## match speed is unplaytested.
 const MARK_CUE_SOURCE := 1
 
 # Madden-style contest prompt (polish-pass brief: an (A)/(X)/(Y) icon over
@@ -2127,46 +2131,28 @@ const MARK_ASSIST_SLOW_AFTER := 0.2    # s
 const MARK_ASSIST_EASE := 0.12         # s, real time
 const MARK_ASSIST_WINDOW := 0.15       # s either side of the press instant
 
-# Timing-based skill mechanic (user brief): a graded press against the
-# ball's live arrival, synced to its actual flight rather than a fixed
-# timer — see PlayerController.mark_timing_offset(). Inside IDEAL_WINDOW is
-# a full-strength attempt; inside OK_WINDOW but outside IDEAL is a
-# contested one (reach narrowed by MARK_TIMING_OK_REACH_MULT, still
-# physically resolved, never a probability roll — RULES_REFERENCE.md §3:
-# "contests are decided by collision, timing and momentum, not by a
-# probability table"); outside OK_WINDOW entirely is a drop, same as a
-# missed contest today.
+# Timing-based skill mechanic: a graded press against the ball's live arrival
+# (PlayerController.mark_timing_offset()), synced to its flight, not a fixed
+# timer. Inside IDEAL_WINDOW is a full-strength attempt; inside OK_WINDOW but
+# outside IDEAL is a contested one (reach narrowed by MARK_TIMING_OK_REACH_MULT,
+# still physically resolved, never a probability roll, RULES_REFERENCE.md Â§3);
+# outside OK_WINDOW is a drop.
 #
-# SAFE's window is deliberately ~3x wider than RUNNING/AGGRESSIVE's, not
-# uniform across tiers: Safe's whole reason to exist is "generous, reliable
-# default, no timing skill required" (see this file's own comment on
-# MARK_SAFE_REACH_SCALE below) — a tight gate on a held button would either
-# punish the normal "plant early and wait" play style or, if graded
-# leniently enough not to, do nothing at all. At realistic ball closing
-# speeds a 0.65s window corresponds to a distance well outside any tier's
-# reach radius, so reach — not timing — stays the practical gate for Safe;
-# the window still bites at the genuine margins (a very late first hold, a
-# ball that's already grounding) without eroding the tier's identity.
-# Fundamentals-pass retune: RUNNING/AGGRESSIVE were 0.12/0.24 — tight
-# enough that a well-positioned player mistiming a press by what's a very
-# ordinary margin under real reaction pressure (more so while still
-# learning the mechanic) would drop a catch that needed no timing skill at
-# all before this feature existed. That's very likely a real chunk of
-# "catching feels unreliable even when positioned right" — the reach math
-# itself isn't at fault, the window it's being graded against was too
-# small. Widened, still meaningfully tighter than SAFE's 0.35/0.65 so the
-# tier spread survives.
-## Widened again (still "cannot catch ball" after the previous pass above) —
-## real numbers this time, not a guess: a scripted multi-trial harness (many
-## geometries, many press-timing offsets, real Field/Player/Ball physics)
-## found the *mark_timing_offset() estimate itself* still lands with real
-## error even after this file's other fixes (the quadratic-ETA correction in
-## mark_timing_offset(), the premature-sentinel-at-the-true-minimum fix —
-## see that function's own comments), on the order of several tenths of a
-## second for a typical delivery. A window has to be wider than the error
-## it's meant to absorb or it isn't absorbing it. Safe stays the widest of
-## the three (still "no timing skill required" by design), but all three
-## grew.
+# SAFE's window is ~3x wider than RUNNING/AGGRESSIVE's on purpose: Safe is the
+# generous "no timing skill required" default, and a tight gate on a held
+# button would punish the plant-early-and-wait style. A 0.65 s window is a
+# distance well outside any tier's reach at real closing speeds, so reach, not
+# timing, stays Safe's practical gate; the window still bites at the margins (a
+# very late first hold, a ball already grounding).
+#
+# Why the windows are this wide: RUNNING/AGGRESSIVE were 0.12/0.24, tight enough
+# that an ordinary mistiming dropped a catch that needed no timing skill before
+# this feature existed. A scripted harness (many geometries and press offsets,
+# real Field/Player/Ball physics) then showed mark_timing_offset()'s own
+# estimate still errs by several tenths of a second on a typical delivery, even
+# after the quadratic-ETA and premature-sentinel fixes in that function, and a
+# window has to be wider than the error it absorbs. All three grew; Safe stays
+# the widest.
 const MARK_SAFE_IDEAL_WINDOW := 0.55   # s
 const MARK_SAFE_OK_WINDOW := 0.95      # s
 const MARK_RUNNING_IDEAL_WINDOW := 0.35   # s
@@ -2531,9 +2517,30 @@ const CHARACTER_TRANSITION_TIME := 0.3  # s, pixel-wipe cover/reveal duration
 const AI_KICK_RANGE := 45.0            # m from the goal line at which a carrier shoots (and only a shot in reach: AIBrain._shot_charge)
 const AI_PRESSURE_RADIUS := 4.0        # m opponent proximity that forces a quick disposal
 const AI_SUPPORT_PULL := 0.35          # 0..1, how far off-ball players drift toward the ball
+# Lead runs (2026-12-09, FIFA's off-ball movement). While a teammate has the
+# ball, the AI_LEAD_RUNNERS nearest the space ahead of him break for it
+# instead of drifting toward the ball, one to each side, so the carrier has
+# someone to give it to and PassLead has a runner to lead. A runner's target
+# is AI_LEAD_AHEAD metres ahead of the carrier and AI_LEAD_LATERAL to the side
+# he is already on (a further AI_LEAD_OPEN_SHIFT out if an opponent is on it),
+# and moves with the carrier, so a carrier on the run keeps his runners
+# running. Only a teammate between AI_LEAD_MIN_DIST and AI_LEAD_MAX_DIST of the
+# carrier and no more than AI_LEAD_BEHIND_ALLOWANCE behind him is a candidate.
+# Re-ranked every AI_LEAD_RECHECK seconds. AI_OFFBALL_RUNS false is the old
+# drift. All unplaytested feel guesses; measured by ai_flow_check.
+const AI_OFFBALL_RUNS := true
+const AI_LEAD_RUNNERS := 2
+const AI_LEAD_AHEAD := 16.0
+const AI_LEAD_LATERAL := 7.0
+const AI_LEAD_OPEN_SHIFT := 6.0
+const AI_LEAD_MIN_DIST := 8.0
+const AI_LEAD_MAX_DIST := 40.0
+const AI_LEAD_BEHIND_ALLOWANCE := 3.0
+const AI_LEAD_GAIT := 0.9
+const AI_LEAD_RECHECK := 0.4           # s
 
 ## Off by default, and not to be turned on in real matches without the
-## user's say-so (NEXT_AGENT_MARKING_BRIEF.md (archived) Part 2.5). On, AIBrain
+## user's say-so. On, AIBrain
 ## stops being Safe-only. It leaps (Aggressive) for a contested kick, on
 ## the MarkCueModel countdown with its press gate. It taps Running in
 ## stride when it's moving at pace and the ball is in Running's reach.
@@ -2589,6 +2596,14 @@ const AI_DISPOSAL_W_FORWARD := 0.50    # weight: how far toward goal the pass ad
 const AI_DISPOSAL_W_OPEN := 0.35       # weight: how much room the receiver has (nearest opponent to them)
 const AI_DISPOSAL_W_DIST := 0.15       # weight: shorter is safer
 const AI_PASS_KICK_CHARGE := 0.55      # kick charge fraction for a pass to a teammate (a shot is charged to its distance: AI_SHOT_CARRY_PAST)
+# 2026-12-09: a pass kick is charged to the distance to the receiver's lead
+# point (PassLead; the old fixed 0.55 above reaches ~30 m whoever it's for)
+# and aimed at that point on every frame of the wind-up and the hold, so it
+# arrives where a running receiver will be. Off: the fixed charge, aimed at
+# where the receiver stands (the 2026-11-16 fix of this kind, charge only, was
+# reverted: it didn't move kick_turnover_check; this adds the lead).
+# Unplaytested; measured by ai_flow_check.
+const AI_PASS_LEAD := true
 const AI_AIM_TURN_FRAMES_HANDBALL := 2 # physics frames the body pre-turns onto a handball target before release
 const AI_AIM_TURN_FRAMES_KICK := 6     # ditto for a kick — longer, an AI kick's aim locks to body facing at stance start
 
@@ -2634,7 +2649,7 @@ const AI_LOOSE_BALL_CEDE_MARGIN := 2.0  # m — an opponent this much nearer the
 # Aussie Rules number — there's nothing to cite — just a placeholder distance long
 # enough to look like a real lead run and short enough to stay on-screen
 # from the follow cam. Expect this to move once someone actually plays the
-# mode; see HANDOVER.md (archived, see docs/LESSONS.md)'s control-mode entry.
+# mode.
 const COMMAND_LEAD_DISTANCE := 12.0     # m
 
 # Call for the ball (Settings.PlayerControlMode.SINGLE_PLAYER — see
@@ -2692,7 +2707,7 @@ const CALL_FOR_BALL_MAX_CHANCE := 0.95
 # guess.
 const FULL_TEAM_KICK_SWITCH_HOLD := 0.2   # s
 
-# Switching, pre-Day-5 W3 (docs/PRE_DAY5_PLAN.md). FullGame owns all of it.
+# Switching, pre-Day-5 W3 (PRE_DAY5_PLAN, archived). FullGame owns all of it.
 # Switch presses this close together walk down the HOME list sorted by
 # distance to the ball (frozen at the first press), so a second press gets
 # you the second nearest, a third the third. Unplaytested feel guess.
@@ -2705,13 +2720,36 @@ const SWITCH_CYCLE_WINDOW := 0.6          # s between presses
 const SWITCH_FLICK_CONE_DEG := 55.0       # deg either side of the flick
 const SWITCH_FLICK_MAX_RANGE := 70.0      # m
 const SWITCH_FLICK_ANGLE_WEIGHT := 1.5
-# Auto-switch on a kick the human didn't take (Settings.auto_switch): after
-# this delay, control goes to the HOME player nearest the predicted drop,
-# unless the human is within CONTEST_RADIUS of it or no more than
-# KEEP_MARGIN further than that player (already contesting it). FULL hands
-# over sooner. Unplaytested feel guesses.
-const AUTO_SWITCH_DELAY := 0.35           # s after the kick (ASSISTED)
+# Auto-switch on a kick (Settings.auto_switch, FULL only: ASSISTED never moves
+# control for a kick, see Settings.AutoSwitch): after this delay, control goes
+# to the HOME player nearest the predicted drop, unless the human is within
+# CONTEST_RADIUS of it or no more than KEEP_MARGIN further than that player
+# (already contesting it). AUTO_SWITCH_DELAY_FULL is the wait after an AI
+# teammate's or the opposition's kick; FULL_TEAM_KICK_SWITCH_HOLD is the
+# human's own, after the kick clip. Unplaytested feel guesses.
+const AUTO_SWITCH_DELAY := 0.35           # s: when dev/switch_audit.gd samples a kick's drop (ASSISTED's old delay)
 const AUTO_SWITCH_DELAY_FULL := 0.2       # s after the kick (FULL)
+# FULL on defence (2026-12-09): while the opposition has the ball, or it is
+# loose in play, control follows the HOME player nearest their carrier (or the
+# ball). Looked at every INTERVAL; it only moves when someone is more than
+# MARGIN closer than the player already being driven, so two defenders at
+# about the same distance don't trade the human between them. Never within
+# AUTO_SWITCH_MANUAL_GRACE of a switch the human made. Unplaytested guesses.
+const AUTO_SWITCH_DEFENCE_INTERVAL := 0.4  # s
+const AUTO_SWITCH_DEFENCE_MARGIN := 3.0    # m
+# A bare right-stick flick switches the player only when this is true AND the
+# camera is FULL-SIDE (the stick doesn't move that camera) AND AUTO SWITCH is
+# not OFF. False since 2026-12-09 (playtest: the stick switched control when
+# the player was only trying to move the camera): the stick switches only
+# while the SWITCH PLAYER button is held (a directional switch).
+const SWITCH_BARE_FLICK := false
+# A bare right-stick flick switches the player on DEFENCE (the opposition has
+# the ball) in FULL-SIDE, whatever AUTO SWITCH says: the stick doesn't move
+# that camera, and chasing a carrier needs the quick switch. Offence and
+# 3RD PERSON are unchanged (the stick never switches there without the
+# SWITCH PLAYER button). Playtest 2026-12-11: the right stick had stopped
+# switching on defence.
+const SWITCH_DEFENCE_FLICK := true
 const AUTO_SWITCH_CONTEST_RADIUS := 8.0   # m from the predicted drop
 const AUTO_SWITCH_KEEP_MARGIN := 4.0      # m
 ## Hand height the auto-switch predicts the drop at (Ball.predicted_drop):
@@ -2929,3 +2967,115 @@ static func action_speed_scale(action: Action) -> float:
 		_:
 			return ACTION_SPEED_SCALE
 
+# ── Animation level of detail (2026-12-08, W1) ─────────────────────
+# A player far from the camera has the AnimationTree and the post-mix passes
+# (lean, idle life, foot clamp...) run on every Nth frame instead of every
+# frame: the pose just holds in between. Only for a free runner in plain
+# locomotion (not the human's, not carrying, not in an action or ragdoll).
+# All three are unplaytested feel guesses, in metres from the camera.
+## Past this, update every 2nd frame.
+const ANIM_LOD_NEAR_DISTANCE := 35.0
+## Past this, every 4th.
+const ANIM_LOD_FAR_DISTANCE := 70.0
+## Master switch, so a playtest can compare.
+const ANIM_LOD_ENABLED := true
+
+
+# ── Foot planting (2026-12-11, MOTOR_CONTROL_AUDIT Phase 3 / task 6AG-b) ──
+# FootPlanter: per-leg two-bone IK that locks a stance foot to the turf while
+# the body moves over it, and steps (instead of sliding) when the body turns
+# on the spot. All unplaytested feel guesses; the master switch turns the whole
+# pass off and leaves the legs as the clips wrote them.
+## Master switch.
+const FOOT_PLANT_ENABLED := true
+## Models it runs on. Build 6 stays off so the tackle sweep's baseline holds
+## (its clips and the ragdoll hand-off were tuned without it).
+const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+## Most a planted ankle is pulled back to its spot, in metres (xz). A stance
+## foot at a sprint wants ~0.25 m.
+const FOOT_PLANT_REACH := 0.32
+## Seconds for the pull to come on once a foot is down, and to ease out once
+## the clip lifts it.
+const FOOT_PLANT_ENGAGE_TIME := 0.06
+const FOOT_PLANT_RELEASE_TIME := 0.12
+## Standing turn: degrees of twist between the body and a foot's spot before
+## that foot steps, and how long a step takes (shorter for a big turn).
+const FOOT_PLANT_STEP_DEG := 38.0
+const FOOT_PLANT_STEP_TIME := 0.22
+## Metres from the camera past which an AI player skips the planter (cost).
+const FOOT_PLANT_MAX_DISTANCE := 28.0
+
+
+# ── Back and side gaits (2026-12-12, MOTOR_CONTROL_AUDIT section 9) ──────
+# The backpedal and the strafes skated at the body's own speed (anim_audit
+# slip 3.2-4.0 m/s, the worst rows of the 2026-12-12 audit): Build 7 and 8
+# had inherited Build 6's run_back and strafe clips, whose planted foot sweeps
+# 1.1 m/s under a body doing 3-4.2 m/s, and the blend gave them weight 0.36-0.5
+# at those speeds (the rest was idle). The clips are re-authored
+# (tools/blender/author_7thbuild_gaits.py: run_back, strafe_l/r and the two
+# back diagonals run_back_l/r, a planted foot sweeping 2.2-2.9 m/s at the 3
+# steps/s the phase lock gives every gait). With the switch on,
+# PlayerAnimation puts each of those clips at the speed its foot sweep
+# matches (its blend anchor, so below that speed the weight, and with it the
+# step length, scales with speed exactly as the walk and jog do), repeats it
+# further out so a shepherd's 4.2 m/s doesn't blend in the sprint diagonals,
+# and above it plays the clip faster (the stride rate) up to
+# LOCO_SIDE_MAX_RATE: a backpedal at BACKPEDAL_SPEED turns over ~4 steps a
+# second, a real one's cadence. The foot planter runs in every direction
+# (it was off backwards), and the shepherd's crouch over these clips is done
+# by solving the legs to the clips' own ankles (LOCO_SIDE_SHEPHERD_DROP).
+# Builds 7 and 8 only: Build 6's clips are the tackle sweep's baseline.
+# Unplaytested feel guesses; the switch turns it all off.
+const LOCO_SIDE_GAITS := true
+const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+## Most the back and side clips are played faster than authored (cadence of
+## 3 steps/s x this): 1.5 is 4.5 steps/s, a quick backpedal or side shuffle.
+const LOCO_SIDE_MAX_RATE := 1.5
+## Blend distance (x SPRINT_SPEED m/s) out to which each clip is repeated
+## along its axis, past its own anchor: just over SHEPHERD_SPEED, the fastest
+## the body goes sideways or backwards.
+const LOCO_SIDE_HULL := 0.6
+## The foot planter runs in every direction on these models (the clips'
+## feet now sweep at the body's speed, so a held foot only has the last of
+## the skate to take out), but going straight back it may pull a foot only
+## this share of FOOT_PLANT_REACH: held further, the feet end up 0.3-0.4 m in
+## front of the body (the 2026-12-11 backpedal complaint).
+const LOCO_SIDE_BACK_PLANT := 0.3
+## The shepherd's crouch over the back and side clips, in metres of hips
+## height below the clip's own with the feet left where the clip had them
+## (legs solved back to the ankles). Those clips are already crouched, so
+## SHEPHERD_CROUCH_DEG is not added on top (that was a squat with 28 cm of hip
+## bob); this puts the hips where the old stance had them, 0.73-0.75 m up
+## (standing: 1.15). Unplaytested feel guess.
+const LOCO_SIDE_SHEPHERD_DROP := 0.28
+
+
+# ── Ragdoll hand-off (2026-12-11) ──────────────────────────────────────
+## Elbows and knees are put back on their hinges, inside their limits, as the
+## bodies take the animated pose over. Builds 7 and 8 only (Build 6's clips are
+## authored on the hinge; its baseline must not move). Margin is degrees kept
+## off the stop. Unplaytested feel guesses; the switch turns it off.
+const RAGDOLL_HINGE_FIT := true
+const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const RAGDOLL_HINGE_FIT_MARGIN := 4.0
+## Limb velocity at the hand-off: a ragdoll's bodies start with the velocity
+## and spin their animated limbs had (relative to the hips), not all at the
+## player's velocity with no spin, so a swinging leg doesn't stop dead. All of
+## it is carried (SHARE 1.0: shares of 0.3-0.8 were no better in the sweep, see
+## MOTOR_CONTROL_AUDIT 7b), capped in spin and in speed against the hips.
+## Builds 7 and 8 only; unplaytested feel guesses.
+const RAGDOLL_LIMB_HANDOFF := true
+const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const RAGDOLL_LIMB_HANDOFF_RANGE := 7.0      ## m to the nearest opponent to sample at all
+const RAGDOLL_LIMB_HANDOFF_SHARE := 1.0
+const RAGDOLL_LIMB_HANDOFF_MAX_SPIN := 20.0   ## rad/s
+const RAGDOLL_LIMB_HANDOFF_MAX_SPEED := 4.0  ## m/s relative to the hips
+
+## Top-speed corner (MOTOR_CONTROL_AUDIT 7d): over the last ACCEL_TAPER_BAND m/s
+## of a speed-up the acceleration eases off with the gap left, down to
+## ACCEL_TAPER_FLOOR of full, instead of dropping to zero in one tick. Costs
+## about 0.1 s to reach a given top speed. Unplaytested feel guess; false =
+## the old straight-line ramp.
+const ACCEL_TAPER_ENABLED := true
+const ACCEL_TAPER_BAND := 1.2
+const ACCEL_TAPER_FLOOR := 0.3

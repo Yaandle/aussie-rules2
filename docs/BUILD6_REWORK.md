@@ -17,7 +17,7 @@ needed to deform cleanly. Every original vertex is where it was.
 | Deformation check | `tools/blender/check_6thbuild_deform.py` |
 | Review sheets from Blender | `tools/blender/render_6thbuild_review.py` (`--idle`, `--hands`, `--joints`, `--poses`, `--wire`) |
 | Exporter | `tools/blender/export_6thbuild.py` |
-| In-game renders | `docs/review/6thbuild/ref_*.png` (`reference_match.tscn -- --model=6thbuild`) |
+| In-game renders | `reference_match.tscn -- --model=6thbuild` (writes `ref_*.png`) |
 
 ```powershell
 & "F:\blender\blender.exe" "F:\dev\learning-&-development\New Folder\6thbuild.blend" --background --python tools/blender/rework_6thbuild.py --python tools/blender/author_6thbuild_idle.py -- --save

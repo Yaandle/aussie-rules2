@@ -105,10 +105,6 @@ func stop() -> void:
 		_marker.visible = false
 
 
-func is_running() -> bool:
-	return not drill.is_empty()
-
-
 func human() -> PlayerController:
 	return players[human_role] if human_role >= 0 and human_role < players.size() else null
 
