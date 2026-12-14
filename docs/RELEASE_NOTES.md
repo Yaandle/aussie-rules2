@@ -1,5 +1,75 @@
 # Release notes
 
+## v1.6.0 (draft, not released) — Build 8, new gaits, lead passes, a better highlights camera
+
+Written 2026-12-14 from the 77 commits on `dev` since v1.5.0. `project.godot`
+still says 1.5.0 and there is no tag: the number, the tag and the Windows zip
+are yours to cut after the playtest (`docs/PLAYTEST_CHECKLIST.md`). Everything
+below is built and checked headless; most of it has not been played.
+
+### Players and movement
+- Build 8 is the default player model on a fresh install: Build 7 restyled to
+  a reference image (the sash, cut-in armholes, shaped shoulders and thighs).
+- Foot planting: standing feet stay put and a standing turn steps. Back and
+  side gaits: backpedal and strafe clips laid out by their own speed so the
+  feet step with the body instead of skating (`LOCO_SIDE_GAITS`). A gentler
+  taper into top speed (`ACCEL_TAPER_ENABLED`).
+- Get-ups plant their hands, hand off from the ragdoll without a pop, and a
+  fall carries the arms and legs' swing; downed players get a short collision
+  capsule, and marking packs can keep their feet.
+- Juke and spin: a carrier's right-stick flick against the tackle's timing
+  window (sideways is a juke, back is a spin).
+
+### Passing and marking
+- Lead passes: the kick and handball assists and the AI's passes aim where a
+  running receiver will be. A ring marks who the next disposal goes to and a
+  diamond marks the lead point. The AI sends two teammates to break for space
+  ahead of the carrier.
+- Marking: optional cue letter and timing ring in the world, contests that
+  favour timing and position, run-in leaps and ragdolling marking packs, and a
+  jump pass that keeps its run's pace in the air.
+- AI goal kicking aims at the goal's centre, charges to the distance and
+  squares up; AI shots can miss and take no pocket shots.
+
+### AI off-ball play
+- Players without the ball no longer stand still: they hold a zone that moves
+  with the ball, keep stepping, face the ball, back up a loose ball with a
+  second man, and the nearest defender gives a new carrier half a second
+  before he tackles. In an all-AI match the share standing fell from 63% to 9%
+  and the share facing the ball rose from 33% to 85%; kicks, marks, tackles
+  and scoring stayed in the same range, but passes between teammates are kept
+  less often (59% against 70%) because the sides now stay close to the ball.
+  Behind `Tuning.AI_OFFBALL_FLOW`; `AI_FLOW_MATCHUPS` (off) adds man-on-man
+  shadowing. Not yet played.
+
+### Control and cameras
+- AUTO SWITCH is defined and enforced: OFF, ASSISTED or FULL. The right stick
+  switches only while the switch button is held, and LB is unbound by default.
+- A third-person camera with an automatic look-ahead and smooth springs, a
+  ruck camera that swings round behind the player afterwards, and a D-pad zoom
+  adjust on the pregame CAMERA card.
+
+### Highlights
+- A camera director with framing, scenery avoidance and protected tails;
+  moments ranked by how well they were filmed, with the reasons on the page.
+- Export highlights only by default (the full match is an option), FAST or
+  HIGH export quality, optional slow motion around each key frame and optional
+  background blur on close shots. A re-render tool re-exports from the saved
+  clips, and a recording lock stops two games writing the same match.
+
+### Look, menus and speed
+- Player shadows are visible again and the ball has a soft shadow on the turf.
+- Menus that run off the screen scroll (the highlight export window, the
+  settings rows), the squad table moved to team select, the side-select MATCH
+  SETUP button works by click, accept and D-pad.
+- Far players animate at a lower rate (distance LOD), the ball lookup is
+  cached, and a crash with 84 players on the pitch is fixed.
+
+### For developers
+- Body Lab, a scenario and telemetry spine with a regression batch
+  (`scenario_batch --compare`), a B-roll renderer, and `docs/MOTOR_CONTROL_AUDIT.md`,
+  `docs/REAL_AFL_REFERENCE.md` and `docs/GAME_AUDIT.md`.
+
 ## v1.5.0 — Full-match highlights, smoother control, marking and contests
 
 Everything since v1.4.0 (merged to `main` 2026-11-13, never tagged on its

@@ -141,6 +141,19 @@ What the code does today, with the real behaviour beside it:
 6. **Handball use** is gated by `AI_HANDBALL_MAX` (18 m) and the disposal score; with no outside
    runners there is rarely a target at handball range.
 
+**Status 2026-12-14.** Items 1 and 4 are built behind `Tuning.AI_OFFBALL_FLOW` (numbers and how
+they were measured: `docs/GAME_AUDIT.md` section 1): every off-ball player holds a ball-shifted
+zone, keeps pacing and faces the ball, the nearest defender waits a beat before the tackle, and a
+second player backs up the chase to a loose ball. Item 2 (matchups) is built as a second switch,
+`Tuning.AI_FLOW_MATCHUPS`, off: it moves the handball and mark ratios toward the real ones (0.42
+handballs a kick, 0.43 marks a disposal) but loses a further 5 points of pass retention, so it
+waits for a playtest. Item 3 is half met: at a stoppage the players who are not in the ruck
+contest hold the same zone instead of the kickoff slot, but there is no ring and no runner on the
+tap direction (the ruck contestants are unchanged). Items 5 and 6 are not met: handballs are 0.26
+a kick without the matchups (0.42 with) and there is no dedicated outside runner. The flow's cost
+is pass retention (59% against 70% for the old AI, `ai_flow_check`). `scenes/dev/off_ball_check.tscn`
+is the measure.
+
 Suggested order if you pick this up (each is a small, testable AI change; none needs physics):
 a jog-floor and face-the-ball for every off-ball player; then nominated matchups for defenders;
 then a stoppage ring; then second/third players to the fall of the ball; then outside runners
