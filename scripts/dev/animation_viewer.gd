@@ -1373,7 +1373,12 @@ func _step_mark_preview(delta: float) -> void:
 				_mark_brain.safe_hold = ball.global_position.distance_to(b.catch_point_position()) < 8.0
 			MarkPreviewTier.RUNNING:
 				var offset := b.mark_timing_offset(ball, Tuning.Action.MARK_RUNNING)
-				if not _mark_pressed and offset > -0.02 and offset < Tuning.MARK_TIMING_PAST_PEAK_OFFSET:
+				# -0.12, not -0.02 (2026-12-15): a runner gathers a ball at chest height
+				# before the offset reaches zero, so a tap at -0.02 found the ball already
+				# held and no mark was attempted (the stock `marking` demo's running take
+				# showed it). The tap is graded across MARK_RUNNING_IDEAL_WINDOW (0.35 s
+				# each side), so 0.12 s early is still ideal.
+				if not _mark_pressed and offset > -0.12 and offset < Tuning.MARK_TIMING_PAST_PEAK_OFFSET:
 					_mark_brain.running_tap = true
 					_mark_pressed = true
 			MarkPreviewTier.AGGRESSIVE:
