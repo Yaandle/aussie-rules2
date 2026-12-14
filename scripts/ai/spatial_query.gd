@@ -105,6 +105,20 @@ static func is_closest_on_team(who: PlayerController, team: Tuning.Team,
 	return true
 
 
+## How many players on `team`, not counting `who`, are nearer `point` than
+## `who` is: 0 is the closest (is_closest_on_team), 1 the second closest, and
+## so on. For a team that sends more than one player to the same ball.
+static func rank_on_team(who: PlayerController, team: Tuning.Team, point: Vector3) -> int:
+	var mine := _plane_distance(who.global_position, point)
+	var nearer := 0
+	for other in PlayerRegistry.all():
+		if other == who or other.team != team:
+			continue
+		if _plane_distance(point, other.global_position) < mine:
+			nearer += 1
+	return nearer
+
+
 ## True if any player NOT on `keep_team` is within `radius` of the
 ## `from`->`to` segment (perpendicular distance, projection between the
 ## endpoints). A cheap "is the pass lane clogged" test, not a physics ray.

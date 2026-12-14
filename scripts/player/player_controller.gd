@@ -108,6 +108,14 @@ signal infringed(fouled: PlayerController, fifty: bool)
 var roster_name := ""
 var roster_id := ""
 
+## Which of its team's 18 this body was spawned as (FullGame._spawn_team: the
+## roster index, which TeamFormation.ROSTER_ORDER turns into a position), or -1
+## for a body that was not spawned from a formation (Kick-to-Kick, the
+## sandbox). Identity only: AIBrain's off-ball flow reads it to find the
+## opposite number a defender shadows (TeamFormation.mirror_roster_index,
+## PlayerRegistry.by_formation).
+var formation_index := -1
+
 ## Uniform multiplier over WALK/JOG/SPRINT_SPEED — 1.0 leaves Full Game
 ## and the sandbox exactly as tuned. The character screen's SPEED stat
 ## (CharacterProfile.speed_scale()) is the only thing that sets this to
@@ -1260,6 +1268,14 @@ func _update_facing(delta: float) -> void:
 	var on_the_mark := _frozen_timer > 0.0 and _frozen_anchor.is_finite()
 	if _speed <= Tuning.PIVOT_SPEED_THRESHOLD and _wish_dir != Vector3.ZERO and not on_the_mark:
 		desired = _wish_dir
+	# A brain can ask for a body that reads the play while the feet go their
+	# own way (PlayerBrain.look_direction: the AI's off-ball flow, a defender
+	# on his man facing the ball). Never in an action, which has its own
+	# facing, and never on the mark.
+	if not on_the_mark and _action == Tuning.Action.NONE:
+		var look := _brain.look_direction(self)
+		if look != Vector3.ZERO:
+			desired = look
 	# A node's forward is -Z, so the yaw that points -Z along `desired`.
 	var target_yaw := atan2(-desired.x, -desired.z)
 	_facing_yaw = rotate_toward(_facing_yaw, target_yaw,

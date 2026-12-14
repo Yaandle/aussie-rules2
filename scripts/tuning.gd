@@ -2539,6 +2539,93 @@ const AI_LEAD_BEHIND_ALLOWANCE := 3.0
 const AI_LEAD_GAIT := 0.9
 const AI_LEAD_RECHECK := 0.4           # s
 
+# Off-ball flow (2026-12-14, docs/REAL_AFL_REFERENCE.md section 4, measured by
+# scripts/dev/off_ball_check.gd). Until now a player without a job went to his
+# formation slot and stopped: 85% of the defenders in an all-AI match were
+# standing still facing wherever their last step left them, the team's shape
+# did not follow the ball (the mean X of a side against the ball's X had a slope
+# of 0.03), and nobody was within 2 m of an opponent unless he was chasing
+# him. With this on, whoever does not have the ball, is not chasing it and is not
+# a lead runner:
+#  - HOLDS A ZONE THAT FOLLOWS THE BALL: his formation slot pulled
+#    AI_FLOW_ZONE_PULL of the way to the ball (AI_FLOW_CARRIER_PULL when the ball
+#    is in an opponent's hands), so a side's shape shifts with the play instead
+#    of snapping back to the kickoff layout the moment the other team has it.
+#  - KEEPS MOVING: inside AI_FLOW_HOLD_RADIUS of where he should be he paces
+#    across the line to the ball at AI_FLOW_HOLD_GAIT, a sway of
+#    AI_FLOW_HOLD_PERIOD seconds, instead of stopping in the dead zone.
+#  - READS THE PLAY: PlayerBrain.look_direction points the body at the ball
+#    while he is walking (below AI_FLOW_LOOK_SPEED, released again above
+#    AI_FLOW_LOOK_RELEASE_SPEED); a player running somewhere faces where he runs.
+#  - A LOOSE BALL has a second player on it: the second closest teammate,
+#    inside AI_FLOW_FALL_RANGE, goes to the fall of the ball (AI_FLOW_FALL_GAIT)
+#    and stops AI_FLOW_FALL_STOP short of it, for the spill and the crumb.
+#  - PRESSES WITH A BEAT'S DELAY: the nearest defender waits AI_FLOW_PRESS_DELAY
+#    (scaled by the team's reaction_scale, plus or minus a quarter) after a new
+#    carrier takes the ball before he may tackle. Without it a man shadowed at
+#    two metres was tackled the frame the ball arrived: 300 s of an all-AI match
+#    went from 35 kicks and 22 tackles to 4 to 21 kicks and 35 to 49 tackles,
+#    every contest a ball-up and every player in the pack.
+#  - OPEN BEATS FORWARD when a carrier picks a receiver (AI_FLOW_DISPOSAL_W_*):
+#    with a man on every teammate, almost every forward target is covered, and the
+#    old weights threw the ball into them. Retention (the next player to gather a
+#    pass is a teammate) was 70% with the old AI and 54% with the flow; weighting
+#    openness over forwardness brings it to about 60%.
+#  - HANDBALLS ARE FOR PRESSURE: with the team close around the carrier a pass
+#    inside AI_HANDBALL_MAX is almost always a handball, 1.0 to 1.5 of them a
+#    kick against the real 0.5. An unpressured carrier handballs only inside
+#    AI_FLOW_HANDBALL_FREE and kicks past it; a pressured one still handballs
+#    inside AI_HANDBALL_MAX.
+#  - A CARRIER IS PRESSURED ONLY BY A MAN INSIDE AI_FLOW_PRESSURE_RADIUS: a man
+#    shadowing goal-side sits inside AI_PRESSURE_RADIUS (4 m) all the time, so a
+#    marked forward never shot (2.0 shots in 300 s against 3.5) and every carrier
+#    was hurried into a disposal the moment he got the ball.
+#  - MATCHUPS (AI_FLOW_MATCHUPS, OFF): each of those players shadows his opposite
+#    number (TeamFormation.MIRROR_SLOT: full forward against full back, centre
+#    against centre) when that man is within AI_FLOW_MAN_RANGE of the ball,
+#    standing AI_FLOW_MARK_GAP (scaled by the team's press_intensity) on the goal
+#    side of him and following him at his own speed plus AI_FLOW_CATCHUP per
+#    metre of lag; a man far from the ball is left to the zone. It is what real
+#    defenders do and it moves the box score toward the real ratios (handballs
+#    per kick 0.26 to 0.42, real 0.5), but it costs another 5 points of pass
+#    retention and about 0.3 ms a frame, so it waits for a playtest.
+# Measured, all-AI Full Game, six seeds of 300 s each (means), old AI -> flow ->
+# flow with matchups:
+#   off-ball players standing        63%  ->   9%  ->  14%
+#   facing the ball                  33%  ->  85%  ->  86%
+#   within 3 m of an opponent        10%  ->  32%  ->  28%
+#   teammates within 4 / 8 m of him  0.05 / 0.28 -> 0.22 / 0.75 -> 0.26 / 0.91
+#   mean distance to the ball        60 m -> 40 m  ->  38 m
+#   kicks / handballs / marks / tackles  35.5 / 11.0 / 24.2 / 22.0 -> 49.0 / 12.2 / 32.5 / 18.3 -> 41.3 / 16.3 / 24.7 / 21.2
+#   goals + behinds                  3.5  ->  3.5  ->  3.2
+#   pass retention (the next player to gather is a teammate)  70% -> 59% -> 54%
+# The retention cost is the price of a side that stays close to the ball: the old
+# 70% was earned against defenders who stood still 86% of the time, and a kick's
+# first touch is about 10 m from the receiver (a measure of the kicking, not the
+# movement), so with opponents at the fall of every kick more of them gather it.
+# The old behaviour (slot, stop) is AI_OFFBALL_FLOW false. Every number is an
+# unplaytested feel guess (docs/GAME_AUDIT.md section 1 has the whole table).
+# The team Edit press dial and the Career difficulty still scale the press delay
+# and, with matchups, the gap (press_intensity).
+const AI_OFFBALL_FLOW := true
+const AI_FLOW_MATCHUPS := false        # the SHADOWS HIS MAN bullet above; see the note on it
+const AI_FLOW_MARK_GAP := 3.5          # m: goal side of the man
+const AI_FLOW_MAN_RANGE := 45.0        # m: the man must be this near the ball to be shadowed
+const AI_FLOW_CATCHUP := 1.5           # m/s of extra speed per metre behind his spot
+const AI_FLOW_ZONE_PULL := 0.35        # 0..1: slot toward the ball for a player with no man
+const AI_FLOW_CARRIER_PULL := 0.35     # 0..1: the same once the carrier is an opponent
+const AI_FLOW_HOLD_RADIUS := 1.6       # m: inside this of his spot he paces rather than goes
+const AI_FLOW_HOLD_GAIT := 0.30        # about 1.5 m/s
+const AI_FLOW_HOLD_PERIOD := 5.0       # s per sway
+const AI_FLOW_LOOK_SPEED := 2.2        # m/s: face the ball below this
+const AI_FLOW_LOOK_RELEASE_SPEED := 3.2  # m/s: face the heading again above this
+const AI_FLOW_FALL_RANGE := 22.0       # m: the second player goes to a loose ball within this
+const AI_FLOW_FALL_STOP := 5.0         # m: and stops this short of it
+const AI_FLOW_FALL_GAIT := 0.8
+const AI_FLOW_PRESS_DELAY := 0.7       # s a new carrier is left alone by the nearest defender before he tackles
+const AI_FLOW_HANDBALL_FREE := 10.0    # m: an unpressured carrier handballs only inside this
+const AI_FLOW_PRESSURE_RADIUS := 3.0   # m: with the flow a carrier is pressured (hurried into a disposal, shot off) only by a man this close; AI_PRESSURE_RADIUS is 4
+
 ## Off by default, and not to be turned on in real matches without the
 ## user's say-so. On, AIBrain
 ## stops being Safe-only. It leaps (Aggressive) for a contested kick, on
@@ -2909,6 +2996,18 @@ static func speed_for_gait(gait: float) -> float:
 	if g < GAIT_JOG:
 		return remap(g, GAIT_WALK, GAIT_JOG, WALK_SPEED, JOG_SPEED)
 	return remap(g, GAIT_JOG, 1.0, JOG_SPEED, SPRINT_SPEED)
+
+
+## The gait that asks for `speed` m/s: speed_for_gait run backwards, 1.0 at
+## and above SPRINT_SPEED. For a player who has to match another's pace.
+static func gait_for_speed(speed: float) -> float:
+	if speed <= 0.0:
+		return 0.0
+	if speed < WALK_SPEED:
+		return remap(speed, 0.0, WALK_SPEED, 0.0, GAIT_WALK)
+	if speed < JOG_SPEED:
+		return remap(speed, WALK_SPEED, JOG_SPEED, GAIT_WALK, GAIT_JOG)
+	return minf(remap(speed, JOG_SPEED, SPRINT_SPEED, GAIT_JOG, 1.0), 1.0)
 
 
 ## How long a backpedal shuffle may run before the body turns out of it,

@@ -133,6 +133,30 @@ var _call_use_kick := false
 static var pass_lead := Tuning.AI_PASS_LEAD
 ## Tuning.AI_OFFBALL_RUNS, as a static for the same reason.
 static var offball_runs := Tuning.AI_OFFBALL_RUNS
+## Tuning.AI_OFFBALL_FLOW, as a static for the same reason, and the flow's own
+## numbers (the AI_FLOW_* of the same name) so a dev check can sweep them.
+static var offball_flow := Tuning.AI_OFFBALL_FLOW
+static var flow_matchups := Tuning.AI_FLOW_MATCHUPS
+static var flow_mark_gap := Tuning.AI_FLOW_MARK_GAP
+static var flow_man_range := Tuning.AI_FLOW_MAN_RANGE
+static var flow_zone_pull := Tuning.AI_FLOW_ZONE_PULL
+static var flow_carrier_pull := Tuning.AI_FLOW_CARRIER_PULL
+static var flow_press_delay := Tuning.AI_FLOW_PRESS_DELAY
+static var flow_handball_free := Tuning.AI_FLOW_HANDBALL_FREE
+static var flow_pressure_radius := Tuning.AI_FLOW_PRESSURE_RADIUS
+## Off-ball flow state (Tuning.AI_OFFBALL_FLOW). `_look` is this frame's body
+## facing for PlayerBrain.look_direction (ZERO: face the heading), `_looking`
+## the hysteresis of _face_ball, `_sway` seconds of pacing for _hold, and
+## `_matchup` the opposite number _shadow follows (re-found at `_matchup_frame`).
+var _look := Vector3.ZERO
+var _looking := false
+var _sway := 0.0
+var _matchup: PlayerController = null
+var _matchup_frame := 0
+## The carrier the nearest defender is closing on and how long he still waits
+## before he may tackle (flow_press_delay).
+var _press_holder: PlayerController = null
+var _press_wait := 0.0
 ## Counts down to the next lead-runner ranking, and the last answer.
 var _lead_timer := 0.0
 var _lead_runner := false
@@ -164,6 +188,8 @@ func update(controller: PlayerController, delta: float) -> void:
 	_leap_timer = maxf(0.0, _leap_timer - delta)
 	_bounce_pressed = false
 	_decision_committed = false
+	_look = Vector3.ZERO
+	_sway += delta
 
 	if ball == null:
 		_move_dir = Vector3.ZERO
@@ -217,13 +243,21 @@ func update(controller: PlayerController, delta: float) -> void:
 	# spread when the human is playing a non-ruck position.
 	if (holder == null and ball.is_held) \
 			or (not controller.is_ruck_contestant() and controller.ruck_contest_locked()):
-		_move_toward(home_position, pos, 0.5)
+		# The two ruckmen hold their contest spot; everyone else, in the flow,
+		# shadows his man or holds his zone rather than the kickoff slot.
+		if offball_flow and not controller.is_ruck_contestant():
+			_shadow_or_zone(controller, pos, null)
+		else:
+			_move_toward(home_position, pos, 0.5)
 		return
 
 	if holder == null:
 		if _reaction_timer > 0.0:
 			_reaction_timer -= delta
-			_move_toward(home_position, pos, 0.5)
+			if offball_flow:
+				_shadow_or_zone(controller, pos, null)
+			else:
+				_move_toward(home_position, pos, 0.5)
 		else:
 			_think_loose_ball(controller, pos, team)
 	elif holder.team == team:
@@ -269,6 +303,10 @@ func wish_direction(_controller: PlayerController) -> Vector3:
 
 func gait() -> float:
 	return _gait
+
+
+func look_direction(_controller: PlayerController) -> Vector3:
+	return _look
 
 
 func wants_kick() -> bool:
@@ -398,7 +436,15 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	# straight down the middle. Measured to the goal line itself
 	# (Field.GOAL_LINE_INSET inside the oval's end), not the oval's end.
 	var dist := absf(_goal_line_x() - pos.x)
-	var pressured := _nearest_opponent_distance(controller, pos) < Tuning.AI_PRESSURE_RADIUS
+	# A man shadowing him goal-side at the flow's gap is inside AI_PRESSURE_RADIUS
+	# all the time, which took the shot away from every forward who was marked (the
+	# all-AI match scored about 2 shots in 300 s against 3.5) and hurried every
+	# carrier into a disposal the moment he got the ball. With the flow only a man
+	# inside flow_pressure_radius pressures him.
+	var pressure_radius := Tuning.AI_PRESSURE_RADIUS
+	if offball_flow:
+		pressure_radius = minf(pressure_radius, flow_pressure_radius)
+	var pressured := _nearest_opponent_distance(controller, pos) < pressure_radius
 	var shot_charge := _shot_charge(controller, pos) if dist <= Tuning.AI_KICK_RANGE * 1.4 else 1.5
 
 	# A runnable, unpressured shot still beats going looking for a pass, if
@@ -416,7 +462,14 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	# _best_disposal_target). Handball inside AI_HANDBALL_MAX, kick past it.
 	var mate := _best_disposal_target(controller, pos, pressured)
 	if mate != null:
-		_pass_to(mate, pos.distance_to(mate.global_position) > Tuning.AI_HANDBALL_MAX)
+		# With the off-ball flow the team is close around him, so an unpressured
+		# carrier hands off only to a teammate within flow_handball_free and
+		# kicks to anyone further (a handball for every pass is 1.0 to 1.5 of
+		# them a kick, against the real 0.5).
+		var hand_max := Tuning.AI_HANDBALL_MAX
+		if offball_flow and not pressured:
+			hand_max = minf(hand_max, flow_handball_free)
+		_pass_to(mate, pos.distance_to(mate.global_position) > hand_max)
 		return
 
 	# Nothing worth aiming at — the original blind fallback. Under pressure
@@ -461,6 +514,8 @@ func _think_loose_ball(controller: PlayerController, pos: Vector3, team: Tuning.
 				_think_mark_tier(controller)
 			elif not (Tuning.AI_MARK_PACK_LEAP and _think_pack_leap(controller)):
 				_mark_safe_wanted = true
+	elif offball_flow:
+		_loose_flow(controller, pos, team, chase_point)
 	else:
 		_move_toward(home_position + _spacing_push(controller, pos), pos, 0.5)
 
@@ -570,7 +625,10 @@ func _think_support(controller: PlayerController, holder: PlayerController, pos:
 	# Audit point 4: spread off the nearest teammate so support runs don't
 	# stack onto the same point.
 	target += _spacing_push(controller, pos)
-	_move_toward(target, pos, 0.6)
+	if offball_flow:
+		_hold(controller, _inside_ground(target), pos, 0.6)
+	else:
+		_move_toward(target, pos, 0.6)
 
 
 ## Is `mate_pos` somebody the carrier at `holder_pos` could be given a lead run:
@@ -642,7 +700,18 @@ func _think_defend(controller: PlayerController, holder: PlayerController, pos: 
 		var in_range := pos.distance_to(holder.global_position) \
 			<= Tuning.TACKLE_RADIUS * 1.2 * press_intensity
 		var keeping_up := controller.speed() + Tuning.AI_TACKLE_CLOSING_MARGIN >= holder.speed()
+		# A new carrier is left alone for flow_press_delay first: the defender
+		# has to see him have it. A shadow two metres from his man was
+		# tackling the receiver the frame the ball arrived.
+		if offball_flow:
+			if holder != _press_holder:
+				_press_holder = holder
+				_press_wait = flow_press_delay * reaction_scale * randf_range(0.75, 1.25)
+			_press_wait = maxf(_press_wait - 1.0 / Engine.physics_ticks_per_second, 0.0)
+			keeping_up = keeping_up and _press_wait <= 0.0
 		_tackle_wanted = in_range and keeping_up
+	elif offball_flow:
+		_shadow_or_zone(controller, pos, holder)
 	else:
 		_move_toward(home_position + _spacing_push(controller, pos), pos, 0.5)
 
@@ -817,6 +886,127 @@ func _best_disposal_target(controller: PlayerController, pos: Vector3,
 ## disposal into someone.
 func _lane_blocked(controller: PlayerController, from: Vector3, to: Vector3) -> bool:
 	return SpatialQuery.lane_blocked(from, to, Tuning.AI_LANE_BLOCK_RADIUS, controller.team)
+
+
+# ── Off-ball flow (Tuning.AI_OFFBALL_FLOW) ───────────────────────────
+
+## What a player with no ball to chase and no ball to support does: shadow his
+## man if the man is in the play (Tuning.AI_FLOW_MATCHUPS, off by default), else
+## hold his zone. `holder` is the opposing
+## carrier, or null (a loose ball, a stoppage); the carrier himself is the
+## nearest teammate's to press, so he is never a man here.
+func _shadow_or_zone(controller: PlayerController, pos: Vector3, holder: PlayerController) -> void:
+	var man := _matchup_for(controller) if flow_matchups else null
+	if man != null and man != holder and not man.is_ragdolled():
+		var from_ball := Vector2(man.global_position.x - ball.global_position.x,
+			man.global_position.z - ball.global_position.z).length()
+		if from_ball <= flow_man_range:
+			_shadow(controller, man, pos)
+			return
+	var pull := flow_carrier_pull if holder != null else flow_zone_pull
+	_hold(controller, _zone_anchor(pull) + _spacing_push(controller, pos), pos, 0.5)
+
+
+## The opposite number this player shadows (TeamFormation.mirror_roster_index),
+## or the nearest opponent for a body not spawned from a formation. Looked up
+## about twice a second, not every frame: it only changes when somebody goes
+## down.
+func _matchup_for(controller: PlayerController) -> PlayerController:
+	var frame := Engine.get_physics_frames()
+	if frame >= _matchup_frame or not is_instance_valid(_matchup):
+		_matchup_frame = frame + 30 + controller.get_instance_id() % 17
+		var other := Tuning.Team.AWAY if controller.team == Tuning.Team.HOME else Tuning.Team.HOME
+		_matchup = null
+		if controller.formation_index >= 0:
+			_matchup = PlayerRegistry.by_formation(other,
+				TeamFormation.mirror_roster_index(controller.formation_index))
+		if _matchup == null:
+			_matchup = SpatialQuery.nearest_opponent(controller)
+	return _matchup
+
+
+## Stand AI_FLOW_MARK_GAP (looser or tighter with press_intensity) on the goal
+## side of `man`, the side he is attacking, and stay there as he moves: at his
+## own pace plus AI_FLOW_CATCHUP per metre of lag, pacing while he is still.
+func _shadow(controller: PlayerController, man: PlayerController, pos: Vector3) -> void:
+	var gap := flow_mark_gap / maxf(press_intensity, 0.5)
+	var spot := _inside_ground(man.global_position - Vector3(attack_direction, 0.0, 0.0) * gap)
+	var lag := Vector2(spot.x - pos.x, spot.z - pos.z).length()
+	var man_speed := man.speed()
+	if man_speed < Tuning.AI_FLOW_LOOK_SPEED and lag <= Tuning.AI_FLOW_HOLD_RADIUS * 1.5:
+		_hold(controller, spot, pos, Tuning.AI_FLOW_HOLD_GAIT)
+		return
+	_move_toward(spot, pos, Tuning.gait_for_speed(man_speed + lag * Tuning.AI_FLOW_CATCHUP))
+	_face_ball(controller, pos)
+
+
+## A loose ball's second player: the second closest teammate, inside
+## AI_FLOW_FALL_RANGE, goes to the fall of it and stops AI_FLOW_FALL_STOP short;
+## everyone else shadows or holds his zone. `chase_point` is where the closest
+## teammate is going (the landing spot of a ball still in the air).
+func _loose_flow(controller: PlayerController, pos: Vector3, team: Tuning.Team,
+		chase_point: Vector3) -> void:
+	var gap := Vector2(chase_point.x - pos.x, chase_point.z - pos.z).length()
+	if gap <= Tuning.AI_FLOW_FALL_RANGE and SpatialQuery.rank_on_team(controller, team, chase_point) == 1:
+		var back := pos - chase_point
+		back.y = 0.0
+		var side := back.normalized() if back.length_squared() > 0.01 else Vector3(-attack_direction, 0.0, 0.0)
+		_hold(controller, _inside_ground(chase_point + side * Tuning.AI_FLOW_FALL_STOP), pos,
+			Tuning.AI_FLOW_FALL_GAIT)
+		return
+	_shadow_or_zone(controller, pos, null)
+
+
+## Where a player with no man stands: his formation slot pulled `pull` of the
+## way to the ball, so a side's shape follows the ball instead of snapping back
+## to the kickoff layout the moment the other team has it.
+func _zone_anchor(pull: float) -> Vector3:
+	return _inside_ground(home_position.lerp(ball.global_position, pull))
+
+
+## `p` on the turf, kept a few metres inside the boundary.
+static func _inside_ground(p: Vector3) -> Vector3:
+	return Vector3(
+		clampf(p.x, -Tuning.FIELD_HALF_LENGTH + 4.0, Tuning.FIELD_HALF_LENGTH - 4.0), 0.0,
+		clampf(p.z, -Tuning.FIELD_HALF_WIDTH + 3.0, Tuning.FIELD_HALF_WIDTH - 3.0))
+
+
+## Be at `target` without standing in it. Outside AI_FLOW_HOLD_RADIUS go there at
+## `gait_value`. Inside it pace to and fro across the line to the ball (a point
+## swaying about the target, AI_FLOW_HOLD_PERIOD seconds a sway, each player on
+## his own phase) at AI_FLOW_HOLD_GAIT, facing the ball. _move_toward alone
+## stops inside its dead zone, and a stopped player was a statue.
+func _hold(controller: PlayerController, target: Vector3, pos: Vector3, gait_value: float) -> void:
+	var to_target := target - pos
+	to_target.y = 0.0
+	if to_target.length() > Tuning.AI_FLOW_HOLD_RADIUS:
+		_move_toward(target, pos, gait_value)
+		_face_ball(controller, pos)
+		return
+	var to_ball := ball.global_position - pos
+	to_ball.y = 0.0
+	var along := to_ball.normalized() if to_ball.length_squared() > 1.0 \
+		else Vector3(attack_direction, 0.0, 0.0)
+	var across := Vector3(-along.z, 0.0, along.x)
+	var phase := _sway * TAU / Tuning.AI_FLOW_HOLD_PERIOD + float(controller.get_instance_id() % 7)
+	_move_toward(target + across * (sin(phase) * Tuning.AI_FLOW_HOLD_RADIUS * 0.7), pos,
+		Tuning.AI_FLOW_HOLD_GAIT)
+	_face_ball(controller, pos)
+
+
+## Face the ball while walking: the body PlayerController._update_facing turns
+## through look_direction. Hysteresis between AI_FLOW_LOOK_SPEED and
+## AI_FLOW_LOOK_RELEASE_SPEED, so a pace around the threshold doesn't flick the
+## body between the ball and his heading.
+func _face_ball(controller: PlayerController, pos: Vector3) -> void:
+	_looking = controller.speed() < (Tuning.AI_FLOW_LOOK_RELEASE_SPEED if _looking \
+		else Tuning.AI_FLOW_LOOK_SPEED)
+	if not _looking:
+		return
+	var to_ball := ball.global_position - pos
+	to_ball.y = 0.0
+	if to_ball.length_squared() > 1.0:
+		_look = to_ball.normalized()
 
 
 # ── Spatial helpers ──────────────────────────────────────────────────

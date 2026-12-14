@@ -541,6 +541,7 @@ func _spawn_team(team: Tuning.Team, attack_direction: float) -> Array[PlayerCont
 		# the solver blow-up described above.
 		var formation_slot := _kickoff_slot(i, attack_direction, team)
 		instance.position = _centre_bounce_slot(i, attack_direction, team)
+		instance.formation_index = i
 		# The guernsey number (a model with the kit shader draws it): the
 		# Career roster's, else the team slot's.
 		var rig := instance.get_node("Rig") as HumanoidRig

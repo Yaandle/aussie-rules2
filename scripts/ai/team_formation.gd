@@ -78,6 +78,20 @@ const SLOTS := [
 ## remains.
 const ROSTER_ORDER: Array[int] = [15, 7, 16, 17, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14]
 
+## The slot that plays directly opposite each slot on the other team, as SLOTS
+## indices: the full forward against the full back, a left pocket against the
+## other team's left pocket (`lateral` does not flip between teams, see the
+## header), the centre against the centre, and the followers against their own
+## kind. A forward and back line meet where both formations put them, so
+## these are the pairs that start a bounce side by side.
+const MIRROR_SLOT: Array[int] = [12, 13, 14, 9, 10, 11, 6, 7, 8, 3, 4, 5, 0, 1, 2, 15, 16, 17]
+
+## The roster index of the player opposite roster index `i` on the other team
+## (MIRROR_SLOT, through ROSTER_ORDER): who a defender takes as his man.
+static func mirror_roster_index(i: int) -> int:
+	return ROSTER_ORDER.find(MIRROR_SLOT[ROSTER_ORDER[i % ROSTER_ORDER.size()]])
+
+
 ## The SLOTS entry for the player at roster index `i` (0-based), resolved
 ## through ROSTER_ORDER. Wraps above 18 (which doubles up — TEAM_SIZE
 ## above 18 is unsupported, see Tuning.TEAM_SIZE).
