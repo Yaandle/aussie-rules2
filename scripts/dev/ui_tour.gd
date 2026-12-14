@@ -3,12 +3,19 @@ extends Control
 ## Dev-only (not on any menu): a windowed tour for a visual audit. Opens every
 ## screen under scenes/ui one at a time and writes the game window to a PNG
 ## (the viewport's own texture, nothing else on the desktop), then, with
-## --match=N, plays an all-AI Full Game and writes N stills of it, one every
+## --match=N, plays an all-AI Full Game (--flow=0|1 sets the AI off-ball flow,
+## --matchups=0|1 its matchups, --seed=N the random seed, --top=1 a camera straight above the ball, 113 m wide, to
+## read the teams' shapes instead of the broadcast view) and writes N stills of it, one every
 ## --every seconds. Headless has no renderer to read back, so run it WINDOWED:
 ##
 ##   godot --path . res://scenes/dev/ui_tour.tscn -- --out=C:/tmp/tour
 ##   godot --path . res://scenes/dev/ui_tour.tscn --resolution 1280x720 -- --out=C:/tmp/tour --match=6 --every=15
 ##   godot --path . res://scenes/dev/ui_tour.tscn -- --out=C:/tmp/tour --only=main_menu,settings_screen
+##   godot --path . res://scenes/dev/ui_tour.tscn -- --out=C:/tmp/tour --only=settings_screen --press=ui_down:10
+##
+## --press=action:count[,action:count] sends those input actions to every screen
+## it shows before the picture (down ten rows to see the bottom of a long list).
+## Never press ui_accept on a screen that saves or leaves when it is accepted.
 ##
 ## The project stretches a 1280x720 canvas to the window (canvas_items), so the
 ## layout a screen has at that size is the layout it has everywhere; 1600x900 is
@@ -25,7 +32,9 @@ const FULL_GAME := "res://scenes/modes/full_game.tscn"
 
 var _out := ""
 var _only: Array = []
+var _press: Array = []
 var _match_stills := 0
+var _top := false
 var _every := 15.0
 
 
@@ -37,8 +46,13 @@ func _ready() -> void:
 		match kv[0]:
 			"out": _out = kv[1]
 			"only": _only = Array(kv[1].split(","))
+			"press": _press = Array(kv[1].split(","))
 			"match": _match_stills = int(kv[1])
 			"every": _every = float(kv[1])
+			"flow": AIBrain.offball_flow = kv[1] != "0"
+			"matchups": AIBrain.flow_matchups = kv[1] != "0"
+			"top": _top = kv[1] != "0"
+			"seed": seed(int(kv[1]))
 	if _out == "":
 		push_error("ui_tour: pass --out=<directory>")
 		get_tree().quit(1)
@@ -89,6 +103,17 @@ func _shoot_screen(screen_name: String) -> void:
 		waited += 1
 	for _i in 3:
 		await get_tree().process_frame
+	for entry: String in _press:
+		var parts := entry.split(":")
+		for _n in (int(parts[1]) if parts.size() > 1 else 1):
+			for pressed in [true, false]:
+				var event := InputEventAction.new()
+				event.action = StringName(parts[0])
+				event.pressed = pressed
+				Input.parse_input_event(event)
+				await get_tree().process_frame
+		for _i in 8:
+			await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var elsewhere := get_tree().current_scene
 	if elsewhere != null:
@@ -115,11 +140,22 @@ func _match() -> void:
 		human.set_brain(game.call("_configure_ai_brain", AIBrain.new(), Tuning.Team.HOME, 1.0,
 			game.call("_kickoff_slot", slot, 1.0, Tuning.Team.HOME)))
 		ControlMode.set_controlled_player(Tuning.Team.HOME, null)
+	var top_cam: Camera3D = null
+	if _top:
+		top_cam = Camera3D.new()
+		top_cam.fov = 60.0
+		top_cam.far = 300.0
+		add_child(top_cam)
+	var ball := game.get("_ball") as Node3D
 	for i in _match_stills:
 		var t := 0.0
 		while t < _every:
 			await get_tree().physics_frame
 			t += get_physics_process_delta_time()
+		if top_cam != null and ball != null:
+			var c := ball.global_position
+			top_cam.make_current()
+			top_cam.look_at_from_position(Vector3(c.x, 55.0, c.z), Vector3(c.x, 0.0, c.z), Vector3(0.0, 0.0, -1.0))
 		await RenderingServer.frame_post_draw
 		_save("match_%02d" % i)
 
