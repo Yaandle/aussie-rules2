@@ -942,3 +942,100 @@ pivot) has identical slip and pose statistics.
 * Regrades, from the numbers and stills only, so provisional: backpedal B- -> B,
   strafe C+ -> B, turn on the spot C+ -> B-; the shepherd stance was not graded
   before and is B. Overall stays B+ until it has been played.
+
+## 10. Coming to rest: the stop's foot snap and the stance after an action (2026-12-15, `Tuning.FOOT_PLANT_SETTLE_STEP`)
+
+Picked as the highest-impact open item from section 8c ("Stop: B, reads a little
+floaty") once it was measured on its own. Builds 7 and 8 (the planter's models);
+Build 6 is untouched.
+
+### 10a. What was wrong (measured, not guessed)
+
+* **The stop snapped the feet.** A new `anim_audit` row, `brake` (sprint, stick
+  released at 2.5 s, only 2.5-3.6 s scored), and a new `SLIP` line (slip in the
+  steady window only, with the worst single frame; the `MOVE` slip covers the whole
+  run, so a stop was diluted by the sprint before it). At the frame the body came to
+  rest both planted soles jumped: **13.5 m/s on Build 8, 14.0 on Build 7**, i.e. up to
+  0.26 m in one frame, at the end of every stop. Cause: `FootPlanter` swaps its
+  moving holds for the standing stance at rest, and took that stance from the clip
+  with the holds dropped, so whatever offset the moving mode was holding vanished in
+  one frame. The turn on the spot did the same (13.9 / 14.3 m/s) each time a dab of
+  stick ended.
+* **After an action the stance was a mid-action pose.** `get_current_node()` names
+  LOCOMOTION on the first frame of the crossfade out of an action clip, and the
+  stance was taken right then: the feet were pinned to the sling's (or get-up's) leg
+  pose for as long as the player stood. Seen in `scenario_batch` telemetry: the slung
+  tackler stood on **one foot** with his balance point 14 cm outside it, for the whole
+  of the remaining 4 s. Seven Build 8 tackler rows spent 4.4-4.9 s with the capture
+  point outside the feet (`margin_neg_s`) while standing still.
+* The brake lean was looked at too: the trunk never sits back (pitch min -0.7 degrees
+  over the stop) because the -6 degree spine lean only offsets the sprint clip's own
+  forward lean. Not changed here; see 10e.
+
+### 10b. What changed (one switch, false restores all of it)
+
+* `FootPlanter._stationary_targets`: the stance keeps each foot where the moving mode
+  was holding it (clip foot plus last frame's pull), and a foot more than
+  `FOOT_PLANT_SETTLE_DISTANCE` (0.07 m) off its stance spot takes a settling step
+  there, the farther first, on the turning step's arc and timing. The same trigger
+  steps a foot back under a standing body that has been eased off it.
+* `PlayerAnimation._plant_feet`: while the tree is fading in from a non-locomotion
+  state, the planter is told the body is not settled, so the stance is taken from the
+  clip once the crossfade is over.
+* Dev: `anim_audit` `brake` row and the `SLIP` line.
+
+### 10c. Numbers (before -> after)
+
+`anim_audit`, steady-window slip (mean / p90 / worst frame, m/s):
+
+| Row | Build 8 | Build 7 |
+|---|---|---|
+| brake | 0.43 / 0.68 / 13.52 -> 0.29 / 0.85 / 4.24 | 0.41 / 0.62 / 14.04 -> 0.26 / 0.68 / 4.24 |
+| start_stop | 0.27 / 0.51 / 13.52 -> 0.24 / 0.55 / 7.35 | 0.26 / 0.48 / 14.04 -> 0.22 / 0.51 / 5.34 |
+| turn_spot | 0.90 / 2.91 / 13.92 -> 0.97 / 3.12 / 7.65 | 0.81 / 2.58 / 14.34 -> 0.78 / 2.61 / 7.51 |
+| pivot | 0.09 / 0.02 / 3.98 -> 0.09 / 0.02 / 3.98 | 0.09 / 0.01 / 3.98 -> 0.11 / 0.01 / 3.98 |
+
+* turn_spot pop max 15.8 -> 10.4 rad/s (Build 8), 20.7 -> 9.2 (Build 7). Its mean
+  slip on Build 8 is up because fewer standing-still frames dilute it (feet are in the
+  air for the settling steps); total planted-sole travel over the row fell 6.74 ->
+  5.53 m and frames over 3 m/s 48 -> 42. The rest of that row is the old open item
+  (the body spins over a moving-mode stance during the dab), not touched.
+* brake p90 is up (0.68 -> 0.85): the two settling steps' lift-off and touchdown
+  frames, which the audit counts as slip.
+* **pivot, Build 7, mean 0.08 -> 0.11 (documented, kept):** after each 110 degree
+  turn the two turning steps leave one foot over 7 cm off its spot and it takes a
+  third small squaring step; its lift-off and touchdown frames are the difference.
+  Worst frame and p90 unchanged; foot ahead of hips max 0.135 -> 0.18 m mid-step.
+* Every other row (jog, sprint, cuts, weave, walk, backpedal, strafes, back
+  diagonals, all shepherd rows) is identical on both builds.
+* `scenario_batch --compare`: Build 6 21/21 match, 0 notes. Build 8: **no outcome
+  or worst case changed** (summary identical), 9 telemetry drifts, all better:
+  standing tacklers' `margin_neg_s` 4.4-4.9 -> 0.8-1.6 s on lunge_run_000 / 045 / 315,
+  lunge_run_000_65v90, sling_jog_000, sling_run_000 / 090; carrier `slip_max` 8.68 ->
+  3.03 (bump_miss_000), 9.42 -> 6.0 (sling_run_000_t06). sling_run_000's tackler
+  now stands on both feet with the capture point 5 cm inside them (was one foot, 14 cm
+  outside). `tackle_sweep_8thbuild.json` is rewritten for these (14 lines, all
+  `obs` numbers), so `--compare` matches again; the switch false reproduces the old file.
+  Inside the tolerance, four numbers went the other way: `margin_neg_s` +0.08 to
+  +0.18 s (bump_miss_000 carrier 0.43 -> 0.60, lunge_run_000_100v80 tackler 0.65 ->
+  0.73, sling_run_000_t06 carrier 0.42 -> 0.60 and tackler 0.85 -> 1.02): a settling
+  step lifts one foot for 0.2 s, and with one foot down the capture point is more
+  often outside it. Expected of a step, and small next to the 3-3.5 s gained above.
+
+### 10d. Tried and dropped
+
+* Keeping a held foot locked as a standing player sets off (the mirror of the stance
+  fix: the moving mode re-locks on the clip's foot at touchdown and drops the held
+  offset, up to 7 m/s on one sole leaving a turn). It cut turn_spot's worst frame to
+  6.3 but every row that starts from a stand slid ~3 cm more over its first steps
+  (jog, strafes, shepherd p90 +0.03-0.1), even gated to offsets over 2 cm. Not worth it.
+
+### 10e. Not verified, and next
+
+* Nothing here was seen in motion. Whether the settling step reads as a natural
+  square-up or as fidgeting needs a play (checklist "Coming to rest").
+* The stop still has no sit-back: trunk pitch min -0.7 degrees over the stop. The
+  next player-experience item is a braking posture (lean back against the
+  deceleration with the hips lowered and the last steps landing ahead of the hips),
+  measured on the `brake` row's POSE line (trunk pitch min, foot ahead of hips max,
+  hips height min).

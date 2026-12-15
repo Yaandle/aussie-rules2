@@ -1572,7 +1572,16 @@ func _plant_feet(controller: PlayerController, delta: float) -> void:
 	# See "Back and side gaits": going backwards the feet are held only a little.
 	var going_back := clampf(-_blend.y / maxf(_blend.length(), 0.001), 0.0, 1.0) if _side_gaits else 0.0
 	_planter.reach_scale = lerpf(1.0, Tuning.LOCO_SIDE_BACK_PLANT, going_back)
-	_planter.update(skeleton, controller, controller.global_rotation.y, speed, _blend.length(), delta)
+	# The standing stance is taken from the clip, so not while the tree is still
+	# crossfading in from an action clip (a sling, a get-up): that stance was a
+	# mid-action leg pose the feet stayed pinned to, one foot off the turf for
+	# good (Tuning.FOOT_PLANT_SETTLE_STEP). Reported as not yet settled.
+	var settled := _blend.length()
+	if Tuning.FOOT_PLANT_SETTLE_STEP and _playback != null:
+		var fading := _playback.get_fading_from_node()
+		if fading != &"" and fading != LOCOMOTION_STATE:
+			settled = 1.0
+	_planter.update(skeleton, controller, controller.global_rotation.y, speed, settled, delta)
 
 
 ## Whether the body is moving backwards against the way it faces, with some

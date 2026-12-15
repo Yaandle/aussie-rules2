@@ -3103,6 +3103,22 @@ const FOOT_PLANT_STEP_DEG := 38.0
 const FOOT_PLANT_STEP_TIME := 0.22
 ## Metres from the camera past which an AI player skips the planter (cost).
 const FOOT_PLANT_MAX_DISTANCE := 28.0
+## Coming to rest (2026-12-15): when the body stops, the planter swaps its
+## moving holds for the standing stance. It used to take the stance from the
+## clip with the holds dropped, so feet held up to 0.26 m off the clip snapped
+## back in one frame at the end of every stop (anim_audit `brake`: up to 14 m/s
+## on one planted sole). With the switch on the feet stay where they landed, and a
+## foot left more than FOOT_PLANT_SETTLE_DISTANCE (m, xz) off its stance spot
+## takes a settling step there (the turning step's arc), the farther one first:
+## the little step a player takes to square up after pulling up. The same
+## trigger lets a standing player shuffle a foot back under a body that has
+## been eased off it. The stance also waits until the tree has finished
+## crossfading in from an action clip (PlayerAnimation._plant_feet): taken
+## mid-fade it was the sling's or get-up's leg pose, one foot off the turf
+## for as long as the player stood. MOTOR_CONTROL_AUDIT section 10.
+## Unplaytested feel guess; false is the old behaviour on both counts.
+const FOOT_PLANT_SETTLE_STEP := true
+const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 
 
 # ── Back and side gaits (2026-12-12, MOTOR_CONTROL_AUDIT section 9) ──────

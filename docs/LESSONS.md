@@ -275,6 +275,12 @@ change should fit them.
   (`contact_sweep` with all 45 pairs). `HumanoidRig` now writes only when the
   value differs; spawn cost is linear. Guard any per-instance write to a
   shared resource the same way.
+- **A state machine says it has arrived before it has (2026-12-15):**
+  `AnimationNodeStateMachinePlayback.get_current_node()` names the new state on
+  the first frame of a crossfade, while the pose is still mostly the old clip.
+  `FootPlanter` took its standing stance from that pose after every action
+  (a slung tackler stood on one foot for good). Anything that samples "the
+  pose of state X" checks `get_fading_from_node()` is empty or X too.
 
 ## Verification that works here
 

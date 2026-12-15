@@ -41,6 +41,9 @@ var MOVES := [
 	["jog", 5.0, 2.0, func(_t): return [Vector3.FORWARD, Tuning.GAIT_JOG]],
 	["sprint", 5.0, 2.5, func(_t): return [Vector3.FORWARD, 1.0]],
 	["start_stop", 5.0, 0.0, func(t): return [Vector3.FORWARD, 1.0 if t < 2.5 else 0.0]],
+	# The stop alone: a sprint, then the stick let go at 2.5 s; only the braking and
+	# settling (2.5-3.6 s) is scored, so trunk pitch min is the sit-back.
+	["brake", 3.6, 2.5, func(t): return [Vector3.FORWARD, 1.0 if t < 2.5 else 0.0]],
 	["cut90", 5.0, 2.0, func(t): return [Vector3.FORWARD if t < 2.5 else Vector3.RIGHT, 1.0]],
 	["cut180", 5.0, 2.0, func(t): return [Vector3.FORWARD if t < 2.5 else Vector3.BACK, 1.0]],
 	["weave", 6.0, 1.5, func(t): return [Vector3(sin(t * 2.4) * 0.8, 0.0, -1.0).normalized(), Tuning.GAIT_JOG]],
@@ -163,7 +166,7 @@ func _next_move() -> void:
 	_prev = {}
 	_prev_w = {}
 	_foot_prev = {}
-	_rows = {"moved": [], "slip": [], "pop": [], "arm_l": [], "arm_r": [], "chest_yaw": [], "hips_yaw": [],
+	_rows = {"moved": [], "slip": [], "slip_steady": [], "pop": [], "arm_l": [], "arm_r": [], "chest_yaw": [], "hips_yaw": [],
 		"head_yaw": [], "head_pitch": [], "trunk": [], "foot_fwd": [], "hip_h": [], "speed": [], "backpedal": [], "blend_x": [], "blend_y": [], "rate": [], "pop_at": 0.0, "pop_bone": ""}
 	_started = true
 
@@ -214,6 +217,8 @@ func _sample(delta: float, steady: bool) -> void:
 		if _foot_prev.has(foot) and points[low].y - lift[low] <= PLANT_HEIGHT:
 			var v: Vector3 = (points[low] - _foot_prev[foot][low]) / delta
 			_rows.slip.append(Vector2(v.x, v.z).length())
+			if steady:
+				_rows.slip_steady.append(Vector2(v.x, v.z).length())
 			if trace and steady:
 				print("TRACE %.3f %s pt%d h %.3f slip %.2f" % [_t, foot, low, points[low].y - lift[low], Vector2(v.x, v.z).length()])
 		_foot_prev[foot] = points
@@ -333,6 +338,13 @@ func _report(name: String) -> void:
 	var chest := _centred(_rows.chest_yaw)
 	var hips := _centred(_rows.hips_yaw)
 	var planter := (_player.get_node("PlayerAnimation") as PlayerAnimation).get_foot_planter()
+	# The MOVE slip covers the whole run (a stop includes the sprint before it);
+	# this one is the steady window only, with the worst single frame (a snap).
+	var steady_slip: Array = _rows.slip_steady
+	steady_slip.sort()
+	if not steady_slip.is_empty():
+		print("SLIP  %-10s steady slip mean %.2f p90 %.2f max %.2f m/s | %d planted frames" % [name, _mean(steady_slip),
+			float(steady_slip[int(steady_slip.size() * 0.9)]), float(steady_slip.back()), steady_slip.size()])
 	print("PLANT %-10s ankle moved mean %.3f max %.3f m | steps %d" % [name, _mean(_rows.moved),
 		float(_rows.moved.max()) if not _rows.moved.is_empty() else 0.0, planter.steps_taken if planter != null else -1])
 	if (_rows.trunk as Array).size() > 0:
