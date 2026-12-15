@@ -3143,10 +3143,11 @@ const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 # legs are re-solved to the planter's ankles and nothing in gameplay reads it.
 # It eases out over an action clip a stop runs into, and is dropped at once by
 # a contact, a spin or any ragdoll phase (it must never be on the pose a ragdoll
-# is built from: that flipped a tackle). Builds 7 and 8 only (Build 6 is the
-# tackle baseline). Unplaytested feel guesses; the switch turns it off.
+# is built from: that flipped a tackle). Build 8 only: Build 7 stays as it
+# was (the user's call, 2026-12-15) and Build 6 is the tackle baseline.
+# Unplaytested feel guesses; the switch turns it off.
 const BRAKE_POSE := true
-const BRAKE_POSE_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const BRAKE_POSE_MODELS: Array[String] = ["8thbuild"]
 ## Deceleration (m/s^2) along the facing under which nothing is shown.
 const BRAKE_DECEL_MIN := 4.0
 ## At full posture (a full BRAKING stop begun at SPRINT_SPEED): trunk tipped

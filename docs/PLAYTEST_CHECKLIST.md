@@ -176,7 +176,7 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] Turn on the spot with dabs of the stick, and pivot hard (110 degrees) a few times: pass = stepping, not sliding; a third small step after a big pivot is expected. Say if it looks fidgety (`FOOT_PLANT_SETTLE_DISTANCE` 0.07 m; higher means fewer settling steps).
 - [ ] Sling-tackle someone and stand still afterwards (also after a lunge tackle that keeps you up): pass = you stand on both feet. You used to stand on one with the other hanging, for as long as you stood.
 
-## Braking posture (2026-12-15, `Tuning.BRAKE_POSE`, Builds 7 and 8)
+## Braking posture (2026-12-15, `Tuning.BRAKE_POSE`, Build 8 only)
 - [ ] Sprint and let go of the stick, then jog and let go: pass = the player sits back into the stop (trunk behind upright, hips lower, feet landing ahead, arms forward) and rises out of it over about half a second; the jog stop is milder. Too much or too little: `BRAKE_LEAN_DEG` (12), `BRAKE_HIPS_BACK` (0.10 m), `BRAKE_RELEASE_RATE` (7, higher rises quicker). Set the switch false to compare.
 - [ ] Hard cut (90 and 180 degrees) at a sprint: a brief sit into the plant is expected. Say if a 90 degree cut looks like it is stopping.
 - [ ] Pull up and kick or handball straight away, and get tackled or bumped while pulling up: pass = no snap upright as the action starts, and the tackle looks as it did before.

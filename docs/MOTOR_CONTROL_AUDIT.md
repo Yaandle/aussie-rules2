@@ -1042,7 +1042,7 @@ Build 6 is untouched.
 
 ## 11. Braking posture (2026-12-15, `Tuning.BRAKE_POSE`)
 
-The item 10e named: the stop had no sit-back. Builds 7 and 8; Build 6 untouched.
+The item 10e named: the stop had no sit-back. Build 8 only (Build 7 was dropped from it on 2026-12-15 at the user's request; Build 6 untouched).
 
 ### 11a. What was built
 
