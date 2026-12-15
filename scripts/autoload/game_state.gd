@@ -48,6 +48,14 @@ var phase: Phase = Phase.PLAY:
 		phase = value
 		phase_changed.emit(phase)
 
+## True from the moment the teams are set for a centre bounce until the umpire
+## throws the ball up (FullGame._prepare_centre_bounce to _release_ruck_contest):
+## the centre square is closed to everyone but the four on-ballers a side
+## (Tuning.CENTRE_SQUARE_CLOSED). AIBrain reads it to keep the others on their
+## slots; FullGame is the only writer and clears it when the node leaves the
+## tree, so no other mode inherits it.
+var centre_square_closed := false
+
 ## Set by career_pregame_screen.gd's START MATCH, read once by full_game.gd
 ## at spawn time to pull rosters from CareerProfile/the generated opponent
 ## instead of the generic Settings-driven spawn, and again at full time to

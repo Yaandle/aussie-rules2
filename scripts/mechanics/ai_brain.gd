@@ -136,6 +136,11 @@ static var offball_runs := Tuning.AI_OFFBALL_RUNS
 ## Tuning.AI_OFFBALL_FLOW, as a static for the same reason, and the flow's own
 ## numbers (the AI_FLOW_* of the same name) so a dev check can sweep them.
 static var offball_flow := Tuning.AI_OFFBALL_FLOW
+## While the centre square is closed (GameState.centre_square_closed) everyone but
+## the two ruckmen waits on the slot he was placed on. Off only so a dev check can
+## show what the flow's zone pull did to the bounce: it walked the half-backs and
+## half-forwards, 35% of the way to the ball, into the square.
+static var centre_hold := true
 static var flow_matchups := Tuning.AI_FLOW_MATCHUPS
 static var flow_mark_gap := Tuning.AI_FLOW_MARK_GAP
 static var flow_man_range := Tuning.AI_FLOW_MAN_RANGE
@@ -244,9 +249,16 @@ func update(controller: PlayerController, delta: float) -> void:
 	if (holder == null and ball.is_held) \
 			or (not controller.is_ruck_contestant() and controller.ruck_contest_locked()):
 		# The two ruckmen hold their contest spot; everyone else, in the flow,
-		# shadows his man or holds his zone rather than the kickoff slot.
+		# shadows his man or holds his zone rather than the kickoff slot, except
+		# while the umpire has the ball at a centre bounce: the centre square is
+		# closed to all but the four on-ballers, who are on the ring, so the rest
+		# wait on their slots (pacing about them, facing the ball) until the
+		# ball is thrown up.
 		if offball_flow and not controller.is_ruck_contestant():
-			_shadow_or_zone(controller, pos, null)
+			if centre_hold and GameState.centre_square_closed:
+				_hold(controller, home_position, pos, 0.5)
+			else:
+				_shadow_or_zone(controller, pos, null)
 		else:
 			_move_toward(home_position, pos, 0.5)
 		return

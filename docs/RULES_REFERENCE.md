@@ -53,7 +53,7 @@ Real Aussie Rules numbers that were already correct.
 | Goal = 6 points, behind = 1 | `outcomes.register_score` | `MatchState.GOAL_POINTS / BEHIND_POINTS` | Live |
 | Goal posts 6.4m apart, behind posts 6.4m out again | implied by the diorama draw | `Tuning.GOAL_POST_SEPARATION / BEHIND_POST_OFFSET` | Drawn |
 | Goal square 9m × 6.4m | implied | `Tuning.GOAL_SQUARE_DEPTH` | Drawn |
-| Centre square 50m | implied | `Tuning.CENTRE_SQUARE_SIZE` | Drawn |
+| Centre square 50m | implied | `Tuning.CENTRE_SQUARE_SIZE` | Drawn; closed to all but the four on-ballers a side until the throw-up (below) |
 
 ## 2. Rules that carry over, with the number corrected to real metres
 
@@ -168,10 +168,16 @@ themselves.
   centre square; the rest start outside it. `FullGame._centre_bounce_slot`
   — roster indices 0-3 take the ruck-contest ring, indices 4+ hold their
   matchday formation slot, which `TeamFormation.ROSTER_ORDER` keeps
-  outside the square by construction. **Not policed as a live free kick**
-  (there is no umpire adjudication apparatus — same scope note as
-  deliberate out-of-bounds); it is only enforced as where players are
-  placed for the bounce.
+  outside the square by construction. **Not policed as a free kick** (there
+  is no umpire adjudication apparatus — same scope note as deliberate
+  out-of-bounds). It is kept as a wall instead (2026-12-15, `Tuning.CENTRE_SQUARE_CLOSED`):
+  from the moment the teams are set until the ball is thrown up
+  (`GameState.centre_square_closed`, set in `_prepare_centre_bounce`, cleared in
+  `_release_ruck_contest`) only roster indices 0-3 may be inside. The AI waits on its
+  slot (`AIBrain.centre_hold`; the off-ball flow's zone pull had walked the half-backs
+  and half-forwards ~3 m into the square during a goal restart's 4 s wait) and
+  `FullGame._police_centre_square` puts back anyone else who gets inside, the human
+  included. `centre_square_check` measures it.
 - **After a goal**: ball and teams reset to the middle. Once the reset
   completes, wait roughly **2 seconds longer than current** before
   triggering the ball-up animation — the current gap is too short and

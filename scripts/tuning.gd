@@ -79,6 +79,17 @@ const GOAL_POST_HEIGHT := 10.0         # Aussie Rules minimum is 6m; Aussie Rule
 const BEHIND_POST_HEIGHT := 6.0        # Aussie Rules minimum is 3m
 const GOAL_SQUARE_DEPTH := 9.0
 const CENTRE_SQUARE_SIZE := 50.0
+# The centre-square law (docs/RULES_REFERENCE.md section 3): from the moment the
+# teams are set for a centre bounce until the umpire throws the ball up, only the
+# four on-ballers a side (roster indices 0 to 3: the ruck, the centre and the two
+# rovers, who stand on the ring or in the contest) may be inside the square;
+# everyone else stays outside its line. The AI holds the slot it was placed on
+# (AIBrain.centre_hold) and FullGame puts back a body that gets inside anyway
+# (the human's walk, a shove). Playtest 2026-12-15: "the other players on the
+# field should not go inside the LARGE centre square until the ball is thrown
+# up". false is the old behaviour: placed outside, then free to go.
+const CENTRE_SQUARE_CLOSED := true
+const CENTRE_SQUARE_ON_BALLERS := 4
 const CENTRE_CIRCLE_OUTER := 5.0       # 10m diameter
 const CENTRE_CIRCLE_INNER := 1.5       # 3m diameter
 # The 50m arc. P1's SCORING_ARC_RADIUS was 40 in its compressed units and

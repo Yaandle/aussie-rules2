@@ -185,9 +185,12 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	PlayerAnimation.lod_enabled = false
+	GameState.centre_square_closed = false
 
 
 func _physics_process(delta: float) -> void:
+	if GameState.centre_square_closed and police_centre_square:
+		_police_centre_square()
 	_check_out_of_bounds()
 	_update_kick_switch(delta)
 	_update_auto_switch(delta)
@@ -616,6 +619,48 @@ func _kickoff_slot(index: int, attack_direction: float, team: Tuning.Team) -> Ve
 	return Vector3(x, 0.0, z)
 
 
+## Whether this game puts back a player who gets inside the closed centre square
+## (_police_centre_square). Tuning.CENTRE_SQUARE_CLOSED, as a variable so a dev
+## check can switch it off on its own instance to see the AI alone.
+var police_centre_square := Tuning.CENTRE_SQUARE_CLOSED
+
+
+## The centre-square law while the teams wait for the throw-up: a player who is
+## not one of the four on-ballers a side and is inside the square is put back on
+## the line, through the nearest edge, and loses the speed that carried him in.
+## The AI never gets here (it waits on its slot, AIBrain.centre_hold); this is the
+## human's walk and any shove. Roster index is the spawn index (formation_index),
+## and 0 to 3 are the ruck, the centre and the two rovers (TeamFormation.ROSTER_ORDER).
+func _police_centre_square() -> void:
+	var half := Tuning.CENTRE_SQUARE_SIZE * 0.5
+	for team_players in [_home_players, _away_players]:
+		for i in team_players.size():
+			if i < Tuning.CENTRE_SQUARE_ON_BALLERS:
+				continue
+			var player: PlayerController = team_players[i]
+			if not is_instance_valid(player):
+				continue
+			var p := player.global_position
+			var inside_x := half - absf(p.x)
+			var inside_z := half - absf(p.z)
+			if inside_x <= 0.0 or inside_z <= 0.0:
+				continue
+			var v := player.velocity
+			if inside_x < inside_z:
+				var side := signf(p.x) if absf(p.x) > 0.001 \
+					else (-1.0 if player.team == Tuning.Team.HOME else 1.0)
+				p.x = side * (half + 0.05)
+				if v.x * side < 0.0:
+					v.x = 0.0
+			else:
+				var side := signf(p.z) if absf(p.z) > 0.001 else 1.0
+				p.z = side * (half + 0.05)
+				if v.z * side < 0.0:
+					v.z = 0.0
+			player.global_position = p
+			player.velocity = v
+
+
 ## Real Aussie Rules centre-square law: at a centre bounce a maximum of four players
 ## per team — the ruck plus three midfielders ("on-ballers") — may be
 ## inside the 50 m centre square until the ball is bounced; everyone else
@@ -718,6 +763,8 @@ func _prepare_centre_bounce(delay := Tuning.CENTRE_BOUNCE_DELAY) -> void:
 	MatchState.clock_running = false
 	_drop_all_balls()
 	_reposition_kickoff()
+	# Closed once everyone is on his slot, until the toss (_release_ruck_contest).
+	GameState.centre_square_closed = Tuning.CENTRE_SQUARE_CLOSED
 	_hand_human_the_ruck()
 	# Locked, not just placed — nobody may pick it up off the centre circle
 	# while the teams are still walking back. Sits on the centre rather than
@@ -841,6 +888,7 @@ func _release_ruck_contest(spot: Vector3, contestant_a: PlayerController,
 	var toss := across + Vector3.UP * rise
 	_ball.reset_at(from)
 	_ball.launch(toss.normalized(), toss.length(), Vector3.ZERO, null)
+	GameState.centre_square_closed = false   # the ball is up: the square is open
 	GameState.phase = GameState.Phase.PLAY
 	MatchState.clock_running = true
 
