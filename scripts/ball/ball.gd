@@ -93,6 +93,10 @@ var _is_kick_flight := false
 ## call (mark_ineligible_reason): "" while it still is one, else
 ## "OFF THE GROUND" (it landed) or "TOUCHED" (knocked in the air).
 var _flight_end_reason := ""
+## mark_ineligible_reason() for a take of something that was never kicked (a
+## handball, a ruck tap, a spill). It is the one reason FullGame does not
+## announce: nobody needs "PLAY ON" to know a handball is not a mark.
+const REASON_NOT_A_KICK := "NOT FROM A KICK"
 var _flight_origin := Vector3.ZERO
 
 ## Set true only by a launch() from a HANDBALL disposal — the "is this
@@ -499,7 +503,7 @@ func mark_ineligible_reason() -> String:
 		return "UNDER 15 M"
 	if _flight_end_reason != "":
 		return _flight_end_reason
-	return "NOT FROM A KICK"
+	return REASON_NOT_A_KICK
 
 
 func is_mark_eligible() -> bool:
