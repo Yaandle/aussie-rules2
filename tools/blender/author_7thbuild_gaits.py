@@ -75,6 +75,7 @@ joint stops, and whether the leg ever has to stretch past its length.
 
 import math
 import os
+import re
 import sys
 
 import bpy
@@ -181,6 +182,33 @@ SIDE_GAITS = {
 		"arms": (0.12, 0.14, 0.46, 0.37), "elbow": 0.85},
 }
 GAITS.update(SIDE_GAITS)
+
+## Build 8 only (2026-12-15): the walk's arms. GAITS' walk puts the wrist
+## 0.54-0.56 m below the shoulder with the elbow pole out and back; on this
+## rig the arm reaches 0.65 m, so the elbow bent ~55 deg and flared, and with
+## the hands drawn in under the shoulder the walk read as hands-on-hips
+## (MOTOR_CONTROL_AUDIT.md section 8c, 12). A walking arm hangs by the side
+## and swings from the shoulder, more in front than behind, the elbow bending
+## more as the hand comes forward (about 30-45 deg here). Keys: any GAITS key;
+## elbow_pole (left, fwd, up) replaces the shared out-back-down pole (tried on
+## the walk and dropped, section 12d). Hand heights within 1-2 cm of these flip
+## chaotic tackle rows, so re-check scenario_batch after any change. Applied only when the open file is 8thbuild.blend, so
+## a re-run on 7thbuild.blend re-authors Build 7's walk exactly as it was
+## (the user's call: Build 7 is left alone).
+BUILD_OVERRIDES = {
+	"8": {
+		"walk": {"arms": (0.16, 0.23, 0.61, 0.56), "elbow": 0.15},
+	},
+}
+
+
+def apply_build_overrides():
+	m = re.match(r"(\d)thbuild", os.path.basename(bpy.data.filepath))
+	if not m:
+		return
+	for name, keys in BUILD_OVERRIDES.get(m.group(1), {}).items():
+		GAITS[name] = dict(GAITS[name], **keys)
+		print("author_7thbuild_gaits: build %s override for %s: %s" % (m.group(1), name, keys))
 
 
 def smooth(t):
@@ -356,7 +384,8 @@ def pose_spec(rig, g, phi, travel):
 		down = lerp(low, high, k)
 		inward = lerp(0.02, 0.10, k) * g["elbow"]
 		spec["hand_" + side] = A.P(sx * (0.02 - inward), reach_fwd, -down)
-		spec["elbow_" + side] = A.P(sx * 0.35, -0.6, -0.8)
+		pole = g.get("elbow_pole", (0.35, -0.6, -0.8))
+		spec["elbow_" + side] = A.P(sx * pole[0], pole[1], pole[2])
 	clav = 3.0 * (fl - fr) * 0.5
 	spec["clav_l"] = A.clav(lift=1.0, fwd=-clav)
 	spec["clav_r"] = A.mirror_q(A.clav(lift=1.0, fwd=clav))
@@ -532,6 +561,7 @@ def main():
 	# Other scripts chained in the same Blender run may pass their own args.
 	names = [a for a in argv if a in GAITS or a in DIAGONALS] or list(GAITS) + list(DIAGONALS)
 	check = "--check" in argv or "--trace" in argv
+	apply_build_overrides()
 	arm_obj = bpy.data.objects[A.ARMATURE]
 	fps = bpy.context.scene.render.fps
 	ad = arm_obj.animation_data

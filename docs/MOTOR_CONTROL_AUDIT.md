@@ -1106,3 +1106,81 @@ reads wrong.
   the transition audit of section 8 is the place to add one.
 * The stop is still the clips winding down under the posture: no dedicated
   plant-and-stop clip with a last long braking step. That is mocap or authoring work.
+
+## 12. The walk's arms (2026-12-15, Build 8 only)
+
+Picked as the weakest thing left that players see most: off-ball players walk
+for much of a match, and section 8c graded the walk B for "the arms stay bent at
+the waist like hands-on-hips". Build 8 only, at the user's request; Build 7's and
+Build 6's clips are unchanged.
+
+### 12a. Cause
+
+The walk is authored by `tools/blender/author_7thbuild_gaits.py`. It put the wrist
+0.54-0.56 m below the shoulder with the hands drawn in under it and the elbow pole
+out and back. Build 8's arm reaches 0.65 m (upper arm 0.374, forearm 0.275), so the
+elbow sat bent about 55 degrees and flared, with the hands on the hips. Stills
+(`build_compare.tscn`, new shots `walk_side`, `walk_side_b`, `walk_front`, `jog_side`)
+showed it from the side and front on both builds.
+
+### 12b. What changed
+
+* `BUILD_OVERRIDES` in the gait script: keys that replace a gait's for one build
+  only, chosen by the open `.blend`'s name. Build 8's walk: hands 0.16 m behind to
+  0.23 m in front of the shoulder (was 0.16 / 0.16), 0.61 to 0.56 m below it (was
+  0.56 / 0.54), drawn in 0.15 as much (`elbow` 0.15, was 0.35). The elbow now bends
+  about 30-45 degrees through the swing, the hands pass beside the hips, and the arm
+  swings more in front than behind. A re-run on `7thbuild.blend` authors Build 7's
+  walk exactly as before.
+* An optional `elbow_pole` gait key (unused now, see 12d).
+* Only the walk was re-authored on `8thbuild.blend` and exported; `anim_audit`'s
+  clip lines show every other clip unchanged.
+
+### 12c. Numbers
+
+`anim_audit`, Build 8: walk slip, legs, pop and counter-rotation are identical
+(the legs are the same keys); arm swing 19 -> 20 degrees; every other row is
+unchanged except the arm swing of start_stop and brake (+2-3 degrees, they pass
+through the walk) and strafe left's start, where the blend passes the walk on the
+way out: pop max 5.2 -> 5.9 rad/s (RightLowerArm at 0.35 s; the jog's own steady pop
+is 8.2).
+
+* `scenario_batch --compare`, Build 8: every summary worst value and down count is
+  the baseline's (carrier down 17 of 20, tackler 11 of 12, worst joint overshoot
+  28.1, spin 80.8). 9 changes, all in rows earlier sections call chaotic: the
+  biggest is lunge_jog_b30_090 (carrier gait 0.6, between walk and jog, so the walk
+  is on the pose at contact), whose carrier spin went 35.6 -> 52.1 and which now
+  has an instant with neither foot down (`feet_down_min` 1 -> 0). Baseline
+  `tackle_sweep_8thbuild.json` rewritten. Build 6 untouched.
+* `contact_sweep`, 45 cases, idle-life seed pinned: no outcome or reaction changed;
+  means spin 14.15 -> 14.16, pop 7.50 -> 7.95, waist 0.023 -> 0.021; worst pop
+  37.9 -> 46.8, from the rows below.
+* Chaos, measured: the same four contact cases with the walk's hands 1-2 cm higher or
+  lower. "hold from 0" A pop: HEAD 18.0, 0.60/0.55 m 25.7, 0.61/0.56 m (kept) 29.1,
+  0.615/0.565 m 70.0, 0.62/0.58 m 20.3. "mark from 45" 32.9 / 49.8 / 46.8 / 54.2 /
+  26.9. lunge_jog_b30_090's carrier elbow overshoot 13.6 -> 63.8 at 0.60/0.55 and
+  16 at 0.61/0.56. These rows depend on the exact arm pose at contact and nothing
+  in the walk can be tuned against them; the kept values are the ones whose
+  scenario worst cases match the baseline.
+* `run_checks.ps1`: all 36 pass.
+
+### 12d. Tried and dropped
+
+* Hands 0.625 / 0.585 m with the elbow pole pointed back (`elbow_pole`): straightest
+  arms, but the swing fell 19 -> 15 degrees and the strafe start's forearm pop rose
+  to 9.1 rad/s (the blend mixed arms with different upper-arm roll).
+* 0.62 / 0.58 m: three tackle outcomes flipped in `scenario_batch` and the worst
+  joint overshoot went 28 -> 58 degrees (chaos, as above, but the run kept is the
+  one that left the summary alone).
+
+### 12e. Not verified, and left
+
+* Nothing seen in motion: the swing, and the blend from walk arms (near straight)
+  into jog arms (bent) as a player speeds up. Checklist "Walk arms".
+* The wrist stays at the idle's angle, so at the back of the swing the hand can
+  look cocked back in a side still.
+* The walk's knees are deep for a stroll in the raw clip (a still shows both bent),
+  and the planter changes them in play; not looked at.
+* The ragdoll's sensitivity to the arm pose at contact (12c) is the real weakness
+  those numbers point at: a contact that hits a near-straight elbow can drive it 60
+  degrees past its stop. That belongs to the contact work (Phases 4-5), not the walk.

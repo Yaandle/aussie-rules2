@@ -181,6 +181,9 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] Hard cut (90 and 180 degrees) at a sprint: a brief sit into the plant is expected. Say if a 90 degree cut looks like it is stopping.
 - [ ] Pull up and kick or handball straight away, and get tackled or bumped while pulling up: pass = no snap upright as the action starts, and the tackle looks as it did before.
 
+## Walk arms (2026-12-15, Build 8 only, the walk clip)
+- [ ] Walk a Build 8 player, then speed up into a jog and slow back down: pass = walking arms hang by the sides and swing from the shoulder (no hands on hips), and the arms bend into the jog and straighten back without a snap. Hands too low or swinging too much: `BUILD_OVERRIDES` in tools/blender/author_7thbuild_gaits.py, re-author and export (MOTOR_CONTROL_AUDIT.md section 12).
+
 ## UI audit fixes and display settings (2026-12-14)
 - [ ] Career > edit player (the pencil on the character screen) at 1280 x 720 and 1600 x 900: five attribute rows (the fifth is JUMPING), the SAVE button sits below the fifth row and the hint bar stays inside the card. Pass = nothing overlaps; the plain character screen layout is unchanged (`career_character_screen.gd`).
 - [ ] Match setup (Full Game pregame): the FORMATION card shows ATTACKING (and every other value) on one line at 1280 x 720, no half word on a second line (`full_game_pregame_screen.gd`, `_fit_card_value`).
