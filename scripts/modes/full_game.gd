@@ -228,15 +228,21 @@ func _physics_process(delta: float) -> void:
 
 
 # ── Kick after the siren ─────────────────────────────────────────────
-# Real AFL: a player who marked or was awarded a free kick before the
-# siren still takes the kick; the quarter ends once that kick is decided.
-# Everything else in play stops mattering — only this ball's outcome does.
+# A player who took a mark before the siren, inside set-shot range, still takes
+# the kick; the quarter ends once that kick is decided. Everything else in play
+# stops mattering: only this ball's outcome does. Anything else at the siren (a
+# free kick, a kick-in, a mark out of range, a ball in open play) is the end of
+# the quarter, there and then. Playtest 2026-12-15: it "keeps coming up", and
+# "should ONLY appear if a player has taken a mark and within set shot range".
 
-## Whoever is holding the ball under mark/free-kick protection at the
-## siren, or null.
+## Whoever took a mark and is still holding the ball under its protection inside
+## set-shot range (Tuning.GOAL_KICK_MAX_RANGE, the same gate as the goal-kick
+## prompt) at the siren, or null. Protection alone is not enough: a free kick, a
+## kick-in's goal-square protection and a mark taken out of range all have it.
 func _after_siren_candidate() -> PlayerController:
 	for player in _home_players + _away_players:
-		if player.is_carrying() and player.is_protected():
+		if player.is_carrying() and player.is_protected() \
+				and player.can_take_goal_kick(Tuning.GOAL_KICK_MAX_RANGE):
 			return player
 	return null
 
