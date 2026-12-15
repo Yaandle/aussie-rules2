@@ -3131,6 +3131,45 @@ const FOOT_PLANT_MAX_DISTANCE := 28.0
 const FOOT_PLANT_SETTLE_STEP := true
 const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 
+# ── Braking posture (2026-12-15, MOTOR_CONTROL_AUDIT section 11) ─────
+# A runner pulling up sits back against the deceleration: trunk tipped back,
+# hips down and behind the feet (the last steps land ahead of the body), arms
+# forward for balance, then rises out of it. The clips only wind the gait down,
+# so a stop from a sprint read as floaty (anim_audit `brake`: trunk pitch never
+# behind -0.7 deg). PlayerAnimation._apply_brake_pose adds it after the foot
+# planter, from the body's real deceleration along its facing (BRAKING is 14
+# m/s^2, a full stop from SPRINT_SPEED in 0.6 s), scaled by the speed the stop
+# began at, so a jog pulls up softer and a walk not at all. Purely visual: the
+# legs are re-solved to the planter's ankles and nothing in gameplay reads it.
+# It eases out over an action clip a stop runs into, and is dropped at once by
+# a contact, a spin or any ragdoll phase (it must never be on the pose a ragdoll
+# is built from: that flipped a tackle). Builds 7 and 8 only (Build 6 is the
+# tackle baseline). Unplaytested feel guesses; the switch turns it off.
+const BRAKE_POSE := true
+const BRAKE_POSE_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+## Deceleration (m/s^2) along the facing under which nothing is shown.
+const BRAKE_DECEL_MIN := 4.0
+## At full posture (a full BRAKING stop begun at SPRINT_SPEED): trunk tipped
+## back (deg), hips lowered and moved back (skeleton units, ~m), upper arms
+## raised forward (deg).
+const BRAKE_LEAN_DEG := 12.0
+const BRAKE_HIPS_DROP := 0.07
+const BRAKE_HIPS_BACK := 0.10
+const BRAKE_ARMS_DEG := 18.0
+## Share of the trunk's tip back the head turns out again (eyes level).
+const BRAKE_HEAD_LEVEL := 0.8
+## A critically damped spring's rate (1/s) coming on (the plant is sudden) and
+## going off (rising out of the stop over about half a second).
+const BRAKE_RISE_RATE := 14.0
+const BRAKE_RELEASE_RATE := 7.0
+## ...and going off over an action clip that a stop ran into (~0.15 s).
+const BRAKE_EXIT_RATE := 20.0
+## A loss of speed faster than BRAKING times this is a contact, not a plant:
+## the posture is dropped and held off for BRAKE_CONTACT_HOLD s (a ragdoll is
+## built from the pose in those frames; see PlayerAnimation._update_brake).
+const BRAKE_CONTACT_MARGIN := 1.3
+const BRAKE_CONTACT_HOLD := 0.5
+
 
 # ── Back and side gaits (2026-12-12, MOTOR_CONTROL_AUDIT section 9) ──────
 # The backpedal and the strafes skated at the body's own speed (anim_audit

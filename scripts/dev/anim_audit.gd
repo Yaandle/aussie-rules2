@@ -167,7 +167,7 @@ func _next_move() -> void:
 	_prev_w = {}
 	_foot_prev = {}
 	_rows = {"moved": [], "slip": [], "slip_steady": [], "pop": [], "arm_l": [], "arm_r": [], "chest_yaw": [], "hips_yaw": [],
-		"head_yaw": [], "head_pitch": [], "trunk": [], "foot_fwd": [], "hip_h": [], "speed": [], "backpedal": [], "blend_x": [], "blend_y": [], "rate": [], "pop_at": 0.0, "pop_bone": ""}
+		"head_yaw": [], "head_pitch": [], "trunk": [], "foot_fwd": [], "hip_h": [], "speed": [], "backpedal": [], "blend_x": [], "blend_y": [], "rate": [], "brake_max": 0.0, "pop_at": 0.0, "pop_bone": ""}
 	_started = true
 
 
@@ -243,6 +243,10 @@ func _sample(delta: float, steady: bool) -> void:
 					_rows.pop_bone = String(bone)
 			_prev_w[bone] = w
 		_prev[bone] = q
+	# The braking posture's peak over the whole move (it is set by the stop
+	# before the steady window of most rows).
+	var anim := _player.get_node("PlayerAnimation") as PlayerAnimation
+	_rows.brake_max = maxf(float(_rows.brake_max), anim.brake_amount())
 	if not steady:
 		return
 	var locomotion := _player.get_node("PlayerAnimation") as PlayerAnimation
@@ -356,8 +360,8 @@ func _report(name: String) -> void:
 		hh.sort()
 		print("POSE %-10s trunk pitch min %.1f mean %.1f max %.1f deg | foot ahead of hips min %.3f max %.3f m | hips height min %.3f mean %.3f max %.3f m" % [
 			name, tr[0], _mean(tr), tr[-1], ff[0], ff[-1], hh[0], _mean(hh), hh[-1]])
-	print("BODY %-10s speed mean %.2f m/s | blend (%+.2f, %+.2f) | stride rate %.2f | backpedal state %3d%%" % [name, _mean(_rows.speed),
-		_mean(_rows.blend_x), _mean(_rows.blend_y), _mean(_rows.rate), roundi(100.0 * _mean(_rows.backpedal))])
+	print("BODY %-10s speed mean %.2f m/s | blend (%+.2f, %+.2f) | stride rate %.2f | backpedal state %3d%% | brake max %.2f" % [name, _mean(_rows.speed),
+		_mean(_rows.blend_x), _mean(_rows.blend_y), _mean(_rows.rate), roundi(100.0 * _mean(_rows.backpedal)), float(_rows.brake_max)])
 	print("MOVE %-10s slip mean %.2f p90 %.2f >0.5 %3d%% | pop max %5.1f rad/s (%s @%.2fs) p99 %4.1f | arms %3d/%3d deg | counter chest %4.1f hips %4.1f corr %+.2f | head yaw sd %.1f pitch sd %.1f | speed %.1f" % [
 		name, _mean(slip), _pct(slip, 0.9), roundi(100.0 * fast / maxf(slip.size(), 1)),
 		float(_rows.pop.max()) if not _rows.pop.is_empty() else 0.0, _rows.pop_bone, _rows.pop_at, _pct(_rows.pop, 0.99),

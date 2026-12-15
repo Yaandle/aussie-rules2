@@ -1039,3 +1039,70 @@ Build 6 is untouched.
   deceleration with the hips lowered and the last steps landing ahead of the hips),
   measured on the `brake` row's POSE line (trunk pitch min, foot ahead of hips max,
   hips height min).
+
+## 11. Braking posture (2026-12-15, `Tuning.BRAKE_POSE`)
+
+The item 10e named: the stop had no sit-back. Builds 7 and 8; Build 6 untouched.
+
+### 11a. What was built
+
+`PlayerAnimation._update_brake` (physics frame, beside the drive lean) reads the
+body's real loss of speed while it goes forwards in locomotion and turns it into a
+0..1 amount: deceleration over `BRAKING`, times the speed the stop began at over
+`SPRINT_SPEED` (a jog pulls up softer, a walk not at all), on a critically damped
+spring (rise 14/s, release 7/s, about half a second to rise out of it).
+`_apply_brake_pose` runs after the foot planter: hips down `BRAKE_HIPS_DROP` and
+back `BRAKE_HIPS_BACK` with both legs re-solved to the planted ankles (the feet land
+ahead of the body), trunk tipped back `BRAKE_LEAN_DEG` with the head taking 80% of
+it out again (eyes level), upper arms forward `BRAKE_ARMS_DEG`. Purely visual. The
+`anim_audit` BODY line now has `brake max`.
+
+Guards, each found by a regression run:
+
+* **Never on a ragdoll's pose.** The first cut flipped a Build 8 tackle outcome
+  (lunge_stand_090's tackler stayed up) and took the worst spin 51 -> 94 rad/s and
+  joint overshoot 28 -> 81 degrees: a contact takes several m/s in a frame, which read
+  as a huge deceleration, so the posture sprang on in the frames before the ragdoll
+  was built and the limb hand-off carried that motion. A loss of speed past `BRAKING`
+  x 1.3 is a contact: the posture drops at once and stays off 0.5 s. Also off at once
+  for a spin and for any `PlayerRagdoll` phase, the partial one included: easing it
+  out over a contested mark moved the hips under a trunk on physics (contact_sweep
+  waist tear 0.04 -> 0.11 m).
+* **No onset kick.** A first-order ease started at full rate (10 rad/s of jerk on the
+  arms in the plant frame); the spring starts from zero rate.
+* **Out over an action.** A stop that runs into a kick or a mark eases the posture
+  out over the clip at 20/s instead of dropping it in a frame.
+
+### 11b. Numbers
+
+`anim_audit` (Build 8; Build 7 the same to 0.02), switch off -> on:
+
+| Row | trunk pitch min | foot ahead of hips max | hips height min | brake max |
+|---|---|---|---|---|
+| brake | -0.8 -> -8.4 deg | 0.29 -> 0.38 m | 1.04 -> 0.99 m | 0.99 |
+| start_stop | -0.6 -> -8.4 | 0.30 -> 0.38 | 1.03 -> 0.99 | 0.99 |
+| cut90 | 3.5 -> -1.1 | 0.28 -> 0.34 | 1.03 -> 1.01 | 0.62 |
+| cut180 | 1.0 -> -5.7 | 0.31 -> 0.38 | 0.98 -> 0.93 | 0.87 |
+
+Slip, pop and p99 are identical in every row, so the posture moves no foot and adds
+no snap; every other row has `brake max` 0 (the turn on the spot 0.02, under what
+is drawn) and is unchanged (Build 7 against a fresh switch-off run; Build 8's other
+rows moved 0.1 degree between runs with the switch off too, from another session's
+uncommitted edits). The cuts get it because a hard cut at a sprint costs speed
+(`REVERSE_SPEED_SCALE`, the target speed falling with the angle off the heading): a plant there is right, but say if a cut 90 sitting back
+reads wrong.
+
+* `scenario_batch --compare`: Build 6 and Build 8 both 21/21, 0 notes.
+* `contact_sweep`, 45 cases, idle-life seed pinned, Build 8, on against off: 55 of
+  56 rows identical; `hold from 0 degrees` A ends 2 cm further (the row 8b documents
+  as chaotic). No outcome, reaction, pop or tear changed.
+* `run_checks.ps1`: 11 of 11 pass.
+
+### 11c. Not verified, and left
+
+* Nothing seen in motion; how far back is right (12 degrees of trunk, 10 cm of hips,
+  half a second up) is a feel call. Checklist "Braking posture".
+* The ease out over an action clip has no headless row (no check stops into a kick);
+  the transition audit of section 8 is the place to add one.
+* The stop is still the clips winding down under the posture: no dedicated
+  plant-and-stop clip with a last long braking step. That is mocap or authoring work.
