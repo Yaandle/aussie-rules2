@@ -1961,36 +1961,52 @@ func _update_slide_dive(delta: float) -> void:
 	_slide_was_pressed = pressed
 	_slide_just_pressed = just_pressed
 
+	# A human's press is kept until it can act (Tuning's TACKLE_PRESS_*): it
+	# waits out a block, then stays live a moment for a carrier to come into
+	# reach, and both the dive below and the standing tackle (_try_tackle)
+	# fire off it. Before, the press was spent the frame after it whatever
+	# the range, and a standing tackle needed B still held. The AI's
+	# wants_tackle() is a fresh decision every frame: nothing to keep.
+	var pad: HumanBrain = (_brain as HumanBrain) if Tuning.TACKLE_PRESS_KEEP else null
+	if pad != null:
+		if is_carrying():
+			pad.spend_tackle_press(&"tackle")
+		pad.age_tackle_press(&"tackle", _tackle_press_blocked(), delta)
+		# The InputManager buffer is read every frame now, so a tap shorter
+		# than a physics frame still counts. B with the ball is a kick or a
+		# bounce: never kept for a tackle after the ball's gone.
+		if (InputManager.consume_buffered_press(&"tackle") or just_pressed) and not is_carrying():
+			pad.latch_tackle_press(&"tackle")
+
 	if _slide_dive_timer > 0.0:
 		_slide_dive_timer = _tick_down(_slide_dive_timer, delta)
 		return
 	if _slide_dive_cooldown > 0.0 or is_carrying() or _stun_timer > 0.0 or _action != Tuning.Action.NONE:
 		return
-
-	# A press landing a frame or two before the guards above actually
-	# cleared shouldn't just vanish (fundamentals-pass input buffering) —
-	# fall back to InputManager's short buffer window before giving up on
-	# this frame. Checked only after every other blocking guard, so a
-	# buffered press is never consumed on a frame it wouldn't actually
-	# fire on. Human only: AI's wants_tackle() is a fresh proximity
-	# decision every physics frame, not a real button press — there's
-	# nothing to buffer for it.
-	if not just_pressed \
+	if pad != null:
+		if not pad.tackle_press_live(&"tackle"):
+			return
+	elif not just_pressed \
 			and not (_brain is HumanBrain and InputManager.consume_buffered_press(&"tackle")):
-		return
+		return   # the old way (TACKLE_PRESS_KEEP off), and the AI's
 
 	var carrier := _nearest_opposing_carrier()
 	if carrier == null or carrier.is_protected():
 		# Nobody to tackle: B is a bump on whoever's contesting the ball
 		# with you. One that fires isn't also a late-hit foul (_try_tackle).
+		# A hip-and-shoulder's dash keeps the press: if the man it's going at
+		# picks the ball up meanwhile, it's a tackle (_try_tackle), not a
+		# bump that quietly ends (_step_contest_bump).
 		if _try_contest_bump():
 			_slide_just_pressed = false
+			if pad != null and _contest_bump_target == null:
+				pad.spend_tackle_press(&"tackle")
 		return
 	var to_carrier := carrier.global_position - global_position
 	to_carrier.y = 0.0
 	var dist := to_carrier.length()
 	if dist <= Tuning.TACKLE_RADIUS or dist > Tuning.TACKLE_SLIDE_DIVE_RANGE:
-		return   # already close enough for a standing tackle, or too far to commit to
+		return   # already close enough for a standing tackle, or too far to commit to (yet)
 	var direction := to_carrier / dist
 	if (-global_transform.basis.z).dot(direction) < Tuning.TACKLE_SLIDE_DIVE_MIN_DOT:
 		return   # not roughly facing them — no diving sideways or backward
@@ -1998,6 +2014,17 @@ func _update_slide_dive(delta: float) -> void:
 	_slide_dive_direction = direction
 	_slide_dive_timer = Tuning.TACKLE_SLIDE_DIVE_DURATION
 	_slide_dive_cooldown = Tuning.TACKLE_SLIDE_DIVE_COOLDOWN
+	if pad != null:
+		pad.spend_tackle_press(&"tackle")
+
+
+## Whether a human's waiting tackle press (Tuning's TACKLE_PRESS_*) is held
+## up rather than running down its buffer: anything that stops a tackle
+## starting this frame and ends by itself.
+func _tackle_press_blocked() -> bool:
+	return _stun_timer > 0.0 or _action != Tuning.Action.NONE or _mark_readying \
+		or _lunge_dash_timer > 0.0 or _slide_dive_timer > 0.0 or _bump_dash_timer > 0.0 \
+		or is_ragdolled()
 
 
 ## Slide connect: the target is held up, not knocked down — playtest
@@ -2019,7 +2046,9 @@ func _try_tackle() -> void:
 	# proximity test below, but it doesn't need the button held throughout,
 	# same as an aggressive mark's jump or a bump's flick don't need theirs
 	# held either once launched.
-	if not _brain.wants_tackle() and _slide_dive_timer <= 0.0:
+	var pad: HumanBrain = (_brain as HumanBrain) if Tuning.TACKLE_PRESS_KEEP else null
+	var press_live := pad != null and pad.tackle_press_live(&"tackle")
+	if not _brain.wants_tackle() and _slide_dive_timer <= 0.0 and not press_live:
 		return
 	var target := _nearest_player(Tuning.TACKLE_RADIUS, func(other: PlayerController) -> bool:
 		return other.team != team and other.is_carrying() and not other.is_protected())
@@ -2030,6 +2059,8 @@ func _try_tackle() -> void:
 			if fouled != null:
 				_commit_foul(fouled, &"slide")
 		return
+	if pad != null:
+		pad.spend_tackle_press(&"tackle")
 	# Landed (the gate), then held or broken on the model (Tuning's "Whether
 	# a tackle holds"). A broken Slide costs the tackler what a whiff does.
 	# Mid-dive it hits at the dive's speed; otherwise it steps in.
@@ -2270,19 +2301,48 @@ func _lunge_connect(target: PlayerController, impact: Dictionary, ruling: bool) 
 ## binding with wants_handball()/wants_mark_running(); Smother moved to RB,
 ## so a kicker lining up is a Lunge target too.
 func _try_lunge_tackle() -> void:
+	# A human's X is kept until it can act, the same as B (Tuning's
+	# TACKLE_PRESS_*; _update_slide_dive): read off InputManager every frame,
+	# it waits out a block and then a moment for a carrier to come into
+	# reach. Aged before the dash below, which is itself a block.
+	var pad: HumanBrain = (_brain as HumanBrain) if Tuning.TACKLE_PRESS_KEEP else null
+	if pad != null:
+		if is_carrying():
+			pad.spend_tackle_press(&"lunge_tackle")
+		pad.age_tackle_press(&"lunge_tackle", _tackle_press_blocked() or _lunge_tap_cooldown > 0.0,
+			get_physics_process_delta_time())
+		# X with the ball is a handball, and X at a ball in flight a running
+		# mark (_update_marking, earlier this frame): neither is kept for a
+		# lunge once that's over.
+		if pad.wants_lunge_tackle() and not is_carrying() and _running_mark_window <= 0.0 \
+				and _action != Tuning.Action.MARK_RUNNING and _action != Tuning.Action.MARK_RUNNING_MISS:
+			pad.latch_tackle_press(&"lunge_tackle")
 	if _lunge_dash_timer > 0.0:
 		_step_lunge_dash()
 		return
 	if is_carrying() or _stun_timer > 0.0 or _lunge_tap_cooldown > 0.0 \
 			or _action != Tuning.Action.NONE or _mark_readying:
 		return
-	# A press with nobody in reach yet stays buffered (InputManager) for the
-	# carrier to step in, rather than being spent on nothing.
-	if _brain.lunge_tackle_pending() and _lunge_target(Tuning.TACKLE_LUNGE_REACH) == null \
-			and _foul_target(Tuning.TACKLE_RADIUS) == null:
-		return
-	if not _brain.wants_lunge_tackle():
-		return
+	if pad != null:
+		if not pad.tackle_press_live(&"lunge_tackle"):
+			return
+		# Nobody legal in reach yet: the press waits for the carrier to step
+		# in. Someone right there who can't be tackled is a free kick or 50,
+		# as before, but only off the press itself (inside the old
+		# INPUT_BUFFER_WINDOW), never off one that waited: a press that sat
+		# out a running mark's clip must not become a hit on the marker.
+		if _lunge_target(Tuning.TACKLE_LUNGE_REACH) == null \
+				and (_foul_target(Tuning.TACKLE_RADIUS) == null
+				or pad.tackle_press_age(&"lunge_tackle") > Tuning.INPUT_BUFFER_WINDOW):
+			return
+		pad.spend_tackle_press(&"lunge_tackle")
+	else:
+		# The old way (TACKLE_PRESS_KEEP off), and the AI's.
+		if _brain.lunge_tackle_pending() and _lunge_target(Tuning.TACKLE_LUNGE_REACH) == null \
+				and _foul_target(Tuning.TACKLE_RADIUS) == null:
+			return
+		if not _brain.wants_lunge_tackle():
+			return
 	var target := _lunge_target(Tuning.TACKLE_LUNGE_REACH)
 	if target == null:
 		# Nobody legal to tackle, but someone right there who isn't (no ball,

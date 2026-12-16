@@ -176,4 +176,11 @@ func _report() -> void:
 		all.opp, 100.0 * all.opp / maxf(all.n, 1.0), all.miss_sum / maxf(all.miss_n, 1.0)]
 	line += "  disposals_per_min=%.1f chain=%.2f" % [_disposals * 60.0 / _seconds,
 		float(chain_sum) / maxf(_chain_lengths.size(), 1.0)]
+	# The box score both sides (MatchState, as the FULL TIME screen reads it):
+	# tackle_press_check's match half, AI pressure before and after a change.
+	var h := Tuning.Team.HOME
+	var w := Tuning.Team.AWAY
+	line += "  box tackles=%d/%d disposals=%d/%d marks=%d/%d" % [MatchState.tackles[h], MatchState.tackles[w],
+		MatchState.kicks[h] + MatchState.handballs[h], MatchState.kicks[w] + MatchState.handballs[w],
+		MatchState.marks[h], MatchState.marks[w]]
 	print(line)

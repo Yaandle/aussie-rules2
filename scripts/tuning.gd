@@ -946,6 +946,25 @@ const TACKLE_LUNGE_DASH_DURATION := 0.25     # s, unplaytested feel guess
 # still mostly breaks. Outside it, the dash and the gate are unchanged.
 const TACKLE_LUNGE_SURE_RANGE := 1.4         # m (= TACKLE_RADIUS), unplaytested feel guess
 
+# The human's tackle press (2026-12-17, playtest: "the player I control just
+# doesn't tackle when I press"; scenes/dev/tackle_press_check.tscn). A B tap
+# only tackled on the frames B was still held with the carrier already inside
+# TACKLE_RADIUS, and its buffer was spent the frame after the press whatever the
+# range, so a tap a beat early, or during a stun or another action, came to
+# nothing; X kept its press for INPUT_BUFFER_WINDOW and lost it to any block
+# longer than that. Now a human's B or X press is the tackler's (PlayerController
+# _slide_press / _lunge_press): it waits out a block (stun, an action, a
+# cooldown, a dive or dash under way) for up to TACKLE_PRESS_BLOCK_HOLD, then
+# stays live for TACKLE_PRESS_BUFFER for a carrier to come into reach, and fires
+# the moment both are true. Nothing about whether a tackle lands or holds
+# changes, and the AI's tackling is untouched (its wants_tackle is a fresh
+# decision every frame). A free kick or 50 against still only comes from the
+# press itself, never from a press that waited.
+## false = the old press handling, exactly (dev comparisons, or if it feels sticky).
+const TACKLE_PRESS_KEEP := true
+const TACKLE_PRESS_BUFFER := 0.15        # s, unplaytested feel guess
+const TACKLE_PRESS_BLOCK_HOLD := 0.4     # s, unplaytested feel guess
+
 # ── B off the ball: the contest bump ───────────────────────────────────
 # Playtest 2026-10-30: "B should work more and act more like a bump in free
 # movement". B on a carrier is still the Slide / Sling (README "Tackling").
