@@ -46,6 +46,7 @@ $checks = @(
 	@{ Name = "fend";          Scene = "fend_check";          Engine = @("--fixed-fps", "60");                      User = @();            Must = "" },
 	@{ Name = "tackle_press";  Scene = "tackle_press_check";  Engine = @("--fixed-fps", "60");                      User = @();            Must = "no press swallowed" },
 	@{ Name = "scenario_b6";   Scene = "scenario_batch";      Engine = @("--fixed-fps", "60", "--quit-after", "900"); User = @("--compare"); Must = "scenarios match" },
+	@{ Name = "push_ladder_b9"; Scene = "scenario_batch";     Engine = @("--fixed-fps", "60", "--quit-after", "900"); User = @("--set=res://data/scenarios/push_ladder.json", "--compare"); Must = "scenarios match" },
 	@{ Name = "centre_square"; Scene = "centre_square_check"; Engine = @("--fixed-fps", "60");                      User = @("--seed=1");  Must = "closed to all but the on-ballers" },
 	@{ Name = "siren_kick";    Scene = "siren_kick_check";    Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "play_on_banner"; Scene = "play_on_banner_check"; Engine = @("--fixed-fps", "60");                    User = @();            Must = "all as expected" }

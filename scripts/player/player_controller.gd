@@ -1466,13 +1466,16 @@ func _apply_shove(delta: float) -> void:
 ## contact"). Without it the push lands as it used to, on its own line.
 ## `by` is the other body, for the hands to land on (PlayerAnimation's
 ## set_hands_target / ArmIK); null keeps the plain forward swing.
+## `stagger` false: the knock may not become a whole-body stagger (muscle
+## models, PlayerRagdoll._should_stagger). The tackle's own knocks pass false:
+## whether anyone in a tackle goes down is the tackle's call.
 func take_knock(push: Vector3, b: float, hands := false, before := Vector3.INF,
-		toward := Vector3.ZERO, by: PlayerController = null) -> void:
+		toward := Vector3.ZERO, by: PlayerController = null, stagger := true) -> void:
 	b = clampf(b, 0.0, 1.0)
 	if _animation != null and hands:
 		_animation.set_hands_target(by)
 	stamina = clampf(stamina - Tuning.STAMINA_CONTACT_COST * b, 0.0, 1.0)
-	if _knock_on_physics(push, b, before, toward):
+	if _knock_on_physics(push, b, before, toward, stagger):
 		if _animation != null and hands:
 			_animation.react_to_contact(Vector3.ZERO, true)
 		return
@@ -1524,7 +1527,8 @@ static func contact_change(relative: Vector3, normal: Vector3) -> Vector3:
 	return normal * closing + across.limit_length(closing * Tuning.CONTACT_FRICTION)
 
 
-func _knock_on_physics(push: Vector3, b: float, before: Vector3, toward := Vector3.ZERO) -> bool:
+func _knock_on_physics(push: Vector3, b: float, before: Vector3, toward := Vector3.ZERO,
+		stagger := true) -> bool:
 	if not Tuning.CONTACT_RAGDOLL_ENABLED or is_ragdolled():
 		return false
 	var flat := Vector3(push.x, 0.0, push.z)
@@ -1548,6 +1552,7 @@ func _knock_on_physics(push: Vector3, b: float, before: Vector3, toward := Vecto
 			"tone": (1.0 - Tuning.CONTACT_REACT_TONE_DROP * b) * stamina_tone(),
 			"arms": not is_carrying(),
 			"mass_kg": body_mass,
+			"stagger": stagger,
 		}
 	# The lurch is only for knocks that grab the legs (a broken tackle's drag);
 	# anything that shoves the whole body — a bump, a hold, two players
@@ -2150,8 +2155,8 @@ func _hold_up(target: PlayerController, stand_impact: Dictionary, ruling: bool,
 		var closing := maxf(float(impact.closing_speed), 0.0)
 		var b := float(impact.b)
 		if not target.is_ragdolled():
-			target.take_knock(line * closing * 0.5, b, true, Vector3.INF, -line, self)
-		take_knock(-line * closing * 0.5, b * 0.5, true, Vector3.INF, line, target)
+			target.take_knock(line * closing * 0.5, b, true, Vector3.INF, -line, self, false)
+		take_knock(-line * closing * 0.5, b * 0.5, true, Vector3.INF, line, target, false)
 	# Never blocked here: every caller already requires _action == NONE.
 	_begin(Tuning.Action.TACKLE_GRAB)
 	# Both sides of the same wrestle, started on the same frame.
@@ -2171,7 +2176,7 @@ func _begin_sling_plant(impact: Dictionary) -> void:
 	velocity.z = _sling_velocity.z
 	var line: Vector3 = impact.direction
 	take_knock(-line * maxf(float(impact.closing_speed), 0.0) * Tuning.TACKLE_SLING_RECOIL_SHARE,
-		float(impact.b) * Tuning.TACKLE_SLING_TONE_SHARE, false, Vector3.INF, line)
+		float(impact.b) * Tuning.TACKLE_SLING_TONE_SHARE, false, Vector3.INF, line, null, false)
 
 
 ## One tick of the slinging tackler's plant (_update_locomotion, for the
@@ -2602,9 +2607,9 @@ func _break_tackle(by: PlayerController = null, impact := {}) -> void:
 	# back off the hit.
 	var run := Vector3(before.x, 0.0, before.z)
 	var drag := run * (1.0 - Tuning.TACKLE_BREAK_SPEED_KEEP) * body_mass / maxf(by.body_mass, 1.0)
-	take_knock(line * closing * 0.5, b, false, before, -line)
+	take_knock(line * closing * 0.5, b, false, before, -line, null, false)
 	by.take_knock(drag - line * closing * 0.5 * Tuning.CONTACT_REACT_BREAK_RECOIL_SHARE, 1.0 - b, true,
-		Vector3.INF, line, self)
+		Vector3.INF, line, self, false)
 
 
 ## Rulebook §6: a Slide connect should read as one wrestle, not two clips
@@ -2819,6 +2824,25 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 	hit.strength = float(hit.get("strength", 0.0)) * stamina_strength()
 	if not _ragdoll.begin(hit):
 		return false
+	_on_ragdoll_began()
+	var partner := hit.get("partner") as PlayerController
+	if is_instance_valid(partner) and partner != _ragdoll_partner:
+		if is_instance_valid(_ragdoll_partner):
+			remove_collision_exception_with(_ragdoll_partner)
+		add_collision_exception_with(partner)
+		_ragdoll_partner = partner
+	return true
+
+
+## A knock turned into a stagger (PlayerRagdoll._stagger, muscle models):
+## physics has the whole body now, as after a tackle's begin().
+func on_ragdoll_staggered() -> void:
+	_on_ragdoll_began()
+
+
+## What physics taking the body cuts: the action, the charge, every dash and
+## timer, the contact reaction clip.
+func _on_ragdoll_began() -> void:
 	if _animation != null:
 		_animation.clear_contact_reaction()
 	# Tackled out of a wrap of their own: those arms aren't holding anyone.
@@ -2836,13 +2860,6 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 	_spin_timer = 0.0
 	_knockback = Vector3.ZERO
 	_stun_timer = maxf(_stun_timer, 0.1)
-	var partner := hit.get("partner") as PlayerController
-	if is_instance_valid(partner) and partner != _ragdoll_partner:
-		if is_instance_valid(_ragdoll_partner):
-			remove_collision_exception_with(_ragdoll_partner)
-		add_collision_exception_with(partner)
-		_ragdoll_partner = partner
-	return true
 
 
 func _cancel_ragdoll() -> void:

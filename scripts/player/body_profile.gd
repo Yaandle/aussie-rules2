@@ -11,8 +11,8 @@ extends RefCounted
 ## A profile holds:
 ##   spans   bone -> Vector2 span (BODIES' "span", skeleton units) replacing
 ##           the table's for that model.
-## The muscle side of the profile (strength per group, activation limits) is
-## MuscleModel's and reads the same model id.
+##   muscles whether the ragdoll runs on MuscleModel (Tuning.MUSCLE_MODEL):
+##           per-group torque caps, activation dynamics, the bounded balance.
 ##
 ## The model id comes from the skeleton's "model_id" meta, which HumanoidRig
 ## sets when it loads an imported model. A skeleton without it (the
@@ -40,6 +40,8 @@ const SPANS := {
 
 var model_id := ""
 var spans := {}
+## Whether this model's ragdoll runs on MuscleModel and the bounded balance.
+var muscles := false
 
 
 static func for_skeleton(skeleton: Skeleton3D) -> BodyProfile:
@@ -54,6 +56,7 @@ static func for_model(id: String) -> BodyProfile:
 	p.model_id = id
 	if Tuning.RAGDOLL_BODY_FIT and Tuning.RAGDOLL_BODY_FIT_MODELS.has(id):
 		p.spans = SPANS.get(id, {})
+	p.muscles = Tuning.MUSCLE_MODEL and Tuning.MUSCLE_MODEL_MODELS.has(id)
 	return p
 
 

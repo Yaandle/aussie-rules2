@@ -282,7 +282,24 @@ change should fit them.
   (a slung tackler stood on one foot for good). Anything that samples "the
   pose of state X" checks `get_fading_from_node()` is empty or X too.
 
+- **A PhysicalBone3D's joint is built where the bodies are when it starts
+  simulating**, and `physical_bones_start_simulation` skips bodies already
+  simulating. So turning a partial ragdoll into a whole one is "start the rest"
+  (`PhysicsRagdoll.promote`), never stop-and-start: a restart builds the
+  trunk's joints at the clip pose, and moving the trunk back to where physics
+  had it tears them (243-323 rad/s).
+
 ## Verification that works here
+
+- **A new `class_name` script** isn't known to other scripts headless until
+  the class cache is refreshed: `godot --headless --path . --import` once
+  ("Could not find type MuscleModel" otherwise).
+- **The sweeps' tails depend on where a run sits on the ground.**
+  `scenario_batch` lays runs 40 m apart, so a set's size moves every lane and
+  a single row's worst spin or joint can swing 2-4x with no code change
+  (Build 9 `lunge_run_090`: 76 vs 320 rad/s). Outcomes don't move. Read a
+  worst-row change across two layouts (`--only=` all but the last id) before
+  calling it, and keep a set at the size its baseline was written at.
 
 - Headless runs use a dummy renderer: `MultiMesh.get_instance_transform()`
   reads back identity for every instance. Code that needs prop positions

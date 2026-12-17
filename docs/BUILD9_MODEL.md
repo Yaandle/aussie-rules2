@@ -124,6 +124,11 @@ halves stay in the hidden "Modelling" collection.
   gaits, ragdoll hinge fit and limb hand-off): the same clips, refitted.
 * Body Lab: BUILD 9 in the model picker; `body_lab_check` runs every event
   on it.
+* **Muscles** (`Tuning.MUSCLE_MODEL`, Build 9 only): a knock's trunk runs on
+  `MuscleModel` groups, and a push the legs can't take turns into a stagger,
+  a whole-body ragdoll on a balance bounded by the feet and muscles
+  (`docs/MOTOR_CONTROL_AUDIT.md` section 13, `push_ladder` baseline). A
+  tackle's own fall is unchanged.
 
 ## Not done, and known differences
 

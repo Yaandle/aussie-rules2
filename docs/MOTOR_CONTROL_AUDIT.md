@@ -209,6 +209,10 @@ are the regression tables.
 Phases 0 and 1 are built and pushed on `update`; the Viewer's CONTESTS and the
 Ragdoll Lab stay until you have played the Body Lab (decision 3).
 
+2026-12-17: Phase 2 started on Build 9 only (section 13): muscles behind the
+motors, a balance bounded by the feet and muscles, and a knock that turns into
+a stagger when the legs can't take it. Push ladder baseline in, unplayed.
+
 - **Phase 0, exit met.** `data/scenarios/*.json` (`tackle_sweep.json`, the 21
   cases; `pokes.json`, 8 pushes) go through `scripts/dev/body_lab/`
   (`Scenario`, `ScenarioRunner`, `BodyTelemetry`, `ScenarioReport`) and
@@ -1184,3 +1188,99 @@ is 8.2).
 * The ragdoll's sensitivity to the arm pose at contact (12c) is the real weakness
   those numbers point at: a contact that hits a near-straight elbow can drive it 60
   degrees past its stop. That belongs to the contact work (Phases 4-5), not the walk.
+
+## 13. Muscles, bounded balance and the stagger (2026-12-17, `Tuning.MUSCLE_MODEL`, Build 9 only)
+
+The first piece of Phase 2, on Build 9 (`docs/BUILD9_MODEL.md`) only: Builds 6-8
+keep the old motors and balance assist, and their baselines compare clean. False
+on `MUSCLE_MODEL` (or Build 9 out of `MUSCLE_MODEL_MODELS`) is the old behaviour
+on all of it.
+
+### 13a. What was built
+
+* **`MuscleModel`** (`scripts/player/muscle_model.gd`, made by `BodyProfile`
+  when the build asks for it): six groups (neck, core, hips, knees, ankles,
+  arms), each with an activation that rises over `MUSCLE_RISE_TIME` (0.05 s)
+  and relaxes over `MUSCLE_RELAX_TIME` (0.09 s) toward what the tick commands,
+  a peak torque (`MUSCLE_PEAK_*`, N·m, scaled by mass) and a reserve that
+  drains above half activation and caps it (`MUSCLE_FATIGUE_*`). A joint motor
+  pulls at its group's activation, capped at peak x activation. The reflexes
+  (head protect, arm brace and aim) are commands on their groups, so they
+  build over the rise time like everything else.
+* **Bounded balance** (`PhysicsRagdoll._apply_ground_balance`): the old
+  assist's turn toward upright, cut each tick to the torque the feet and hips
+  can hold (ankles: weight x how far the footprint reaches past the centre of
+  mass, at most the ankles' torque; hips: their torque, at most friction x
+  weight x height) and to the push friction allows. No give-up angle: once
+  gravity's toppling torque passes what they hold, the body goes over on its
+  own, the muscles still resisting. Support is scaled by the legs' activation.
+* **The ledger and the stagger** (knocks: `_account_overload`,
+  `partial_overload`, `PlayerRagdoll._should_stagger`). A knock simulates
+  only the trunk; the animated legs used to absorb any push for free. Now each
+  tick the momentum the legs gave the trunk is counted, and the part past what
+  the ankles, hips and friction could hold is kept as overload. As a
+  capture-point excursion past `MUSCLE_STEP_ALLOWANCE` (0.25 m at full hips,
+  the steps the locomotion takes anyway) the knock becomes a **stagger**: the
+  partial ragdoll is promoted in place to a whole one (`promote()`: the trunk
+  keeps simulating, the legs join it from the clip with the overload spread
+  over the body), on the muscles and the bounded balance. It holds and gets
+  up, or goes down, on its own. Not for a ball carrier (`MUSCLE_STAGGER_CARRIERS`
+  false: what a stagger does to the ball is the rules' call), not in a held-up
+  wrestle, and never for a knock a tackle gave (the wrap, the sling's recoil, a
+  broken tackle; `take_knock(..., stagger := false)`).
+* **A tackle's fall stays on the old motors** (`ground_balance` false unless
+  promoted). On the muscles a wrapped pair's arms and chests (weaker while the
+  brace builds, the balance pushing a trunk round the other body) tore joints
+  40-77° past their limits in `lunge_run_090`, in both lane layouts; whether
+  anyone in a tackle goes down is the tackle's call (the brief's "don't
+  redesign tackling").
+* `BodyTelemetry` uses the profile's refitted spans for the posed centre of
+  mass. `data/scenarios/push_ladder.json` (21 pokes: standing chest pushes from
+  the front, right and behind at 100-400 N·s, a runner from the front, a tired
+  body) and its baseline `docs/baselines/push_ladder_9thbuild.json`, in
+  `run_checks.ps1`.
+
+### 13b. Numbers (Build 9; "up" = whole-body ragdoll and back on its feet)
+
+| push (N·s, chest) | muscles off | muscles on |
+|---|---|---|
+| stand, front 100 / 180 / 260 / 320 / 400 | knock x5 | knock / up / up / DOWN / DOWN |
+| stand, right | knock x5 | knock / up / up / DOWN / DOWN |
+| stand, behind | knock x5 | knock / up / up / DOWN / DOWN |
+| run, front 140 / 260 / 400 | knock x3 | knock / DOWN / DOWN |
+| tired (stamina 0.2), front 100 / 180 / 260 | knock x3 | knock / up / DOWN |
+
+Muscles off, no push up to 400 N·s left the knock: the animated legs took
+anything. On, the curve moves the way physics says with mass (scratch
+set, front pushes 180-340): 70 kg down from 260, 86 kg from 300, 100 kg up at
+340. Worst over the ladder: spin 29.5 rad/s, start 13.3.
+
+Regressions: `tackle_sweep` 6thbuild and 8thbuild and `pokes` 6thbuild match
+their baselines (0 notes); Build 9's sweep is identical to the muscles-off table
+(17/20 carriers, 10/12 tacklers down, worst spin 76.1, joint 31.8°), and with
+every lane moved 20 m too (85.5, 60.1°: the sweep's tails depend on where on
+the ground a run is, so read single-row worsts across two layouts before
+calling a change). `body_lab_check` PASS.
+
+### 13c. Tried and dropped
+
+* Restarting the ragdoll for the stagger (park, start, then restore the trunk
+  where the knock had it): Godot builds a body's joints where the bodies are
+  when it starts simulating, so the restart put the trunk's joints at the clip
+  pose and moving the trunk back tore them (243-323 rad/s). `promote()` instead.
+* The bounded balance and muscle motors on a tackle's fall: above. Also a
+  stronger arm peak (220, 330): the caps never bound, it changed nothing.
+* Muscles starting fully on for a tackle's fall: held two sweep falls up.
+
+### 13d. Not verified, and left
+
+* Nothing seen in motion: what a stagger looks like (a whole-body ragdoll that
+  stays up is the hand-back's get-up, not a step), how often one happens in a
+  match, the running case (a head-on 260 N·s on a runner goes down sliding ~3 m
+  on, face up). Checklist "Muscles and the stagger".
+* Phase 3's stepping is still missing: a stagger that stays up is the ragdoll
+  holding its feet planted, not stepping. That's the next piece.
+* The peaks, time constants and allowance are unplaytested feel guesses; no
+  friction or stance-width sweep yet (Phase 2's exit asks for them).
+* Builds 6-8 and a tackle's fall are untouched by design; turning the muscles
+  on for them is a decision for after the playtest.

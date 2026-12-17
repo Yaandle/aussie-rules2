@@ -77,6 +77,7 @@ var last := {}
 
 var _skeleton: Skeleton3D
 var _bone_index := {}
+var _profile: BodyProfile = null
 var _prev_com := Vector3.INF
 var _prev_foot := {}
 var _was_simulating := false
@@ -167,7 +168,12 @@ func observe() -> void:
 	var com := Vector3.ZERO
 	var mass := 0.0
 	var at := {}
-	for spec: Dictionary in PhysicsRagdoll.BODIES:
+	if _profile == null:
+		_profile = BodyProfile.for_skeleton(_skeleton)
+	for row: Dictionary in PhysicsRagdoll.BODIES:
+		# Build 9's segments are its own (BodyProfile); a posed body's centre
+		# is where its ragdoll's would be.
+		var spec := _profile.fit(row)
 		var bone := StringName(spec.bone)
 		var centre: Vector3
 		if simulating:

@@ -166,6 +166,7 @@ func react(hit: Dictionary) -> bool:
 		_reaction.impulse = (_reaction.get("impulse", Vector3.ZERO) as Vector3) \
 			+ (hit.get("impulse", Vector3.ZERO) as Vector3)
 		_reaction.tone = minf(float(_reaction.get("tone", 1.0)), float(hit.get("tone", 1.0)))
+		_reaction.stagger = bool(_reaction.get("stagger", true)) and bool(hit.get("stagger", true))
 		_reaction.bone = hit.get("bone", &"Chest")
 		_reaction.contact_offset = hit.get("contact_offset", Vector3.ZERO)
 		if _phase == Phase.REACTING:
@@ -491,6 +492,7 @@ func _apply_reaction_tone(t: float) -> void:
 		tone = minf(tone, _hold_tone)
 	_ragdoll.follow = Tuning.CONTACT_REACT_FOLLOW * tone
 	_ragdoll.strength = Tuning.CONTACT_REACT_MOTOR * tone
+	_ragdoll.muscle_tone = tone
 
 
 ## See the header's REACTING.
@@ -519,6 +521,9 @@ func _step_reacting(delta: float) -> void:
 				pb.global_position + (_reaction.get("contact_offset", Vector3.ZERO) as Vector3))
 		_push_left -= dt
 	_ragdoll.step(delta)
+	if _should_stagger():
+		_stagger()
+		return
 	if _react_time < Tuning.CONTACT_REACT_TIME:
 		return
 	if _react_blend == 0.0:
@@ -528,6 +533,62 @@ func _step_reacting(delta: float) -> void:
 	_ragdoll.simulator.influence = 1.0 - smoothstep(0.0, 1.0, t)
 	if t >= 1.0:
 		cancel()
+
+
+## A knock the legs can't take (muscle models, Tuning.MUSCLE_STAGGER): the
+## ledger in PhysicsRagdoll ("Muscles and the bounded balance") says the
+## trunk has passed the animated legs more momentum than real ones could put
+## through the turf, by more than the locomotion's own steps take up. Never
+## for a ball carrier unless MUSCLE_STAGGER_CARRIERS, nor in a held-up
+## wrestle (sustain), nor for a knock the tackle itself gave (hit "stagger"
+## false, PlayerController.take_knock): those outcomes are the tackle's.
+func _should_stagger() -> bool:
+	if not Tuning.MUSCLE_STAGGER or _ragdoll.muscles == null or _hold_tone >= 0.0 \
+			or not bool(_reaction.get("stagger", true)):
+		return false
+	if not Tuning.MUSCLE_STAGGER_CARRIERS and _player.has_method(&"is_carrying") \
+			and bool(_player.call(&"is_carrying")):
+		return false
+	var o := _ragdoll.partial_overload()
+	return not o.is_empty() and float(o.excursion) > float(o.limit)
+
+
+## The knock becomes a whole-body stagger: a ragdoll at the tone the reaction
+## had, on the bounded balance, starting from the trunk where the knock put
+## it and with the momentum the animated legs held handed back to the whole
+## body. From there it is a fall like a tackle's: it holds and hands back to
+## locomotion, or goes down and gets up. The rest of the knock's push comes
+## with it. The player is told (on_ragdoll_staggered) so whatever they were
+## doing stops, as a tackle's begin() does.
+func _stagger() -> void:
+	var o := _ragdoll.partial_overload()
+	var tone := clampf(_ragdoll.muscle_tone, 0.0, 1.0)
+	var flat_velocity := Vector3(_player.velocity.x, 0.0, _player.velocity.z)
+	_hit = {"strength": tone, "velocity": flat_velocity, "track": false,
+		"impulse": _push * _push_left, "bone": _reaction.get("bone", &"Chest"),
+		"contact_offset": _reaction.get("contact_offset", Vector3.ZERO), "body_share": 0.0,
+		"mass_kg": _mass_kg, "stagger": true, "excursion": o.excursion}
+	last_hit = _hit
+	last_landing = {}
+	_hold_tone = -1.0
+	_react_blend = 0.0
+	_ragdoll.simulator.influence = 1.0
+	_ragdoll.track_pose = false
+	_ragdoll.capture_target_pose()
+	_ragdoll.strength = tone
+	_ragdoll.support_share = PhysicsRagdoll.SUPPORT_SHARE
+	_ragdoll.tilt_from_feet = false
+	_ragdoll.follow = 0.0
+	var motion := _animation.limb_motion() if Tuning.RAGDOLL_LIMB_HANDOFF and _animation != null else {}
+	_ragdoll.promote(flat_velocity, (o.momentum as Vector3) / _ragdoll.total_mass(), motion)
+	_push = _hit.impulse / Tuning.TACKLE_RAGDOLL_PUSH_DURATION
+	_push_left = Tuning.TACKLE_RAGDOLL_PUSH_DURATION if _push != Vector3.ZERO else 0.0
+	_time = 0.0
+	_phase = Phase.FALLING
+	if _animation != null:
+		_animation.ragdoll_active = true
+	if _player.has_method(&"on_ragdoll_staggered"):
+		_player.call(&"on_ragdoll_staggered")
 
 
 ## Holds a running reaction open at no more than `tone` for as long as it's

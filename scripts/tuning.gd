@@ -3291,6 +3291,57 @@ const RAGDOLL_LIMB_HANDOFF_MAX_SPEED := 4.0  ## m/s relative to the hips
 const RAGDOLL_BODY_FIT := true
 const RAGDOLL_BODY_FIT_MODELS: Array[String] = ["9thbuild"]
 
+# ── Muscles and honest balance (2026-12-17, MOTOR_CONTROL_AUDIT Phase 2) ──
+# MuscleModel behind the ragdoll's joint motors, a balance bounded by what the
+# feet and muscles can do, and a knock that becomes a stagger when the legs
+# can't take it. Build 9 only for now (Builds 6-8 keep the old motors and the
+# balance assist, and their sweep baselines). A tackle's own fall keeps the
+# old motors on Build 9 too (PhysicsRagdoll.ground_balance): the muscles run
+# a knock's trunk, the stagger and the stagger's fall. docs/MOTOR_CONTROL_AUDIT.md
+# section 13. False on MUSCLE_MODEL is the old behaviour on all of it.
+const MUSCLE_MODEL := true
+const MUSCLE_MODEL_MODELS: Array[String] = ["9thbuild"]
+## Peak joint torque per muscle group (N·m, one joint's worth, an 86 kg body;
+## scaled by mass). Rough adult figures for a strong athlete: neck extensors
+## 40-60, trunk extension 250-350, hip extension 250-350, knee extension
+## 250-300, ankle plantarflexion 150-200, shoulder and elbow 60-120. The old
+## single cap was 420 for every joint. Unplaytested feel guesses.
+const MUSCLE_PEAK_NECK := 60.0
+const MUSCLE_PEAK_CORE := 320.0
+const MUSCLE_PEAK_HIPS := 300.0
+const MUSCLE_PEAK_KNEES := 280.0
+const MUSCLE_PEAK_ANKLES := 180.0
+const MUSCLE_PEAK_ARMS := 110.0
+## Activation's time constants (s): switching on, and letting go. Muscle
+## takes ~30-60 ms to build force and somewhat longer to relax.
+const MUSCLE_RISE_TIME := 0.05
+const MUSCLE_RELAX_TIME := 0.09
+## Short-term fatigue: a group's reserve drains at this rate (per s, at full
+## activation; nothing under half) and refills at MUSCLE_RECOVER_RATE (per s,
+## at rest), and activation can't pass lerp(FLOOR, 1, reserve). Unplaytested
+## feel guesses: about 8 s of all-out effort takes a group to its floor.
+const MUSCLE_FATIGUE_FLOOR := 0.55
+const MUSCLE_FATIGUE_RATE := 0.12
+const MUSCLE_RECOVER_RATE := 0.2
+## Ground friction the balance may lean on (μ): the horizontal force the feet
+## can take is at most this times the weight on them. Same as the bodies'
+## own contact friction (PhysicsRagdoll.FRICTION).
+const MUSCLE_GROUND_FRICTION := 0.9
+## A knock on the feet (an upper-body reaction) becomes a whole-body stagger
+## when the legs can't take what the trunk passed them: the momentum past
+## what the ankles, hips and friction could hold, as a capture-point
+## excursion, beyond the steps the locomotion takes anyway (this distance,
+## m, at full hip activation; half of it with none). The stagger is a
+## ragdoll on the bounded balance, which holds or goes down on its own. A
+## knock a tackle gave (the wrap, the sling's recoil, a broken tackle) never
+## escalates: whether anyone in a tackle goes down is the tackle's call.
+## MUSCLE_STAGGER_CARRIERS: a ball carrier's knock never escalates while
+## false, since what a stagger does to the ball is the rules' call (holding
+## the ball), not this one's. Unplaytested feel guesses.
+const MUSCLE_STAGGER := true
+const MUSCLE_STAGGER_CARRIERS := false
+const MUSCLE_STEP_ALLOWANCE := 0.25
+
 ## Top-speed corner (MOTOR_CONTROL_AUDIT 7d): over the last ACCEL_TAPER_BAND m/s
 ## of a speed-up the acceleration eases off with the gap left, down to
 ## ACCEL_TAPER_FLOOR of full, instead of dropping to zero in one tick. Costs

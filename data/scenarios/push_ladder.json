@@ -1,0 +1,268 @@
+{
+	"name": "push_ladder",
+	"model": "9thbuild",
+	"run_in": 75,
+	"watch": 240,
+	"tolerance": {
+		"angle": 12.0,
+		"spin": 0.35,
+		"distance": 0.6
+	},
+	"scenarios": [
+		{
+			"id": "stand_front_100",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 100,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "stand_front_180",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 180,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "stand_front_260",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 260,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "stand_front_320",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 320,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "stand_front_400",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 400,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "stand_right_100",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 100,
+				"bearing": 90
+			}
+		},
+		{
+			"id": "stand_right_180",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 180,
+				"bearing": 90
+			}
+		},
+		{
+			"id": "stand_right_260",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 260,
+				"bearing": 90
+			}
+		},
+		{
+			"id": "stand_right_320",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 320,
+				"bearing": 90
+			}
+		},
+		{
+			"id": "stand_right_400",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 400,
+				"bearing": 90
+			}
+		},
+		{
+			"id": "stand_behind_100",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 100,
+				"bearing": 180
+			}
+		},
+		{
+			"id": "stand_behind_180",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 180,
+				"bearing": 180
+			}
+		},
+		{
+			"id": "stand_behind_260",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 260,
+				"bearing": 180
+			}
+		},
+		{
+			"id": "stand_behind_320",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 320,
+				"bearing": 180
+			}
+		},
+		{
+			"id": "stand_behind_400",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 400,
+				"bearing": 180
+			}
+		},
+		{
+			"id": "run_front_140",
+			"event": "poke",
+			"carrier": {
+				"gait": 1.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 140,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "run_front_260",
+			"event": "poke",
+			"carrier": {
+				"gait": 1.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 260,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "run_front_400",
+			"event": "poke",
+			"carrier": {
+				"gait": 1.0
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 400,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "tired_front_100",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0,
+				"stamina": 0.2
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 100,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "tired_front_180",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0,
+				"stamina": 0.2
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 180,
+				"bearing": 0
+			}
+		},
+		{
+			"id": "tired_front_260",
+			"event": "poke",
+			"carrier": {
+				"gait": 0.0,
+				"stamina": 0.2
+			},
+			"poke": {
+				"bone": "Chest",
+				"impulse": 260,
+				"bearing": 0
+			}
+		}
+	]
+}
