@@ -100,7 +100,7 @@ func _run_checks() -> void:
 
 	# Every event on every build runs through to a fall or a stand without an error.
 	_lab._pause_at_contact = false
-	for model: String in ["6thbuild", "7thbuild", "8thbuild"]:
+	for model: String in ["6thbuild", "7thbuild", "8thbuild", "9thbuild"]:
 		for event: StringName in Scenario.EVENTS:
 			_lab._scenario.data.model = model
 			_lab._on_event(event)

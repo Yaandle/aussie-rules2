@@ -45,7 +45,7 @@ const VIEWER_SCENE := "res://scenes/dev/animation_viewer.tscn"
 const DEFAULT_SCENARIO := "lunge_run_090"
 const FRAME_RATE := 60
 
-const MODELS := [["BUILD 6", "6thbuild"], ["BUILD 7", "7thbuild"], ["BUILD 8", "8thbuild"]]
+const MODELS := [["BUILD 6", "6thbuild"], ["BUILD 7", "7thbuild"], ["BUILD 8", "8thbuild"], ["BUILD 9", "9thbuild"]]
 const EVENT_BUTTONS := [["LUNGE", &"lunge"], ["SLING", &"sling"], ["BUMP", &"bump"],
 	["MISS", &"bump_miss"], ["POKE", &"poke"]]
 const RATES := [["60 HZ", 60], ["120", 120], ["240", 240]]

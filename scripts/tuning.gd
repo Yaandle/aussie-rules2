@@ -3146,7 +3146,7 @@ const ANIM_LOD_ENABLED := true
 const FOOT_PLANT_ENABLED := true
 ## Models it runs on. Build 6 stays off so the tackle sweep's baseline holds
 ## (its clips and the ragdoll hand-off were tuned without it).
-const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
 ## Most a planted ankle is pulled back to its spot, in metres (xz). A stance
 ## foot at a sprint wants ~0.25 m.
 const FOOT_PLANT_REACH := 0.32
@@ -3193,7 +3193,7 @@ const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 # was (the user's call, 2026-12-15) and Build 6 is the tackle baseline.
 # Unplaytested feel guesses; the switch turns it off.
 const BRAKE_POSE := true
-const BRAKE_POSE_MODELS: Array[String] = ["8thbuild"]
+const BRAKE_POSE_MODELS: Array[String] = ["8thbuild", "9thbuild"]
 ## Deceleration (m/s^2) along the facing under which nothing is shown.
 const BRAKE_DECEL_MIN := 4.0
 ## At full posture (a full BRAKING stop begun at SPRINT_SPEED): trunk tipped
@@ -3239,7 +3239,7 @@ const BRAKE_CONTACT_HOLD := 0.5
 # Builds 7 and 8 only: Build 6's clips are the tackle sweep's baseline.
 # Unplaytested feel guesses; the switch turns it all off.
 const LOCO_SIDE_GAITS := true
-const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
 ## Most the back and side clips are played faster than authored (cadence of
 ## 3 steps/s x this): 1.5 is 4.5 steps/s, a quick backpedal or side shuffle.
 const LOCO_SIDE_MAX_RATE := 1.5
@@ -3268,7 +3268,7 @@ const LOCO_SIDE_SHEPHERD_DROP := 0.28
 ## authored on the hinge; its baseline must not move). Margin is degrees kept
 ## off the stop. Unplaytested feel guesses; the switch turns it off.
 const RAGDOLL_HINGE_FIT := true
-const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
 const RAGDOLL_HINGE_FIT_MARGIN := 4.0
 ## Limb velocity at the hand-off: a ragdoll's bodies start with the velocity
 ## and spin their animated limbs had (relative to the hips), not all at the
@@ -3277,11 +3277,19 @@ const RAGDOLL_HINGE_FIT_MARGIN := 4.0
 ## MOTOR_CONTROL_AUDIT 7b), capped in spin and in speed against the hips.
 ## Builds 7 and 8 only; unplaytested feel guesses.
 const RAGDOLL_LIMB_HANDOFF := true
-const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
 const RAGDOLL_LIMB_HANDOFF_RANGE := 7.0      ## m to the nearest opponent to sample at all
 const RAGDOLL_LIMB_HANDOFF_SHARE := 1.0
 const RAGDOLL_LIMB_HANDOFF_MAX_SPIN := 20.0   ## rad/s
 const RAGDOLL_LIMB_HANDOFF_MAX_SPEED := 4.0  ## m/s relative to the hips
+## Build 9 (2026-12-17, docs/BUILD9_MODEL.md) has its own proportions, so its
+## ragdoll segments are refitted to its joints (BodyProfile.SPANS). Builds 6-8
+## share the skeleton BODIES was measured on and are never refitted. False
+## builds Build 9's bodies at 6thbuild's lengths (thighs 5 cm past the knee).
+## Build 9 takes Build 8's foot planter, braking posture, side gaits and
+## ragdoll hand-off (the *_MODELS lists above): same clips, refitted.
+const RAGDOLL_BODY_FIT := true
+const RAGDOLL_BODY_FIT_MODELS: Array[String] = ["9thbuild"]
 
 ## Top-speed corner (MOTOR_CONTROL_AUDIT 7d): over the last ACCEL_TAPER_BAND m/s
 ## of a speed-up the acceleration eases off with the gap left, down to

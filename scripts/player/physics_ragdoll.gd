@@ -414,6 +414,8 @@ var arm_follow := ARM_FOLLOW
 ## bone name -> half the body's segment length in world metres (scaled),
 ## for segment_tip().
 var _half_span := {}
+## This skeleton's BodyProfile (set by build()).
+var profile: BodyProfile = null
 
 var _skeleton: Skeleton3D
 
@@ -500,7 +502,11 @@ func build(skeleton: Skeleton3D, mass_scale := 1.0, extra_mask := 0) -> bool:
 	skeleton.add_child(simulator)
 
 	var unscale := Transform3D(Basis.from_scale(Vector3.ONE / _scale), Vector3.ZERO)
-	for spec: Dictionary in BODIES:
+	# A model with its own proportions (Build 9) refits the segments to its
+	# joints; Builds 6-8 get BODIES unchanged (BodyProfile).
+	profile = BodyProfile.for_skeleton(skeleton)
+	for row: Dictionary in BODIES:
+		var spec := profile.fit(row)
 		var bone_rest := skeleton.get_bone_global_rest(skeleton.find_bone(spec.bone))
 		var dir := _segment_dir(spec, bone_rest)
 		var body_xform := _body_rest_transform(spec, bone_rest, dir)
