@@ -5609,6 +5609,13 @@ func _fended_off(impact: Dictionary) -> void:
 func _update_evade() -> void:
 	if not Tuning.JUKE_ENABLED:
 		return
+	# Not on the frame the ball arrives: LB held for a bump without the ball
+	# and the same flick (or one a frame later, the stick still swinging)
+	# must not become a juke the moment the player has it (2026-12-17).
+	var fresh := not _evade_carried
+	_evade_carried = is_carrying()
+	if fresh:
+		return
 	# One already running: it ends if the body stops being free to run it (a
 	# tackle's hold, a knock, the ground), or the moment a disposal begins
 	# (so a juke into a handball hands the body straight back).
@@ -5636,6 +5643,10 @@ func _update_evade() -> void:
 
 
 ## Carrying, on the feet and free: not stunned, down, held, or being knocked.
+## Whether this body had the ball at the last _update_evade (see there).
+var _evade_carried := false
+
+
 func _juke_free() -> bool:
 	return is_carrying() and _stun_timer <= 0.0 and _shove_free() and _frozen_timer <= 0.0
 

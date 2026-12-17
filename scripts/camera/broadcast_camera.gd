@@ -450,6 +450,11 @@ func _update_rotation(delta: float) -> void:
 		return
 
 	var stick := InputManager.get_look_vector()
+	# LB held with the ball: the right stick is the juke and spin, not the
+	# view (Tuning.JUKE_NEEDS_LB), so a flick doesn't swing the camera too.
+	if Tuning.JUKE_NEEDS_LB and target is PlayerController and (target as PlayerController).is_carrying() \
+			and Input.is_action_pressed(&"bump_stance"):
+		stick = Vector2.ZERO
 	var mouse := InputManager.take_mouse_look()
 	var looking := stick.length() > 0.05 or mouse.length_squared() > 0.25
 

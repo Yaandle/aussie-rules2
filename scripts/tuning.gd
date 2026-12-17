@@ -1799,6 +1799,11 @@ const FEND_SHOVE_STUN := 0.4          # s
 #  mistimed one is 0.5 s of lost pace.
 # All unplaytested feel guesses.
 const JUKE_ENABLED := true
+## The right-stick flick only jukes or spins while the bump-stance button (LB,
+## `L` on the keyboard) is held, and while it's held with the ball the stick
+## doesn't turn the camera (playtest 2026-12-17: turning the 3rd-person camera
+## with the ball juked by accident). false = the bare flick of 2026-12-09.
+const JUKE_NEEDS_LB := true
 const EVADE_MIN_SPEED := 2.0           # m/s: below this there's no run to cut
 const EVADE_FORWARD_DEAD_DEG := 30.0   # a flick this close to the heading does nothing
 const SPIN_BACK_DEG := 140.0           # a flick this far round from the heading is a spin

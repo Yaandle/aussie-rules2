@@ -60,7 +60,7 @@ const CONTROL_GROUPS := [
 	["CONTEST", [
 		["Tackle: slide / sling, bump", &"tackle"],
 		["Lunge tackle (wrap)", &"lunge_tackle"],
-		["Bump stance (+ flick)", &"bump_stance"],
+		["Bump / juke stance (+ right-stick flick)", &"bump_stance"],
 		["Fend off (with the ball)", &"fend"],
 		["Fist away (mark contest)", &"hit_out"],
 		["Smother / ruck hit-out", &"smother", &"hit_out"],

@@ -180,8 +180,12 @@ func wants_bump_stance() -> bool:
 
 
 ## The right stick's flick this frame (juke / spin, carrying). The same raw
-## gesture the bump reads; LB is not held for it, and a carrier can't bump.
+## gesture the bump reads, and since 2026-12-17 (Tuning.JUKE_NEEDS_LB) only
+## with the same button held, LB: a bare flick is the camera. A carrier can't
+## bump, so LB + flick is a bump without the ball and a juke with it.
 func evade_flick() -> Vector2:
+	if Tuning.JUKE_NEEDS_LB and not Input.is_action_pressed(&"bump_stance"):
+		return Vector2.ZERO
 	return InputManager.flick_vector()
 
 
