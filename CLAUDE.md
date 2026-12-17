@@ -25,6 +25,9 @@ Keep only the `main`, `dev` and `update` branches.
   new skin): assets, export, skinning rules, replacing the mesh with a scan.
 - `docs/BUILD8_MODEL.md`: Build 8 (2026-11-20), Build 7 restyled to a
   reference image: the sash, the accent colour, what changed.
+- `docs/BUILD9_MODEL.md`: Build 9 (2026-12-17), rebuilt from the reference
+  turnaround in Blender by generator scripts, its own proportions and a
+  Neck bone; ragdoll refitted by `BodyProfile`. Not the default.
 - `docs/BUILD6_REWORK.md`: Build 6 (the user's own model) reworked
   2026-11-24: new hands, face, weights, idle, kit-shader export.
 - `docs/ML_AI_AUDIT.md`: the ML ladder (LR, GA, MLP marking cue in §9).

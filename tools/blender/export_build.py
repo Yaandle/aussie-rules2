@@ -1,8 +1,10 @@
-"""Export assets/blender/{7,8}thbuild.blend's Armature + B<N>_* meshes to
-res://assets/characters/<N>thbuild.glb. One script for Build 7 and Build 8:
-the build number comes from the open .blend's file name. Both share the
-6thbuild rig (a copy of fifthbuild's), so the export is the same. See
-docs/BUILD7_MODEL.md and docs/BUILD8_MODEL.md.
+"""Export assets/blender/{7,8,9}thbuild.blend's Armature + B<N>_* meshes to
+res://assets/characters/<N>thbuild.glb. One script for Builds 7, 8 and 9:
+the build number comes from the open .blend's file name. 7 and 8 share the
+6thbuild rig (a copy of fifthbuild's); 9 is that rig refitted to its own
+proportions with a neck bone added (tools/blender/build_9thbuild_rig.py),
+so the export is the same plus the Neck rename. See docs/BUILD7_MODEL.md,
+docs/BUILD8_MODEL.md and docs/BUILD9_MODEL.md.
 
 Run from Blender's Scripting workspace with the build's .blend open, or
 headless:
@@ -28,7 +30,7 @@ import bpy
 
 SOURCE_ARMATURE = "Armature"
 _m = re.match(r"(\d)thbuild", os.path.basename(bpy.data.filepath))
-assert _m and _m.group(1) in ("7", "8"), "open 7thbuild.blend or 8thbuild.blend"
+assert _m and _m.group(1) in ("7", "8", "9"), "open 7thbuild.blend, 8thbuild.blend or 9thbuild.blend"
 BUILD = _m.group(1)
 SOURCE_MESHES = ["B%s_%s" % (BUILD, n) for n in ("Body", "Hair", "Guernsey", "Shorts", "Boots")]
 EXPORT_PATH = r"F:\dev\aussie-rules2\assets\characters\%sthbuild.glb" % BUILD
@@ -41,6 +43,9 @@ EXPORT_PATH = r"F:\dev\aussie-rules2\assets\characters\%sthbuild.glb" % BUILD
 # RightToes are left unmapped (HumanoidRig tolerates a missing Toes bone;
 # it just won't get toe articulation until this rig grows one).
 BONE_RENAME = {
+	# Build 9 only (7 and 8 have no neck bone; renaming skips a bone that
+	# isn't there). HumanoidRig.BONES already lists "Neck".
+	"neck": "Neck",
 	"pelvis": "Hips",
 	"spine1": "Spine",
 	"spine2": "Chest",
@@ -322,7 +327,8 @@ def export_build():
 			if vg is not None:
 				vg.name = new
 
-	missing_bones = [old for old, new in BONE_RENAME.items() if new not in renamed]
+	missing_bones = [old for old, new in BONE_RENAME.items() if new not in renamed
+		and not (old == "neck" and BUILD in ("7", "8"))]
 
 	# ---- export ----
 	with bpy.context.temp_override(**override):
