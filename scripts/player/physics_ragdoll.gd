@@ -766,10 +766,14 @@ func capture_target_pose() -> void:
 ## a pure turn about the hinge axis, so the hand-off starts on the manifold the
 ## joint allows. `margin` keeps it off the stop. Returns the worst correction in
 ## degrees (for checks). Call while posed, before capture_target_pose().
+## On a partial ragdoll about to be promoted, the hinges of the bodies still
+## posed (the knees and ankles): the simulated ones are physics' already.
 func fit_hinges_to_limits(margin := 4.0) -> float:
 	var worst := 0.0
 	for j: Dictionary in _joints:
 		if j.kind != Joint.HINGE:
+			continue
+		if _partial.has(StringName(j.bone)):
 			continue
 		var child_bone := String(j.bone)
 		var child_idx := _skeleton.find_bone(child_bone)
@@ -1609,15 +1613,45 @@ func _leg_hold(dir: Vector3) -> float:
 ## pendulum's sqrt(g / height of the centre of mass). `limit` is how much the
 ## locomotion's own steps take up (Tuning.MUSCLE_STEP_ALLOWANCE, half of it
 ## with the hips switched off). Empty on a body without muscles.
+##
+## With recovery steps on (Tuning.MUSCLE_STEPS) `stance` is what the feet
+## hold without a step, `reach` what one step takes up, and `limit` (the
+## stagger's) one step past the stance; `w0` and `mass` turn an excursion
+## back into momentum (take_step()).
 func partial_overload() -> Dictionary:
 	if muscles == null or not is_partial():
 		return {}
 	var com := centre_of_mass()
 	var ground := minf(lowest_point_of("LeftFoot"), lowest_point_of("RightFoot"))
 	var w0 := sqrt(_gravity() / maxf(com.y - ground, 0.3 * _scale))
-	var excursion := overload.length() / (total_mass() * w0)
-	var limit := Tuning.MUSCLE_STEP_ALLOWANCE * _scale * (0.5 + 0.5 * float(muscles.activation[&"hips"]))
-	return {"excursion": excursion, "limit": limit, "momentum": overload}
+	var mass := total_mass()
+	var excursion := overload.length() / (mass * w0)
+	var legs := _scale * (0.5 + 0.5 * float(muscles.activation[&"hips"]))
+	var stance := Tuning.MUSCLE_STANCE_LIMIT * legs
+	var reach := Tuning.MUSCLE_STEP_REACH * legs
+	var limit := stance + reach if Tuning.MUSCLE_STEPS else Tuning.MUSCLE_STEP_ALLOWANCE * legs
+	return {"excursion": excursion, "limit": limit, "stance": stance, "reach": reach,
+		"momentum": overload, "w0": w0, "mass": mass}
+
+
+## A recovery step (PlayerRagdoll's): `momentum` (N·s, flat) of the overload
+## is no longer the animated legs' to hold, the step carries it. It comes off
+## the ledger, and the simulated trunk gets its share of the body's change of
+## velocity (`momentum` over the whole mass) so it moves with the stepping
+## capsule rather than being dragged after it. Returns that change of
+## velocity, for the capsule.
+func take_step(momentum: Vector3) -> Vector3:
+	momentum.y = 0.0
+	overload -= momentum
+	var dv := momentum / total_mass()
+	for bone: StringName in _partial:
+		var pb := body(bone)
+		var rid := pb.get_rid()
+		var v: Vector3 = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+		PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v + dv)
+		# Not the legs' doing: keep it out of next tick's ledger.
+		_pushed += dv * pb.mass
+	return dv
 
 
 ## A partial ragdoll becomes a whole one where it is (a knock turned into a
@@ -1625,18 +1659,55 @@ func partial_overload() -> Dictionary:
 ## it from the animated pose, moving at `initial_velocity` plus, from
 ## `motion` (PlayerAnimation.limb_motion, when given), the swing their clip
 ## had relative to the hips (capped as Tuning.RAGDOLL_LIMB_HANDOFF_* caps
-## it). Every body then gets `extra` on top: the momentum the animated legs
-## held that real ones couldn't, over the whole mass.
+## it). Then `extra` (m/s): the momentum the animated legs held that real
+## ones couldn't, over the whole mass, as a turn about the planted feet.
 ##
-## Not stop() and start(): Godot builds a body's joint where the bodies are
-## when it starts simulating, so a restart puts the trunk's joints at the
-## animated pose, and moving the trunk back to where the knock had it then
-## tears them (243 rad/s, measured). The muscles carry on as they were.
-## Motors need capture_target_pose() and `strength` first.
+## Not stop() and start(): a restart snaps every body to the clip, and
+## putting the trunk back where the knock had it then tears the joints
+## between it and the legs (243 rad/s, measured). The muscles carry on as
+## they were. Motors need capture_target_pose() and `strength` first; call
+## the hinge fit before it (PlayerRagdoll._stagger) so the knees and ankles
+## join on their hinges.
 func promote(initial_velocity: Vector3, extra: Vector3, motion := {}) -> void:
 	var was := _partial.duplicate()
+	# `extra` goes in as a turn about the feet on the turf, not a slide: a body
+	# its legs can't hold pivots over them. Spread evenly, every body moving at
+	# it, the planted feet were dragged across the turf and the ankle joints
+	# whipped them round at 40-49 rad/s on the first tick (measured, once
+	# recovery steps had more momentum to hand over). The turn is the one that
+	# gives the centre of mass `extra` across the line to the feet; with no
+	# foot down it is a slide after all.
+	var pivot := Vector3.INF
+	var down := 0
+	for foot: String in ["LeftFoot", "RightFoot"]:
+		if lowest_point_of(foot) <= UPRIGHT_FOOT_CONTACT * _scale:
+			pivot = (bodies[foot] as PhysicalBone3D).global_position if down == 0 \
+				else (pivot + (bodies[foot] as PhysicalBone3D).global_position) * 0.5
+			down += 1
+	var turn := Vector3.ZERO
+	if down > 0:
+		pivot.y = minf(lowest_point_of("LeftFoot"), lowest_point_of("RightFoot"))
+		var r := centre_of_mass() - pivot
+		if r.length_squared() > 0.01:
+			turn = r.cross(extra) / r.length_squared()
 	_partial.clear()
 	simulator.physical_bones_start_simulation()
+	# The legs onto the pose as it is now, AFTER they turn dynamic. Through a
+	# knock they were kinematic bodies the server hadn't moved since it began
+	# (the hips aside, _step_partial), and a kinematic body given a transform
+	# (Godot's start does, reset_to_rest_position) is MOVED there over the
+	# next step by Jolt, keeping that velocity once dynamic: a stepping body's
+	# feet, a step and a turn from where they stood, went round 38 degrees in
+	# a tick (40-49 rad/s, measured). Given to a dynamic body it's a teleport.
+	var skeleton_xform := _skeleton.global_transform
+	for bone: String in bodies:
+		if was.has(StringName(bone)):
+			continue
+		var pb: PhysicalBone3D = bodies[bone]
+		var xf := skeleton_xform * _skeleton.get_bone_global_pose(_skeleton.find_bone(bone)) * pb.body_offset
+		PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, xf)
+		pb.global_transform = xf
+
 	var hips_v: Vector3 = (motion["Hips"] as Dictionary)["v"] if motion.has("Hips") else Vector3.ZERO
 	for bone: String in bodies:
 		var pb: PhysicalBone3D = bodies[bone]
@@ -1659,7 +1730,11 @@ func promote(initial_velocity: Vector3, extra: Vector3, motion := {}) -> void:
 				var m: Dictionary = motion[StringName(bone)]
 				v += ((m["v"] as Vector3) - hips_v).limit_length(Tuning.RAGDOLL_LIMB_HANDOFF_MAX_SPEED)
 				w = (m["w"] as Vector3).limit_length(Tuning.RAGDOLL_LIMB_HANDOFF_MAX_SPIN)
-		v += extra
+		if down > 0:
+			v += turn.cross(pb.global_position - pivot)
+			w += turn
+		else:
+			v += extra
 		pb.linear_velocity = v
 		pb.angular_velocity = w
 		PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v)

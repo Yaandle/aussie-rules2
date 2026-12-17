@@ -282,12 +282,17 @@ change should fit them.
   (a slung tackler stood on one foot for good). Anything that samples "the
   pose of state X" checks `get_fading_from_node()` is empty or X too.
 
-- **A PhysicalBone3D's joint is built where the bodies are when it starts
-  simulating**, and `physical_bones_start_simulation` skips bodies already
-  simulating. So turning a partial ragdoll into a whole one is "start the rest"
-  (`PhysicsRagdoll.promote`), never stop-and-start: a restart builds the
-  trunk's joints at the clip pose, and moving the trunk back to where physics
-  had it tears them (243-323 rad/s).
+- **A partial ragdoll's posed bodies are kinematic, and the server doesn't
+  move them** (only the hips, `_step_partial`). A kinematic body given a
+  transform is *moved* there over the next step by Jolt and keeps that
+  velocity if it turns dynamic, so start them first and place them after
+  (`PhysicsRagdoll.promote`; feet went round 38° in one tick, 40-49 rad/s,
+  the other way). `physical_bones_start_simulation` skips bodies already
+  simulating, so turning a partial ragdoll into a whole one is "start the
+  rest", never stop-and-start (a restart snaps the trunk to the clip and
+  putting it back tears its joints, 243-323 rad/s). The joints themselves are
+  built once, at rest, in `build()`: never rebuild one at a pose, its limits
+  would move with it.
 
 ## Verification that works here
 

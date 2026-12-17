@@ -416,6 +416,16 @@ var _contact_react_cooldown := 0.0
 ## giving this body now, where it's heading, and how long the press lasts
 ## without another touch.
 var _shove := Vector3.ZERO
+## A recovery step's velocity (PlayerRagdoll._maybe_step, Tuning.MUSCLE_STEPS):
+## added to what locomotion sets, like the shove, braking out at
+## MUSCLE_STEP_BRAKE. The facing is left alone, so the gaits show a step
+## back or to the side rather than the body turning into it.
+var _step_velocity := Vector3.ZERO
+## What _apply_recovery_step added last tick, taken back out before
+## locomotion reads the velocity again (it reads its speed and heading back
+## off `velocity`): left in, the step fed into the run, built on itself and
+## turned the player to face it.
+var _step_applied := Vector3.ZERO
 var _shove_target := Vector3.ZERO
 var _shove_time := 0.0
 
@@ -743,8 +753,12 @@ func _physics_process(delta: float) -> void:
 		velocity.y = _pending_jump_speed
 		_pending_jump_speed = 0.0
 
+	velocity.x -= _step_applied.x
+	velocity.z -= _step_applied.z
+	_step_applied = Vector3.ZERO
 	_update_locomotion(delta)
 	_apply_shove(delta)
+	_apply_recovery_step(delta)
 	_update_stamina(delta)
 
 	var before := global_position
@@ -1444,6 +1458,27 @@ func _apply_shove(delta: float) -> void:
 	if _shove_free():
 		velocity.x += _shove.x
 		velocity.z += _shove.z
+
+
+## A knock's recovery step (PlayerRagdoll._maybe_step): `dv` (world, m/s)
+## is the whole body's change of velocity the step carries.
+func on_recovery_step(dv: Vector3) -> void:
+	_step_velocity += Vector3(dv.x, 0.0, dv.z)
+
+
+## Adds a recovery step's velocity to the one locomotion just set, braking
+## it out. Dropped the moment anything else owns the body (a ragdoll, a
+## hold, a knockback), as the shove is.
+func _apply_recovery_step(delta: float) -> void:
+	if _step_velocity == Vector3.ZERO:
+		return
+	if not _shove_free():
+		_step_velocity = Vector3.ZERO
+		return
+	velocity.x += _step_velocity.x
+	velocity.z += _step_velocity.z
+	_step_applied = _step_velocity
+	_step_velocity = _step_velocity.move_toward(Vector3.ZERO, Tuning.MUSCLE_STEP_BRAKE * delta)
 
 
 ## A knock this player takes on their feet: `push` is the change of velocity
@@ -2852,6 +2887,8 @@ func _on_ragdoll_began() -> void:
 	_action = Tuning.Action.NONE
 	_charging = false
 	_end_tackle_hold()
+	_step_velocity = Vector3.ZERO
+	_step_applied = Vector3.ZERO
 	_slide_dive_timer = 0.0
 	_bump_dash_timer = 0.0
 	_smother_dive_timer = 0.0

@@ -58,10 +58,16 @@ static func legacy_rows(runs: Array) -> Dictionary:
 static func _describe(run: ScenarioRunner.Run, tag: StringName, totals: Dictionary) -> String:
 	if not run.telemetry.has(tag):
 		return "%s: no ragdoll" % tag
-	var stats: Dictionary = (run.telemetry[tag] as BodyTelemetry).stats
+	var telemetry := run.telemetry[tag] as BodyTelemetry
+	var stats: Dictionary = telemetry.stats
 	var key := String(tag) + "."
+	# Recovery steps, when there were any (Tuning.MUSCLE_STEPS).
+	var steps := ""
+	if stats.has("steps"):
+		var s := telemetry.summary(maxi(run.hit_tick, 0), run.contact, run.direction)
+		steps = " steps %d %.2fm" % [int(s.get("steps", 0)), float(s.get("stepped", 0.0))]
 	if not stats.has("frames"):
-		return "%s: no ragdoll" % tag
+		return "%s: no ragdoll%s" % [tag, steps]
 	var landing: Dictionary = stats.get("landing", {})
 	var moved := Vector3.ZERO
 	if landing.has("hips"):
@@ -79,7 +85,7 @@ static func _describe(run: ScenarioRunner.Run, tag: StringName, totals: Dictiona
 		"fd" if landing.get("face_down", false) else "fu", float(landing.get("time", -1.0)),
 		float(stats.get("start", 0.0)), float(stats.get("speed", 0.0)),
 		float(stats.get("spin", 0.0)), float(stats.get("hip_back", 0.0)),
-		stats.get("joint", "-"), float(stats.get("joint_over", 0.0))]
+		stats.get("joint", "-"), float(stats.get("joint_over", 0.0))] + steps
 
 
 # ── Baselines ────────────────────────────────────────────────────────

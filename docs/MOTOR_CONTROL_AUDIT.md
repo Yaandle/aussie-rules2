@@ -211,7 +211,7 @@ Ragdoll Lab stay until you have played the Body Lab (decision 3).
 
 2026-12-17: Phase 2 started on Build 9 only (section 13): muscles behind the
 motors, a balance bounded by the feet and muscles, and a knock that turns into
-a stagger when the legs can't take it. Push ladder baseline in, unplayed.
+a stagger when the legs can't take it. Push ladder baseline in, unplayed. Recovery steps on the knock (section 14), unplayed.
 
 - **Phase 0, exit met.** `data/scenarios/*.json` (`tackle_sweep.json`, the 21
   cases; `pokes.json`, 8 pushes) go through `scripts/dev/body_lab/`
@@ -1265,9 +1265,9 @@ calling a change). `body_lab_check` PASS.
 ### 13c. Tried and dropped
 
 * Restarting the ragdoll for the stagger (park, start, then restore the trunk
-  where the knock had it): Godot builds a body's joints where the bodies are
-  when it starts simulating, so the restart put the trunk's joints at the clip
-  pose and moving the trunk back tore them (243-323 rad/s). `promote()` instead.
+  where the knock had it): the restart snapped the trunk to the clip and
+  putting it back tore its joints to the legs (243-323 rad/s). `promote()`
+  instead.
 * The bounded balance and muscle motors on a tackle's fall: above. Also a
   stronger arm peak (220, 330): the caps never bound, it changed nothing.
 * Muscles starting fully on for a tackle's fall: held two sweep falls up.
@@ -1278,9 +1278,86 @@ calling a change). `body_lab_check` PASS.
   stays up is the hand-back's get-up, not a step), how often one happens in a
   match, the running case (a head-on 260 N·s on a runner goes down sliding ~3 m
   on, face up). Checklist "Muscles and the stagger".
-* Phase 3's stepping is still missing: a stagger that stays up is the ragdoll
-  holding its feet planted, not stepping. That's the next piece.
+* Phase 3's stepping: built on the knock (section 14); a stagger that stays
+  up is still a ragdoll holding its feet planted.
 * The peaks, time constants and allowance are unplaytested feel guesses; no
   friction or stance-width sweep yet (Phase 2's exit asks for them).
 * Builds 6-8 and a tackle's fall are untouched by design; turning the muscles
   on for them is a decision for after the playtest.
+
+## 14. Recovery steps (2026-12-17, `Tuning.MUSCLE_STEPS`, Build 9 only)
+
+Phase 3's first piece, on the knock: a push that carries the centre of mass
+past the feet makes the player step with it before anything turns into a
+stagger. False on `MUSCLE_STEPS` is section 13 as it was.
+
+### 14a. What was built
+
+* **When:** the knock's ledger (section 13) puts the capture point past what
+  the feet hold where they stand (`MUSCLE_STANCE_LIMIT`, 0.08 m at full hips).
+* **A step** (`PlayerRagdoll._maybe_step`) lasts `MUSCLE_STEP_TIME` (0.25 s, the
+  foot in the air). Everything the trunk hands the legs over that time, up to
+  one step's reach (`MUSCLE_STEP_REACH`, 0.55 m of excursion), goes back to the
+  whole body: the trunk gets its share of the change of velocity
+  (`PhysicsRagdoll.take_step`), and the capsule moves off with it
+  (`PlayerController.on_recovery_step`), braking at `MUSCLE_STEP_BRAKE`
+  (3.5 m/s²). The facing is left alone, so the back and side gaits show the
+  step. At most `MUSCLE_STEP_COUNT` (2). Reach and stance scale with the hips'
+  activation, so a tired body steps shorter.
+* **The stagger** now waits until even one more step couldn't catch it
+  (stance + reach), instead of `MUSCLE_STEP_ALLOWANCE`.
+* Never in a held-up wrestle or for a knock a tackle gave. Carriers step
+  (`MUSCLE_STEP_CARRIERS`): stepping changes no possession.
+* **Fixes in the stagger's hand-over found on the way** (they apply with steps
+  off too): the knees and ankles are hinge-fitted first (as `_go_rigid` does),
+  the legs are started *before* they're placed on the pose (kinematic bodies
+  given a transform are moved there by Jolt, LESSONS), and the leftover push
+  goes in as a turn about the planted feet, not a slide across them. The
+  stagger's worst start spin went 50 -> 14 rad/s.
+* The scenario report and baselines show `steps` and `stepped` (how far the
+  player ended from the contact) when there were any.
+
+### 14b. Numbers (push ladder, Build 9; "steps n d" = steps taken, metres moved)
+
+| push (N·s, chest) | no steps (section 13) | with steps |
+|---|---|---|
+| stand, front 100 / 180 / 260 / 320 / 400 | knock / up / up / DOWN / DOWN | knock (1 shuffle, 0.01) / 1 step 0.24 / 1 step 0.32 / 2 steps 0.54 / DOWN |
+| stand, right | knock / up / up / DOWN / DOWN | knock / 1 step 0.19 / 1 step 0.31 / 2 steps 0.57 / DOWN |
+| stand, behind | knock / up / up / DOWN / DOWN | knock / 1 step 0.13 / 1 step 0.30 / 2 steps 0.40 / up |
+| run, front 140 / 260 / 400 | knock / DOWN / DOWN | 1 step each, on his feet |
+| tired, front 100 / 180 / 260 | knock / up / DOWN | shuffle / 1 step 0.22 / 2 steps 0.36 |
+
+The curve rises by stepping (Phase 3's exit): standing, the body now keeps its
+feet to 320 N·s from every side and goes down at 400 from the front and
+right. By mass (front, 180-340): 70 kg steps to 260 and staggers from 300,
+86 kg takes two steps at 300-340, 100 kg one. Worst over the ladder: start
+13.9, spin 25.0 rad/s.
+
+Regressions: `tackle_sweep` 6thbuild / 8thbuild and `pokes` 6thbuild match;
+Build 9's sweep is identical to before (tackles never step); new
+`push_ladder_9thbuild` baseline.
+
+### 14c. Tried and dropped
+
+* A step that took only the overload of the tick it fired on: the push lands
+  over several ticks, so the first step carried a few N·s and moved the player
+  1 cm. The step is a window instead.
+* The step velocity left in `velocity`: locomotion reads its speed and heading
+  back off it, so the step built on itself (4 m from a 400 N·s push) and would
+  have turned the player round. It's taken back out before locomotion runs.
+* Rebuilding the legs' joints at the current pose for the stagger: Godot builds
+  joints once, at rest, and a rebuilt one carries its limits to the new pose.
+* Brake 6 m/s²: 0.1-0.3 m of stepping for 180-320 N·s, too short to read.
+
+### 14d. Not verified, and left
+
+* Nothing seen in motion. The capsule moves and the gaits are picked off its
+  velocity, so a step should show as a back or side step; whether it reads as a
+  stumble, and whether the foot planter lets it, needs your eyes. Checklist.
+* The feet aren't placed: the step is the capsule moving with the clip's gait,
+  not a foot put at the capture point. Foot placement on the turf is the rest of
+  Phase 3 (with planted-foot IK).
+* A stagger (whole-body ragdoll) still can't step; it holds or falls.
+* Running: a head-on 400 N·s on a runner is now one step and he runs on. That
+  may be too forgiving; the tackle, not a knock, is what puts a runner down.
+* Numbers are unplaytested feel guesses.

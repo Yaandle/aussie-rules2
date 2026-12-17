@@ -3341,6 +3341,29 @@ const MUSCLE_GROUND_FRICTION := 0.9
 const MUSCLE_STAGGER := true
 const MUSCLE_STAGGER_CARRIERS := false
 const MUSCLE_STEP_ALLOWANCE := 0.25
+## Recovery steps (MOTOR_CONTROL_AUDIT Phase 3, section 14): a knock that
+## carries the centre of mass past the feet makes the player step with it,
+## the way a shoved person does, before anything turns into a stagger. A
+## step lasts MUSCLE_STEP_TIME (s, the foot in the air) and hands what the
+## animated legs were holding over that time back to the whole body, up to
+## MUSCLE_STEP_REACH of capture-point excursion (m; a step's length): the
+## capsule moves with it, so the gaits show back and side steps.
+## MUSCLE_STANCE_LIMIT is what the feet hold without a step (m, the
+## footprint's reach). At most MUSCLE_STEP_COUNT steps; the stepping body
+## brakes at MUSCLE_STEP_BRAKE (m/s², well under friction's ~8.8: at 6 a
+## 320 N·s shove stepped 0.3 m, too short to read). With steps on, a knock staggers only past what one more
+## step could catch (stance + reach), instead of MUSCLE_STEP_ALLOWANCE. All
+## scaled by the hips' activation (half with none). Knocks a tackle gives
+## never step (the tackle owns both bodies); a carrier steps
+## (MUSCLE_STEP_CARRIERS: stepping changes no possession). Unplaytested feel
+## guesses; false = section 13's planted knock.
+const MUSCLE_STEPS := true
+const MUSCLE_STEP_CARRIERS := true
+const MUSCLE_STANCE_LIMIT := 0.08
+const MUSCLE_STEP_REACH := 0.55
+const MUSCLE_STEP_COUNT := 2
+const MUSCLE_STEP_TIME := 0.25
+const MUSCLE_STEP_BRAKE := 3.5
 
 ## Top-speed corner (MOTOR_CONTROL_AUDIT 7d): over the last ACCEL_TAPER_BAND m/s
 ## of a speed-up the acceleration eases off with the gap left, down to

@@ -82,6 +82,13 @@ var _react_time := 0.0
 var _react_blend := 0.0
 ## A reaction being held open (sustain): its tone is capped here, -1 = not.
 var _hold_tone := -1.0
+## Recovery steps (Tuning.MUSCLE_STEPS) taken in the current knock; stays
+## readable after the knock ends, for the lab, until the next one starts.
+var steps_taken := 0
+## The step under way: seconds of it left, and the excursion (m) it has
+## carried so far.
+var _step_left := 0.0
+var _step_took := 0.0
 
 ## For headless checks and the lab: what the last hit was, and how the
 ## fall ended.
@@ -472,6 +479,9 @@ func _start_reacting() -> void:
 	_push_left = Tuning.CONTACT_REACT_PUSH_DURATION if _push != Vector3.ZERO else 0.0
 	_react_time = 0.0
 	_react_blend = 0.0
+	steps_taken = 0
+	_step_left = 0.0
+	_step_took = 0.0
 	_phase = Phase.REACTING
 
 
@@ -521,6 +531,7 @@ func _step_reacting(delta: float) -> void:
 				pb.global_position + (_reaction.get("contact_offset", Vector3.ZERO) as Vector3))
 		_push_left -= dt
 	_ragdoll.step(delta)
+	_maybe_step(delta)
 	if _should_stagger():
 		_stagger()
 		return
@@ -533,6 +544,49 @@ func _step_reacting(delta: float) -> void:
 	_ragdoll.simulator.influence = 1.0 - smoothstep(0.0, 1.0, t)
 	if t >= 1.0:
 		cancel()
+
+
+## A recovery step (Tuning.MUSCLE_STEPS, muscle models): the knock has
+## carried the centre of mass past what the feet hold where they stand
+## (`stance`), so the player steps with it, at most MUSCLE_STEP_COUNT times.
+## A step lasts MUSCLE_STEP_TIME, the foot in the air: everything the trunk
+## hands the legs over that time, up to one step's reach, goes back to the
+## whole body, the capsule moving off with it (PlayerController.
+## on_recovery_step) and the trunk with the capsule (PhysicsRagdoll.
+## take_step). A step triggered on the first tick over the stance took only
+## that tick's few N·s (the push lands over several), so it moved the player
+## 1 cm. What's left past one more step is the stagger's (_should_stagger).
+## Not in a held-up wrestle or for a knock a tackle gave: those bodies are
+## the tackle's to move.
+func _maybe_step(delta: float) -> void:
+	if not Tuning.MUSCLE_STEPS or _ragdoll.muscles == null or _hold_tone >= 0.0 \
+			or not bool(_reaction.get("stagger", true)):
+		return
+	if not Tuning.MUSCLE_STEP_CARRIERS and _player.has_method(&"is_carrying") \
+			and bool(_player.call(&"is_carrying")):
+		return
+	if not _player.has_method(&"on_recovery_step"):
+		return
+	var o := _ragdoll.partial_overload()
+	if o.is_empty():
+		return
+	if _step_left > 0.0:
+		_step_left -= delta
+	elif steps_taken < Tuning.MUSCLE_STEP_COUNT and float(o.excursion) > float(o.stance):
+		steps_taken += 1
+		_step_left = Tuning.MUSCLE_STEP_TIME
+		_step_took = 0.0
+	else:
+		return
+	var per_metre := float(o.mass) * float(o.w0)
+	var room := (float(o.reach) - _step_took) * per_metre
+	var momentum: Vector3 = o.momentum
+	momentum.y = 0.0
+	if room <= 0.0 or momentum.length_squared() < 1e-6:
+		return
+	var carried := momentum.limit_length(room)
+	_step_took += carried.length() / per_metre
+	_player.call(&"on_recovery_step", _ragdoll.take_step(carried))
 
 
 ## A knock the legs can't take (muscle models, Tuning.MUSCLE_STAGGER): the
@@ -574,13 +628,16 @@ func _stagger() -> void:
 	_react_blend = 0.0
 	_ragdoll.simulator.influence = 1.0
 	_ragdoll.track_pose = false
+	# The knees and ankles onto their hinges first, as _go_rigid does: a step's
+	# clip turns the feet off the ankle's axis, and the joint snapped both
+	# round at 40 rad/s on the first tick (measured).
+	_fit_hinges()
 	_ragdoll.capture_target_pose()
 	_ragdoll.strength = tone
 	_ragdoll.support_share = PhysicsRagdoll.SUPPORT_SHARE
 	_ragdoll.tilt_from_feet = false
 	_ragdoll.follow = 0.0
-	var motion := _animation.limb_motion() if Tuning.RAGDOLL_LIMB_HANDOFF and _animation != null else {}
-	_ragdoll.promote(flat_velocity, (o.momentum as Vector3) / _ragdoll.total_mass(), motion)
+	_ragdoll.promote(flat_velocity, (o.momentum as Vector3) / _ragdoll.total_mass(), {})
 	_push = _hit.impulse / Tuning.TACKLE_RAGDOLL_PUSH_DURATION
 	_push_left = Tuning.TACKLE_RAGDOLL_PUSH_DURATION if _push != Vector3.ZERO else 0.0
 	_time = 0.0
