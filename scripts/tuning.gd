@@ -709,6 +709,28 @@ const CAM_AUTO_BALL_MIN_DIST := 8.0        # m; a ball coming down nearer isn't 
 const CAM_AUTO_BALL_MAX_ANGLE := 100.0     # deg; nor one coming down behind the view
 const CAM_AUTO_BALL_WEIGHT := 0.7          # share of the look a ball in the air takes
 const CAM_STEER_RELOCK_ANGLE := 35.0       # deg the move stick turns before it re-reads the camera
+
+## The target-seeking automatic view (2026-12-17 playtest: "in 3rd person I'm
+## always turning the camera with the right stick"; BroadcastCamera's
+## _auto_view_target). The player sits in line between the lens and what it
+## looks at: the goal mouth he attacks while he has the ball, the ball (where
+## it comes down, in the air) the rest of the time, at a walk or standing too.
+## A two-stage spring: the aim eases onto the target (CAM_AUTO_TARGET_AIM_TIME)
+## and the yaw follows the aim critically damped, so a 90 degree change settles
+## inside 10 degrees in about 0.9 s with no overshoot and no jerk at the start.
+## false = the 2026-11-25 run-heading view and its numbers above, exactly.
+## All unplaytested feel guesses.
+const CAM_AUTO_TARGET := true
+const CAM_AUTO_TARGET_RETURN_DELAY := 0.5  # s after the last look before it comes back (was 1.6)
+const CAM_AUTO_TARGET_BLEND_TIME := 0.4    # s to blend fully back in (smoothstep)
+const CAM_AUTO_TARGET_OMEGA := 9.0         # rad/s yaw spring stiffness (critically damped)
+const CAM_AUTO_TARGET_AIM_TIME := 0.1      # s time constant easing the aim onto a new target (no snap)
+const CAM_AUTO_TARGET_MAX_SPEED := 180.0   # deg/s cap on the swing (a turnover behind: ~1.4 s, never a cut)
+const CAM_AUTO_TARGET_MAX_ACCEL := 460.0   # deg/s^2 cap on how hard it starts and stops (the lens orbits ~9 m out)
+const CAM_AUTO_TARGET_DEAD_ZONE := 2.0     # deg of target bearing the view ignores
+const CAM_AUTO_TARGET_HOLD := 0.35         # s he must have (or have lost) the ball before the view switches target
+const CAM_AUTO_TARGET_NEAR := Vector2(3.0, 7.0)  # m; target nearer than x: its bearing is ignored, by y fully used
+const CAM_AUTO_LEASH := 0.06               # 1/m: yaw rate from (view x velocity).y; only ever turns toward the target
 const CAM_VEL_SMOOTH_RATE := 4.0           # 1/s low-pass on the target's velocity
 const CAM_FOCUS_SMOOTH_TIME := 0.22        # s, focus spring across the ground
 const CAM_FOCUS_SMOOTH_TIME_Y := 0.45      # s, and up and down

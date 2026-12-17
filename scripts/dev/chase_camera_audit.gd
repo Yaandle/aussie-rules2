@@ -10,6 +10,21 @@ extends Node
 ##
 ## Godot --headless --fixed-fps 60 --path . res://scenes/dev/chase_camera_audit.tscn -- --seconds=90
 ## Prints one CHASE_AUDIT line. Run it on the old and new camera to compare.
+##
+## 2026-12-17 (the target-seeking automatic view, Tuning.CAM_AUTO_TARGET): a
+## second line, CHASE_TARGET, measures what the view is meant to look at, the
+## same definition the rig uses: the goal mouth the player attacks while he has
+## the ball, otherwise the ball (where it comes down while it's in the air).
+## The angle between the view and the bearing from the player to that, median
+## and p90, per situation (carrying, a teammate has it, defence = the rest),
+## leaving out frames with the target within NEAR m (the bearing means little
+## there). A "change" is the target switching (he gets or loses the ball) or
+## its bearing swinging 45 degrees inside 0.3 s (a kick, a turnover); settle
+## is the time from it until the view is inside 10 degrees. The move stick is
+## held steady throughout (the AI player ignores it), and `steer` reports how
+## far the camera turned while the automatic view drove it against how far the
+## move stick's frame (steer_forward) followed: that should be about nothing,
+## or a run would curl as the camera comes round.
 
 const FULL_GAME := "res://scenes/modes/full_game.tscn"
 
@@ -23,18 +38,48 @@ var _sim := 0.0
 var _pos: Array[Vector3] = []
 var _fwd: Array[Vector3] = []
 var _arm: Array[float] = []
+## Per frame, the rig's state, for the worst shake frames (--worst=N).
+var _state: Array[String] = []
+## Frames that are the automatic view's own: no switch swing (a ruck's end
+## included), no switch glide, the focus not gliding across after a restart
+## (under 15 m/s). "shake_auto" is the shake on those only: what a change to
+## the automatic view can move; the rest is the same code either way.
+var _own: Array[bool] = []
+var _focus: Array[Vector3] = []
+var _worst := 0
 var _inside := 0
 var _off_heading: Array[float] = []
 var _probe := PhysicsShapeQueryParameters3D.new()
 ## Frames the automatic view was fully in / turning the view (new rig only).
 var _auto_full := 0
 var _auto_turning := 0
+## CHASE_TARGET (see the header).
+const NEAR := 6.0
+const CHANGE_DEG := 45.0
+const CHANGE_WINDOW := 0.3
+const SETTLE_DEG := 10.0
+var _err := {"carrying": [] as Array[float], "teammate": [] as Array[float], "defence": [] as Array[float]}
+var _near := 0
+var _special := 0
+var _bearings: Array[Vector2] = []   # (sim time, bearing yaw)
+var _last_kind := ""
+var _change_at := -1.0
+var _settles: Array[float] = []
+var _unsettled := 0
+var _cam_turned := 0.0
+var _steer_turned := 0.0
+var _prev_cam_yaw := INF
+var _prev_steer_yaw := INF
 
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seconds="):
 			_seconds = float(arg.get_slice("=", 1))
+		if arg.begins_with("--worst="):
+			_worst = int(arg.get_slice("=", 1))
+		if arg.begins_with("--seed="):
+			seed(int(arg.get_slice("=", 1)))
 		if arg == "--mode=side":
 			_mode = BroadcastCamera.Mode.FULL_SIDE
 	HighlightPrefs.transient = true
@@ -52,6 +97,7 @@ func _ready() -> void:
 	sphere.radius = 0.1
 	_probe.shape = sphere
 	_probe.collision_mask = 1
+	Input.action_press(&"move_right", 1.0)
 
 
 func _process(delta: float) -> void:
@@ -64,6 +110,14 @@ func _process(delta: float) -> void:
 	if _sim > 3.0:
 		var t := cam.global_transform
 		_pos.append(t.origin)
+		_own.append(float(_camera.get("_switch_timer")) <= 0.0 and float(_camera.get("_glide_timer")) <= 0.0
+			and (_focus.is_empty() or _camera.global_position.distance_to(_focus[-1]) < 0.25))
+		_focus.append(_camera.global_position)
+		_state.append("yawv=%.2f arm=%.1f sw=%.2f glide=%.2f auto=%.2f yaw=%.3f aim=%.3f goals=%s carry=%s aiming=%s ruck=%s" % [
+			float(_camera.get("_yaw_vel")), cam.position.z,
+			float(_camera.get("_switch_timer")), float(_camera.get("_glide_timer")), float(_camera.get("_auto")),
+			float(_camera.get("_yaw")), float(_camera.get("_aim_yaw")), str(_camera.get("_aim_goals")),
+			str(_player.is_carrying()), str(_player.is_kick_aiming()), str(_camera.call("_is_target_ruck_contesting"))])
 		_fwd.append(-t.basis.z)
 		_arm.append(cam.position.z)
 		_probe.transform = Transform3D(Basis.IDENTITY, t.origin)
@@ -79,13 +133,15 @@ func _process(delta: float) -> void:
 			var f := -t.basis.z
 			f.y = 0.0
 			_off_heading.append(rad_to_deg(f.normalized().angle_to(v.normalized())))
-			if OS.has_environment("AUDIT_DEBUG") and Engine.get_process_frames() % 30 == 0:
+			if false and OS.has_environment("AUDIT_DEBUG") and Engine.get_process_frames() % 30 == 0:
 				var face := -_player.global_transform.basis.z
 				face.y = 0.0
 				var sv: Vector3 = _camera.get("_vel_smooth")
 				print("DBG off=%.0f face_vs_vel=%.0f cam_vs_smooth=%.0f speed=%.1f ball_air=%s auto=%.2f" % [rad_to_deg(f.normalized().angle_to(v.normalized())),
 					rad_to_deg(face.normalized().angle_to(v.normalized())), rad_to_deg(f.normalized().angle_to(sv.normalized())), v.length(),
 					str(_camera.ball.is_airborne()) if _camera.ball != null else "-", float(_camera.get("_auto"))])
+	if _sim > 3.0:
+		_measure_target(cam)
 	if _sim >= _seconds + 3.0:
 		_report(delta)
 		get_tree().quit()
@@ -93,6 +149,9 @@ func _process(delta: float) -> void:
 
 func _report(dt: float) -> void:
 	var accel: Array[float] = []
+	var worst: Array = []
+	var own: Array[float] = []
+	var worst_turn: Array = []
 	var turn: Array[float] = []
 	var cuts := 0
 	var arm_jumps := 0
@@ -103,15 +162,114 @@ func _report(dt: float) -> void:
 			cuts += 1
 			continue
 		accel.append(a)
+		if _own[i] and _own[i - 1] and _own[i - 2]:
+			own.append(a)
+		worst.append([a, i])
 		var w1 := _fwd[i - 1].angle_to(_fwd[i]) / dt
 		var w0 := _fwd[i - 2].angle_to(_fwd[i - 1]) / dt
 		turn.append(rad_to_deg(absf(w1 - w0)) / dt)
+		if _own[i] and _own[i - 1] and _own[i - 2]:
+			worst_turn.append([rad_to_deg(absf(w1 - w0)) / dt, i])
 		if absf(_arm[i] - _arm[i - 1]) > 0.3:
 			arm_jumps += 1
 	print("CHASE_AUDIT frames=%d cuts=%d shake_m_s2 p50=%.1f p95=%.1f p99=%.1f max=%.0f turn_accel_deg_s2 p50=%.0f p95=%.0f p99=%.0f arm_jumps=%d inside=%d off_heading_deg p50=%.0f p90=%.0f auto_full=%d auto_turning=%d" % [
 		_pos.size(), cuts, _pct(accel, 0.5), _pct(accel, 0.95), _pct(accel, 0.99), _pct(accel, 1.0),
 		_pct(turn, 0.5), _pct(turn, 0.95), _pct(turn, 0.99), arm_jumps, _inside,
 		_pct(_off_heading, 0.5), _pct(_off_heading, 0.9), _auto_full, _auto_turning])
+	print("CHASE_OWN frames=%d shake_auto_m_s2 p50=%.1f p95=%.1f p99=%.1f max=%.0f" % [own.size(),
+		_pct(own, 0.5), _pct(own, 0.95), _pct(own, 0.99), _pct(own, 1.0)])
+	_report_target()
+	if _worst > 0:
+		worst.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+		for k in mini(_worst, worst.size()):
+			if not (_own[worst[k][1]] and _own[worst[k][1] - 1] and _own[worst[k][1] - 2]):
+				continue
+			print("WORST a=%.0f t=%.2f %s" % [worst[k][0], 3.0 + worst[k][1] * dt, _state[worst[k][1]]])
+		worst_turn.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+		for k in mini(_worst, worst_turn.size()):
+			var i: int = worst_turn[k][1]
+			print("TURN w=%.0f t=%.2f own=%s | %s | prev %s" % [worst_turn[k][0], 3.0 + i * dt, _own[i], _state[i], _state[i - 1]])
+
+
+func _measure_target(cam: Camera3D) -> void:
+	var f := -cam.global_transform.basis.z
+	var cam_yaw := atan2(-f.x, -f.z)
+	var steer := _camera.steer_forward()
+	var steer_yaw := atan2(-steer.x, -steer.z)
+	if _prev_cam_yaw != INF and bool(_camera.get("_auto_driving")):
+		var turned := absf(angle_difference(_prev_cam_yaw, cam_yaw))
+		if turned < 0.5:   # not a cut
+			_cam_turned += rad_to_deg(turned)
+			_steer_turned += rad_to_deg(absf(angle_difference(_prev_steer_yaw, steer_yaw)))
+	_prev_cam_yaw = cam_yaw
+	_prev_steer_yaw = steer_yaw
+	var ball := _camera.ball
+	if not is_instance_valid(ball):
+		return
+	# The special cases the automatic view leaves alone (kick aim, a ruck
+	# contest, a switch swing): counted, not judged.
+	if _player.is_kick_aiming() or bool(_camera.call("_is_target_ruck_contesting")) \
+			or float(_camera.get("_switch_timer")) > 0.0:
+		_special += 1
+		_bearings.clear()
+		_last_kind = ""
+		return
+	var kind := "defence"
+	var point := ball.global_position
+	if _player.is_carrying():
+		kind = "carrying"
+		point = Vector3(_attack_dir() * (Tuning.FIELD_HALF_LENGTH - Field.GOAL_LINE_INSET), 0.0, 0.0)
+	else:
+		if ball.is_airborne():
+			point = ball.predicted_landing_position(Tuning.CAM_FOCUS_HEIGHT)
+		var h := ball.holder()
+		if h is PlayerController and (h as PlayerController).team == _player.team:
+			kind = "teammate"
+	var to := point - _player.global_position
+	to.y = 0.0
+	if to.length() < NEAR:
+		_near += 1
+		_last_kind = kind
+		_bearings.clear()
+		return
+	var want := atan2(-to.x, -to.z)
+	var err := rad_to_deg(absf(angle_difference(cam_yaw, want)))
+	(_err[kind] as Array[float]).append(err)
+	_bearings.append(Vector2(_sim, want))
+	while _bearings.size() > 1 and _sim - _bearings[0].x > CHANGE_WINDOW:
+		_bearings.pop_front()
+	var swung := rad_to_deg(absf(angle_difference(_bearings[0].y, want))) >= CHANGE_DEG
+	var switched := _last_kind != "" and (_last_kind == "carrying") != (kind == "carrying")
+	_last_kind = kind
+	if (swung or switched) and err >= SETTLE_DEG:
+		if _change_at < 0.0:
+			_change_at = _sim
+		_bearings.clear()
+		_bearings.append(Vector2(_sim, want))
+	elif _change_at >= 0.0:
+		if err < SETTLE_DEG:
+			_settles.append(_sim - _change_at)
+			_change_at = -1.0
+		elif _sim - _change_at > 6.0:
+			_unsettled += 1
+			_change_at = -1.0
+
+
+## Which way the player's team attacks: HOME +x, AWAY -x (FullGame._spawn_team).
+func _attack_dir() -> float:
+	return 1.0 if _player.team == Tuning.Team.HOME else -1.0
+
+
+func _report_target() -> void:
+	var line := "CHASE_TARGET"
+	for kind: String in _err:
+		var a: Array[float] = _err[kind]
+		line += "  %s n=%d err_deg p50=%.0f p90=%.0f" % [kind, a.size(), _pct(a, 0.5), _pct(a, 0.9)]
+	line += "  special=%d" % _special
+	line += "  near=%d  changes=%d settle_s p50=%.2f p90=%.2f unsettled=%d  steer cam_turned=%.0f steer_followed=%.0f" % [
+		_near, _settles.size() + _unsettled, _pct(_settles, 0.5), _pct(_settles, 0.9), _unsettled,
+		_cam_turned, _steer_turned]
+	print(line)
 
 
 static func _pct(values: Array[float], q: float) -> float:

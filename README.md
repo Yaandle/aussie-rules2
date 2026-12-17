@@ -559,6 +559,13 @@ Most buttons do different things depending on whether you have the ball.
 | Camera zoom (Full Game pause menu) | `←` / `→` on CAMERA ZOOM | D-pad ↔ on CAMERA ZOOM |
 | Reset ball · debug HUD | `R` · `F3` | Back · D-pad up |
 
+**3rd-person camera.** It turns itself, so the right stick is only for a
+look round: with the ball it drifts round to the goals you're attacking, and
+otherwise (defence, a loose ball, a teammate's ball) it looks at the ball, or
+where it comes down, with your player in line between the lens and it. Half a
+second after you let go of the right stick or the mouse it takes over again.
+Kick aim, the set shot, ruck contests and switches frame themselves as before.
+
 **Auto switch** (Settings > AUTO SWITCH, Full Team control; the settings
 screen spells these out too). **OFF**: control never moves by itself, only the
 switch button does. **ASSISTED** (default): on offence control is always on
