@@ -62,16 +62,19 @@ MAX_TURNS = 14
 ## wrist: the elbow moves, the hand stays where the clip put it) is the
 ## cheapest: it takes an elbow off the hip and leaves the hands' work alone.
 AXIS_COST = {"swing": 1.0, "twist": 1.0, "swivel": 0.8, "lift": 2.0, "least": 1.5}
-## The locomotion clips and the idle carry their arms this much further out
-## from the body (deg, about the chest's front-back axis) on every frame,
-## before anything is pushed: the reference stands with its arms a little off
-## the body (render_9thbuild_review.py's STANCE opens them 12 degrees to match
-## it), and without it a run's back-swing could only clear the hip by lifting
-## the elbow to shoulder height. Every frame alike, so a blend between two of
-## these clips keeps the same carriage. Not the action clips: a mark's or the
-## carry's hands are where the ball is.
+## The locomotion clips carry their arms this much further out from the body
+## (deg, about the chest's front-back axis) on every frame, before anything
+## is pushed: without it a run's back-swing could only clear the hip by
+## lifting the elbow to shoulder height. Every frame alike, so a blend
+## between two of these clips keeps the same carriage. The idle takes less
+## (BASE_LIFT_IDLE_DEG): the push alone holds its hands off the shorts, but in
+## the game the breathing and stance layers then rested the upper arm 8 mm
+## into the lat on a third of frames; the full 10 hung the arms wider than
+## the reference stands. Not the action clips: a mark's or the carry's hands
+## are where the ball is.
 BASE_LIFT_DEG = 10.0
-BASE_LIFT_CLIPS = {"idle", "walk", "jog_fwd", "run_fwd", "run_back", "strafe_l", "strafe_r", "run_back_l",
+BASE_LIFT_IDLE_DEG = 4.0
+BASE_LIFT_CLIPS = {"walk", "jog_fwd", "run_fwd", "run_back", "strafe_l", "strafe_r", "run_back_l",
 	"run_back_r", "run_fwd_l", "run_fwd_r"}
 ## Frames whose palms are closer than this (m) are holding the ball (the
 ## carry, a mark, the kick's drop, a bounce): there both arms take one swing
@@ -334,12 +337,14 @@ def fix_clip(body, act):
 			for side in "lr":
 				if act.name in BASE_LIFT_CLIPS:
 					base_lift(body, side, BASE_LIFT_DEG)
+				elif act.name == "idle":
+					base_lift(body, side, BASE_LIFT_IDLE_DEG)
 				push_out(body, side)
 		for side in "lr":
 			pb = arm.pose.bones["upperarm." + side]
 			corr[side].append(rotvec(pb.matrix_basis.to_quaternion() @ q0[side].inverted()))
 	result["before_mm"] = 1000.0 * max(before.values())
-	if result["before_mm"] == 0.0 and act.name not in BASE_LIFT_CLIPS:
+	if result["before_mm"] == 0.0 and act.name not in BASE_LIFT_CLIPS and act.name != "idle":
 		result["changed"] = False
 		return result, None
 	smoothed = {s: smooth(corr[s], loop) for s in "lr"}

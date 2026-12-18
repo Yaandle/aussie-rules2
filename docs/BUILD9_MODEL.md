@@ -90,10 +90,12 @@ halves stay in the hidden "Modelling" collection.
 * 2,502 vertices and 4,858 triangles in the body, 5,218 with the hair; one material
   (`Kit_Mat`); 19 skinned bones (Build 8's 18 plus `Neck`); 31 clips.
 * Silhouette against the reference (IoU of the masks, `compare_reference.py`):
-  front 0.844, side 0.782, back 0.843. The first pass was 0.640 / 0.703 /
-  0.556. The side's gap is mostly the reference's hand hanging in front of
+  front 0.803, side 0.779, back 0.810 since the arm clearance (below); 0.844 /
+  0.782 / 0.843 before it, when the idle's hands sat 4 cm inside the hips
+  and so inside the reference's arm outline. The first pass was 0.640 /
+  0.703 / 0.556. The side's gap is mostly the reference's hand hanging in front of
   the thigh and its boot drawn in perspective.
-* Width bands, model/reference px (front): head 86/92, shoulders 273/261,
+* Width bands, model/reference px (front): head 86/92, shoulders 280/261,
   waist 179/175, hem 195/198, thigh 68/62, knee 55/54, calf 62/65.
 * `build_9thbuild_check.py`: closed surface (open edges only round the
   face's flat patches), mirror-exact, every vertex's weights sum to 1 on
@@ -143,8 +145,8 @@ the game actually draws (CPU-skinned, blends and post-passes included):
 
 | | before | after |
 |---|---|---|
-| Game: idle / walk / jog | 67 / 104 / 133 mm, every frame | 0 / 0 / 4.5 mm |
-| Game: sprint / cut / weave | 149-150 mm, 78-100% of frames | see below |
+| Game: idle / walk / jog | 67 / 104 / 133 mm, every frame | 3 (upper arm on the lat) / 0 / 0 mm |
+| Game: sprint / start-stop / cut / weave / back-pedal / strafes | 149-150 mm, 78-100% of frames | 0 / 3.5 (the same) / 0 / 3 (upper arm on the lat) / 0 / 0 mm |
 | Clips, 48 samples a cycle: idle, walk, jog, runs, back-pedal, strafes | 44-150 mm | 0 |
 
 Why: the clips are 6thbuild's, authored for a slimmer trunk, replayed on
@@ -154,9 +156,11 @@ into the hips.
 
 The fix is in the clips (step 3), only the upper arms' keys:
 
-* The locomotion clips and idle carry the arms 10° further out
-  (`BASE_LIFT_DEG`), the reference's stance; the review renders already
-  opened them 12° to match it (`STANCE` now adds 2°).
+* The locomotion clips carry the arms 10° further out (`BASE_LIFT_DEG`), the
+  idle 4° (`BASE_LIFT_IDLE_DEG`): with the full 10 there the idle hung wider
+  than the reference, and with none the game's breathing layer rested the
+  upper arm in the lat. The review renders no longer open the arms
+  (`STANCE` upper arm 0): the idle's own pose is now the reference's gap.
 * Whatever is still inside is turned out round the shoulder by the cheapest
   turn: a swivel about the shoulder-wrist line (the elbow comes off the hip,
   the hand stays where the clip put it), a fore-aft swing, a twist about the
@@ -168,6 +172,20 @@ The fix is in the clips (step 3), only the upper arms' keys:
 * Smoothed over time, then checked at quarter frames between the keys too: a
   run's hand passed back through the hip between two clear keyframes (60 mm
   in the game's sprint after the first pass).
+
+The clips alone weren't enough in the game: the locomotion blend space mixes
+clips that hold the arms differently at the same moment, and the braking
+posture swings the arms forward, so a weave still put a hand 64 mm into the
+hip (32% of frames), a start-stop 51 mm and a strafe 16 mm. `ArmGuard`
+(`scripts/player/arm_guard.gd`, `Tuning.ARM_GUARD`, Build 9 only through
+`ARM_GUARD_MODELS`) runs after every pose pass in locomotion: the trunk as the
+generator's own superellipse rings in the Hips/Spine/Chest frames, spheres on
+the forearm and over the whole hand (the fingertips and the thumb, 16 cm down
+the hand and 6 cm aside, were what went in; a first set down the hand's middle
+line missed them), each pushed out by the cheapest upper-arm turn (swivel only
+while carrying, so the hands stay on the ball). The turn is eased between
+frames: solved fresh, the cheapest axis flipped and the weave's upper arm
+popped 27.9 rad/s; eased it peaks at 10.0 (6.8 without the guard).
 
 Left: `tackle_held` (the wrestle pose; the body is mostly ragdoll there) still
 has a hand 15 cm into the hip on a few frames, and the short action clips can

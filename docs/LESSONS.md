@@ -142,7 +142,10 @@ change should fit them.
   replays 6thbuild's clips on its own trunk and the hands went 15 cm into it
   (`docs/BUILD9_MODEL.md`, "Arm clearance"). Measure the skinned mesh, in
   between keys too (a run's hand passed through the hip between two clear
-  frames), and on a ball hold keep both hands together.
+  frames), and on a ball hold keep both hands together. Clean clips aren't
+  enough: measure the game's skinned body too (`arm_clearance.tscn`), since
+  blends and post-passes put the hands back in; a runtime push-out solved
+  fresh each frame flips axes and jerks, so ease it.
 - **Move a ragdoll limb with its joint motors, not a pull at its tip.** A
   forearm is jointed to the whole body, so a wrist servo sized for the
   forearm's own 2 kg barely moved it (TackleWrap closed at ~1.5 m/s).

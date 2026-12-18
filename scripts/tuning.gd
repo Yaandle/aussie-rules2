@@ -3183,7 +3183,9 @@ const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 # on their own; this catches what the game adds: blends between clips that
 # hold the arms differently (a weave put a hand 64 mm into the hip), the
 # braking posture. The upper arm turns out round the shoulder just far enough.
-# Cosmetic only; the switch turns it off.
+# Cosmetic only; the switch turns it off. Measured clear in the game
+# (scenes/dev/arm_clearance.tscn); how the eased turn looks is an
+# unplaytested feel guess (ArmGuard.FOLLOW_RATE).
 const ARM_GUARD := true
 const ARM_GUARD_MODELS: Array[String] = ["9thbuild"]
 

@@ -53,9 +53,10 @@ def pose(clip, frame):
 
 ## The reference's stance on top of a clip frame: arms a little further
 ## out from the body, feet a little apart. Degrees about the forward axis.
-## The upper arms took 12 here until the idle itself carried them 10 out
-## (fix_9thbuild_arm_clearance.py's BASE_LIFT_DEG); 2 more makes the same 12.
-STANCE = {"upperarm": 2.0, "lowerarm": 4.0, "upperleg": 3.5}
+## The upper arms took 12 here until the idle itself held them off the body
+## (fix_9thbuild_arm_clearance.py pushes them clear of the hem), which is
+## the reference's gap already.
+STANCE = {"upperarm": 0.0, "lowerarm": 4.0, "upperleg": 3.5}
 ## Each foot this much further out (m): the reference stands with its
 ## ankles ~0.42 m apart, the idle ~0.27.
 STANCE_FEET = 0.07
