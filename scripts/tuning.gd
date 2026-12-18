@@ -3177,6 +3177,16 @@ const FOOT_PLANT_MAX_DISTANCE := 28.0
 const FOOT_PLANT_SETTLE_STEP := true
 const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 
+# ── Arm guard ──────────────────────────────────────────────────────────
+# Build 9's forearms and hands kept out of its trunk on the pose the game
+# draws (ArmGuard, docs/BUILD9_MODEL.md "Arm clearance"). The clips are clear
+# on their own; this catches what the game adds: blends between clips that
+# hold the arms differently (a weave put a hand 64 mm into the hip), the
+# braking posture. The upper arm turns out round the shoulder just far enough.
+# Cosmetic only; the switch turns it off.
+const ARM_GUARD := true
+const ARM_GUARD_MODELS: Array[String] = ["9thbuild"]
+
 # ── Braking posture (2026-12-15, MOTOR_CONTROL_AUDIT section 11) ─────
 # A runner pulling up sits back against the deceleration: trunk tipped back,
 # hips down and behind the feet (the last steps land ahead of the body), arms

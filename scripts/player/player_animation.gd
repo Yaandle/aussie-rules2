@@ -911,6 +911,39 @@ func _apply_brake_pose() -> void:
 			_turn_bone(skeleton, idx, Quaternion(right, deg_to_rad(Tuning.BRAKE_ARMS_DEG * b)))
 
 
+## Arms kept out of the trunk on the final pose (ArmGuard; Tuning.ARM_GUARD,
+## models in ARM_GUARD_MODELS). After every pass that moves the arms or the
+## trunk (the blend, lean, idle life, stance, brake) and before the ball is
+## put in the hands, so BallHold follows wherever the hands end up. Only in
+## locomotion: an action clip's hands are where its ball is.
+var _arm_guard: ArmGuard
+var _arm_guard_model := ""
+## The deepest the guard found on its last frame (m), for checks.
+var arm_guard_depth := 0.0
+## What it couldn't push out (m), for checks.
+var arm_guard_left := 0.0
+
+
+func _apply_arm_guard(controller: PlayerController, delta: float) -> void:
+	arm_guard_depth = 0.0
+	arm_guard_left = 0.0
+	if not Tuning.ARM_GUARD or _rig == null or ragdoll_active or current_state() != LOCOMOTION_STATE:
+		if _arm_guard != null:
+			_arm_guard.reset()
+		return
+	var model := _model_key()
+	if not Tuning.ARM_GUARD_MODELS.has(model):
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		return
+	if _arm_guard == null or _arm_guard_model != model:
+		_arm_guard = ArmGuard.new(skeleton, model)
+		_arm_guard_model = model
+	arm_guard_depth = _arm_guard.apply(skeleton, controller != null and controller.is_carrying(), delta)
+	arm_guard_left = _arm_guard.left
+
+
 ## The braking posture now, 0..1 (for checks).
 func brake_amount() -> float:
 	return _brake
@@ -979,6 +1012,7 @@ func _process(delta: float) -> void:
 	_apply_stance_pose(delta)
 	_plant_feet(controller, delta)
 	_apply_brake_pose()
+	_apply_arm_guard(controller, delta)
 	_clamp_feet_to_ground()
 	if controller != null:
 		controller.apply_ragdoll_handback()

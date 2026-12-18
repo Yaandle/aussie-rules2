@@ -7,7 +7,7 @@ extends Node3D
 ## is skinned on the CPU, exactly as the GPU does it (skeleton x bone pose x
 ## bind pose, weights), and written out for tools/blender/arm_clearance.py to
 ## measure with the same inside test it uses on the clips:
-##   godot --headless --path . res://scenes/dev/arm_clearance.tscn --fixed-fps 60 -- --model=9thbuild --out=<dir>
+##   godot --headless --path . res://scenes/dev/arm_clearance.tscn --fixed-fps 60 -- --model=9thbuild --out=<dir> [--only=sprint,weave]
 ##   blender --background --python tools/blender/arm_clearance.py -- --posed=<dir> [--max-depth=0.015]
 ## <dir>: mesh.json (triangles, per-vertex arm weight and main bone, rest
 ## positions, shoulder joints) and <move>.bin (float32 x,y,z per vertex per
@@ -63,6 +63,8 @@ var _file: FileAccess
 var _verts := PackedVector3Array()
 var _influence: Array = []
 var _started := false
+var _guard_max := 0.0
+var _guard_left := 0.0
 
 
 func _ready() -> void:
@@ -72,6 +74,9 @@ func _ready() -> void:
 			model = kv[1]
 		elif kv.size() == 2 and kv[0] == "out":
 			out_dir = kv[1]
+		elif kv.size() == 2 and kv[0] == "only":
+			var keep := Array(kv[1].split(","))
+			MOVES = MOVES.filter(func(m: Array) -> bool: return keep.has(m[0]))
 	if out_dir == "":
 		push_error("arm_clearance: --out=<dir> is required")
 		get_tree().quit(2)
@@ -234,6 +239,9 @@ func _process(delta: float) -> void:
 		var yaw := rotate_toward(_player.rotation.y, want, deg_to_rad(Tuning.FACING_TURN_RATE) * delta)
 		_player._fall_toward(Vector3(-sin(yaw), 0.0, -cos(yaw)))
 	if _t >= float(move[2]):
+		var anim := _player.get_node("PlayerAnimation") as PlayerAnimation
+		_guard_max = maxf(_guard_max, anim.arm_guard_depth)
+		_guard_left = maxf(_guard_left, anim.arm_guard_left)
 		_frame += 1
 		if _frame % SAMPLE_EVERY == 0:
 			for p in _skin():
@@ -242,6 +250,9 @@ func _process(delta: float) -> void:
 				_file.store_float(p.z)
 	_t += delta
 	if _t >= float(move[1]):
+		print("ARM_GUARD %-10s deepest the guard pushed out: %.1f mm, left in: %.1f mm" % [move[0], _guard_max * 1000.0, _guard_left * 1000.0])
+		_guard_max = 0.0
+		_guard_left = 0.0
 		_started = false
 		_move += 1
 		_next_move.call_deferred()
