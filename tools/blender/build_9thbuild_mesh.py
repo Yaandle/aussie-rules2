@@ -497,9 +497,11 @@ BOOT = [
 	(90, (-0.285, 0.028), 0.012, 0.026, 0.027, 0.026, 2.2),
 ]
 BOOT_TIP = (-0.297, 0.026)
-## The sole stands this far out from the upper and up this high.
-SOLE_LIP = 0.004
-SOLE_TOP = 0.020
+## The sole stands this far out from the upper and up this high. Were
+## 0.004 and 0.020 until the 2026-12-18 review: the boot read as a slipper,
+## where the reference's has a thick sole edge and studs that show.
+SOLE_LIP = 0.007
+SOLE_TOP = 0.024
 SOLE_Z = 0.010
 LEG_SIDES = 16
 
@@ -633,7 +635,7 @@ def build_leg_and_boot(P, J, crotch_ring):
 
 
 def stud(P, c):
-	r, h = 0.010, 0.012
+	r, h = 0.011, 0.014
 	top = [P.v(c + Vector((math.cos(a) * r, math.sin(a) * r, 0.001)), {"foot.l": 1.0}, "stud")
 		for a in (0.0, math.pi * 0.5, math.pi, math.pi * 1.5)]
 	bot = [P.v(c + Vector((math.cos(a) * r * 0.6, math.sin(a) * r * 0.6, -h)), {"foot.l": 1.0}, "stud")
@@ -751,12 +753,15 @@ def build_arm_and_hand(P, J, hole):
 ## back, half thickness).
 PALM = [(0.024, 0.044, 0.020), (0.060, 0.050, 0.019), (0.095, 0.050, 0.015)]
 ## Fingers, index to little: (length of each phalanx, curl per joint in
-## degrees, half width, half thickness).
+## degrees, half width, half thickness). A relaxed hand's curl, more toward
+## the little finger: there are no finger bones, so this is the hand in every
+## clip. The first cut (10-28 degrees) read as an open claw beside the hip
+## (2026-12-18 review).
 FINGERS = [
-	((0.042, 0.027, 0.023), (10, 20, 14), 0.0115, 0.0105),
-	((0.046, 0.030, 0.025), (12, 22, 16), 0.0120, 0.0105),
-	((0.043, 0.028, 0.024), (14, 24, 18), 0.0115, 0.0100),
-	((0.034, 0.022, 0.020), (18, 28, 20), 0.0100, 0.0090),
+	((0.042, 0.027, 0.023), (24, 38, 24), 0.0115, 0.0105),
+	((0.046, 0.030, 0.025), (28, 42, 26), 0.0120, 0.0105),
+	((0.043, 0.028, 0.024), (32, 46, 28), 0.0115, 0.0100),
+	((0.034, 0.022, 0.020), (36, 50, 30), 0.0100, 0.0090),
 ]
 THUMB = ((0.034, 0.030, 0.026), 0.0125, 0.0115)
 
@@ -886,10 +891,13 @@ def add_patch(P, centre, half_w, half_h, slot, normal_y=-1.0, segments=8, bulge=
 	return ring
 
 
+## The eyes, irises and brows were a size smaller until the 2026-12-18
+## review: at game distance the face read as blank beside the reference's
+## dark eyes and heavy brows.
 EYE = (0.034, 2.034)          # centre (x, z)
-EYE_SIZE = (0.0155, 0.0060)
-IRIS_SIZE = (0.0060, 0.0052)
-BROW = (0.036, 2.054, 0.020, 0.0045)
+EYE_SIZE = (0.0170, 0.0072)
+IRIS_SIZE = (0.0074, 0.0064)
+BROW = (0.036, 2.055, 0.021, 0.0062)
 MOUTH = (0.0, 1.945, 0.022, 0.0030)
 
 
@@ -1006,9 +1014,11 @@ def build_hair(H, P, trunk):
 			if p.z < 2.108 or (c + k) % 2 or c == 0:
 				continue
 			out = Vector((p.x, p.y - 0.008, p.z - 2.04)).normalized()
-			tip_dir = (out + Vector((0.0, 0.35, 0.25))).normalized()
-			h = 0.009 + 0.005 * ((c * 7 + k * 3) % 3) / 2.0
-			r = 0.016
+			# Swept back and low: taller, narrower ones stood up like thorns
+			# (2026-12-18 review); the reference's crop is textured, not spiked.
+			tip_dir = (out + Vector((0.0, 0.70, 0.15))).normalized()
+			h = 0.006 + 0.004 * ((c * 7 + k * 3) % 3) / 2.0
+			r = 0.020
 			side = out.cross(Vector((0.0, 0.0, 1.0)))
 			side = side.normalized() if side.length > 1e-6 else Vector((1.0, 0.0, 0.0))
 			fwd = side.cross(out).normalized()

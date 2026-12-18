@@ -25,7 +25,6 @@ Exit code 1 (headless) if --max-depth=<m> is given and any clip passes it.
 import json
 import math
 import os
-import struct
 import sys
 from collections import defaultdict
 
@@ -96,18 +95,20 @@ def winding(points, tris_xyz):
 
 
 def measure(co, test, body, dom):
-	"""(worst depth, where), vertices over TOUCH, vertices over BAD."""
-	bvh = BVHTree.FromPolygons(co, body, all_triangles=True)
+	"""(worst depth, where), vertices over TOUCH, vertices over BAD. co: a
+	list of Vectors or an (N, 3) array."""
+	arr = co if isinstance(co, np.ndarray) else np.array([tuple(v) for v in co])
+	bvh = BVHTree.FromPolygons(arr.tolist(), body, all_triangles=True)
 	near = []
 	for i in test:
-		hit = bvh.find_nearest(co[i], SEARCH)
-		if hit[0] is not None and (co[i] - hit[0]).dot(hit[1]) < 0.0:
+		p = Vector(arr[i])
+		hit = bvh.find_nearest(p, SEARCH)
+		if hit[0] is not None and (p - hit[0]).dot(hit[1]) < 0.0:
 			near.append((i, hit))
 	worst = (0.0, "")
 	touching = bad = 0
 	if not near:
 		return worst, 0, 0
-	arr = np.array([tuple(v) for v in co])
 	tris_xyz = arr[np.array(body)]
 	w = winding(arr[[i for i, _ in near]], tris_xyz)
 	for (i, (loc, normal, face, dist)), wn in zip(near, w):
@@ -227,7 +228,9 @@ def posed(argv):
 			max_depth = float(a.split("=")[1])
 	meta = json.load(open(os.path.join(root, "mesh.json")))
 	rest = [Vector(p) for p in meta["rest"]]
-	tris = [tuple(t) for t in meta["tris"]]
+	# Godot's front faces wind clockwise, Blender's counter-clockwise: turned
+	# round so the normals face out.
+	tris = [(t[0], t[2], t[1]) for t in meta["tris"]]
 	arm_w = meta["arm_w"]
 	dom = meta["dom"]
 	shoulders = {k: Vector(v) for k, v in meta["shoulders"].items()}
@@ -240,8 +243,7 @@ def posed(argv):
 		count = len(data) // (n * 12)
 		r = {"worst": (0.0, ""), "frames": 0, "touch_frames": 0, "bad_frames": 0}
 		for f in range(count):
-			vals = struct.unpack_from("<%df" % (n * 3), data, f * n * 12)
-			co = [Vector(vals[k * 3:k * 3 + 3]) for k in range(n)]
+			co = np.frombuffer(data, dtype="<f4", count=n * 3, offset=f * n * 12).reshape(n, 3).astype(float)
 			worst, touching, bad = measure(co, test, body, dom)
 			r["frames"] += 1
 			r["touch_frames"] += 1 if touching else 0

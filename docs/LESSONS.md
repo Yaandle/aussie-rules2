@@ -138,6 +138,11 @@ change should fit them.
   ~3.4 m/s of ground and the jog ~2.7, against 8.4 m/s sprints.
   PlayerAnimation measures each clip and scales cadence to match, capped
   at a realistic steps-per-second, so expect some foot skate at a sprint.
+- **A clip on a new body has to be checked against that body.** Build 9
+  replays 6thbuild's clips on its own trunk and the hands went 15 cm into it
+  (`docs/BUILD9_MODEL.md`, "Arm clearance"). Measure the skinned mesh, in
+  between keys too (a run's hand passed through the hip between two clear
+  frames), and on a ball hold keep both hands together.
 - **Move a ragdoll limb with its joint motors, not a pull at its tip.** A
   forearm is jointed to the whole body, so a wrist servo sized for the
   forearm's own 2 kg barely moved it (TackleWrap closed at ~1.5 m/s).

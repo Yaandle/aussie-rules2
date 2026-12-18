@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/arm_clearance.gd" id="1_arm"]
+
+; Dev-only (not on any menu): skins the player's body on the CPU through
+; a set of moves and writes it out for tools/blender/arm_clearance.py. See
+; the script header.
+
+[node name="ArmClearance" type="Node3D"]
+script = ExtResource("1_arm")

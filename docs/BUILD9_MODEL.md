@@ -17,7 +17,9 @@ but is **not the default**: Build 8 stays the default until the user picks.
 | Source file | `assets/blender/9thbuild.blend` (rebuilt by the two scripts below; hand edits get overwritten) |
 | Step 1: proportion guide, reference planes, rig | `tools/blender/build_9thbuild_rig.py` |
 | Step 2: the mesh, weights and kit | `tools/blender/build_9thbuild_mesh.py` |
+| Step 3: the arms kept out of the body in every clip | `tools/blender/fix_9thbuild_arm_clearance.py` |
 | Checks (topology, symmetry, weights, deformation over every clip) | `tools/blender/build_9thbuild_check.py` |
+| Arms inside the body: per clip, or as the game shows them | `tools/blender/arm_clearance.py`, `scenes/dev/arm_clearance.tscn` |
 | Review renders (ortho panels at the reference's scale, close-ups, pose sheet) | `tools/blender/render_9thbuild_review.py` |
 | Silhouette score against the reference | `tools/blender/compare_reference.py` (plain Python: Pillow, numpy, scipy) |
 | Export | `tools/blender/export_build.py` (shared with Builds 7 and 8) -> `assets/characters/9thbuild.glb` |
@@ -28,6 +30,7 @@ Rebuild from nothing (Blender 5.2, `F:\blender\blender.exe`):
 
     blender --background --python tools/blender/build_9thbuild_rig.py
     blender assets/blender/9thbuild.blend --background --python tools/blender/build_9thbuild_mesh.py
+    blender assets/blender/9thbuild.blend --background --python tools/blender/fix_9thbuild_arm_clearance.py -- --save
     blender assets/blender/9thbuild.blend --background --python tools/blender/build_9thbuild_check.py
     blender assets/blender/9thbuild.blend --background --python tools/blender/export_build.py
 
@@ -130,16 +133,64 @@ halves stay in the hidden "Modelling" collection.
   (`docs/MOTOR_CONTROL_AUDIT.md` section 13, `push_ladder` baseline). A
   tackle's own fall is unchanged.
 
+## Arm clearance (2026-12-18)
+
+The user, running Build 9 in game: the hands and arms went in and through
+the body. Measured (`arm_clearance.py`: an arm vertex is inside when the body's
+generalised winding number says so; depth is the distance to the body's
+surface) on the clips and, with `scenes/dev/arm_clearance.tscn`, on the body
+the game actually draws (CPU-skinned, blends and post-passes included):
+
+| | before | after |
+|---|---|---|
+| Game: idle / walk / jog | 67 / 104 / 133 mm, every frame | 0 / 0 / 4.5 mm |
+| Game: sprint / cut / weave | 149-150 mm, 78-100% of frames | see below |
+| Clips, 48 samples a cycle: idle, walk, jog, runs, back-pedal, strafes | 44-150 mm | 0 |
+
+Why: the clips are 6thbuild's, authored for a slimmer trunk, replayed on
+shorter upper arms beside a guernsey that hangs straight over the hips. A
+run's back-swing put the hand 15 cm into the back; idle held the hands 4 cm
+into the hips.
+
+The fix is in the clips (step 3), only the upper arms' keys:
+
+* The locomotion clips and idle carry the arms 10° further out
+  (`BASE_LIFT_DEG`), the reference's stance; the review renders already
+  opened them 12° to match it (`STANCE` now adds 2°).
+* Whatever is still inside is turned out round the shoulder by the cheapest
+  turn: a swivel about the shoulder-wrist line (the elbow comes off the hip,
+  the hand stays where the clip put it), a fore-aft swing, a twist about the
+  upper arm, then a lift out sideways. Turning by the least angle alone lifted
+  the elbows to shoulder height on the back-swing.
+* Frames holding the ball (palms under 26 cm apart) clear without parting the
+  hands: a swivel, or both arms swung together, at most 30°. Turning each arm
+  its own way had parted the carry's hands from 17 to 56 cm.
+* Smoothed over time, then checked at quarter frames between the keys too: a
+  run's hand passed back through the hip between two clear keyframes (60 mm
+  in the game's sprint after the first pass).
+
+Left: `tackle_held` (the wrestle pose; the body is mostly ragdoll there) still
+has a hand 15 cm into the hip on a few frames, and the short action clips can
+touch for a frame between keys. The kick's drop now holds the ball at the chest
+rather than the belt: the kicking knee comes up into the hands, and that was
+the only way out.
+
+Also from the 2026-12-18 cosmetic review: the fingers curl as a relaxed
+hand (the first cut read as an open claw), the eyes and brows are a size
+bigger, the hair's tufts lie swept back instead of standing like thorns, and
+the boots have a thicker sole edge and studs that show.
+
 ## Not done, and known differences
 
 * Not the default model, and not seen in a match by the user yet
   (`docs/PLAYTEST_CHECKLIST.md`).
 * The head is ~7% narrower than the reference's and the neck reads a little
   long from the front; the face is simple (flat eye and mouth patches).
-* The clips are Build 8's on a refitted skeleton. Hands reach and feet land
-  where the bones put them; a clip whose contact depends on 6thbuild's limb
-  lengths (the ball in the hands of `carry`, a foot on the ball in `kick`)
-  may be off by a few centimetres and has not been re-authored.
+* The clips are Build 8's on a refitted skeleton, with the upper arms
+  re-keyed to clear the body (above). Hands reach and feet land where the
+  bones put them; a clip whose contact depends on 6thbuild's limb lengths (a
+  foot on the ball in `kick`) may be off by a few centimetres and has not been
+  re-authored.
 * The loose guernsey hem squares off over the thighs when seated (as Build
   8's does).
 * The brief's "sculpt mode" refinement is done as parametric pushes in the
