@@ -1925,6 +1925,23 @@ const MARK_HOLD_DURATION := 5.0         # s
 # player on mark".
 const MARK_RETREAT_DISTANCE := 7.5      # m, unplaytested feel guess
 const MARK_RETREAT_SPEED := 4.0         # m/s — a deliberate walk back
+## The walk-back keeps the run's momentum (2026-12-19, Build 9 brief: "a player
+## sprinting at full speed should not instantly change direction"). It used to
+## set the backward walk on the frame of the take: a Y mark at 8.4 m/s was
+## walking back at 1.9 m/s half a second later and had run 0.0 m past the mark
+## (scenes/dev/mark_style_check.tscn). Now the run brakes out first at
+## MARK_RETREAT_BRAKE (the player still facing the way he ran, so the braking
+## posture plays), a leap keeps its pace in the air (AIR_ACCELERATION), then
+## he turns to face goal and backs away at BACKPEDAL_ACCELERATION, easing to a
+## stop on the spot. Running on past the mark adds to the walk-back, up to
+## MARK_RETREAT_MAX_EXTRA, so the kicker still ends MARK_RETREAT_DISTANCE behind
+## it. He faces the run until he's under MARK_RETREAT_FACE_RUN_SPEED. A sprint
+## mark costs about a second more before the kick. Unplaytested feel guesses;
+## false = the old one-frame reversal.
+const MARK_RETREAT_BRAKE_OUT := true
+const MARK_RETREAT_BRAKE := 8.0          # m/s^2: 8.4 m/s to a stop in ~1 s, ~4.4 m
+const MARK_RETREAT_MAX_EXTRA := 3.0      # m
+const MARK_RETREAT_FACE_RUN_SPEED := 2.5 # m/s
 
 # The set shot routine (playtest 2026-10-27): "the player should come back
 # a little bit further from the mark and ... do a small walk up before

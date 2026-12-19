@@ -897,6 +897,9 @@ func _update_locomotion(delta: float) -> void:
 	# retired at the intended rate rather than by measured displacement,
 	# so being blocked by the fence or another body can't leave the
 	# retreat running forever.
+	if _mark_retreat_remaining > 0.0 and Tuning.MARK_RETREAT_BRAKE_OUT:
+		_step_mark_retreat(delta)
+		return
 	if _mark_retreat_remaining > 0.0:
 		_mark_retreat_remaining = maxf(0.0,
 			_mark_retreat_remaining - Tuning.MARK_RETREAT_SPEED * delta)
@@ -4172,8 +4175,50 @@ func _begin_mark_retreat() -> void:
 	# var's own comment just above. _update_facing() turns the body toward
 	# _heading every frame regardless of which branch of _update_locomotion
 	# is actually driving the feet, so this is the one line that needs to
-	# change for the retreat to turn and look at goal.
-	_heading = -_mark_retreat_dir
+	# change for the retreat to turn and look at goal. With the brake-out
+	# (Tuning.MARK_RETREAT_BRAKE_OUT) _step_mark_retreat turns it once the
+	# run has braked out instead.
+	if not Tuning.MARK_RETREAT_BRAKE_OUT:
+		_heading = -_mark_retreat_dir
+
+
+## One tick of the walk-back with the run's momentum kept (Tuning's
+## MARK_RETREAT_BRAKE_OUT): velocity goes toward the walk-back's own, braking
+## at MARK_RETREAT_BRAKE while the run still carries him on (or sideways),
+## then backing away at BACKPEDAL_ACCELERATION; off the ground only
+## AIR_ACCELERATION, so a leap lands with its pace. Distance is retired at the
+## commanded velocity along the line (never the measured displacement, so a
+## fence can't hold it open), and running on past the mark adds to it, up to
+## MARK_RETREAT_MAX_EXTRA. Near the end the walk eases off (v^2 = 2ad) rather
+## than stopping dead. He faces the run while it carries him, then the goal.
+func _step_mark_retreat(delta: float) -> void:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var back_speed := minf(Tuning.MARK_RETREAT_SPEED,
+		sqrt(2.0 * Tuning.BACKPEDAL_ACCELERATION * maxf(_mark_retreat_remaining, 0.0)))
+	var target := _mark_retreat_dir * back_speed
+	var going_back := flat.dot(_mark_retreat_dir)
+	var rate := Tuning.BACKPEDAL_ACCELERATION
+	if not is_on_floor():
+		rate = Tuning.AIR_ACCELERATION
+	elif going_back < 0.0 or (flat - _mark_retreat_dir * going_back).length() > 0.5:
+		rate = Tuning.MARK_RETREAT_BRAKE
+	flat = flat.move_toward(target, rate * delta)
+	velocity.x = flat.x
+	velocity.z = flat.z
+	_speed = flat.length()
+	_mark_retreat_remaining = minf(_mark_retreat_remaining - flat.dot(_mark_retreat_dir) * delta,
+		Tuning.MARK_RETREAT_DISTANCE + Tuning.MARK_RETREAT_MAX_EXTRA)
+	if _speed > Tuning.MARK_RETREAT_FACE_RUN_SPEED and flat.dot(_mark_retreat_dir) < 0.5 * _speed:
+		_heading = flat / _speed
+	else:
+		_heading = -_mark_retreat_dir
+	if _mark_retreat_remaining <= 0.01:
+		# Same reason as the old branch: a velocity left in `velocity` on the
+		# last frame would turn _heading back down the line next frame.
+		_mark_retreat_remaining = 0.0
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_speed = 0.0
 
 
 ## The line of the mark at `mark`: the flat unit direction from the centre
