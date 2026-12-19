@@ -773,6 +773,7 @@ func _physics_process(delta: float) -> void:
 		_ragdoll.step(delta)
 	_push_rigid_bodies()
 	_react_to_body_contact(pre_slide, delta)
+	_exchange_contact_momentum(pre_slide)
 	_shoulder_push()
 	_contain_to_field()
 
@@ -1390,6 +1391,89 @@ func _react_to_body_contact(pre_slide: Vector3, delta: float) -> void:
 		_contact_react_cooldown = Tuning.BODY_CONTACT_REACT_COOLDOWN
 		other._contact_react_cooldown = Tuning.BODY_CONTACT_REACT_COOLDOWN
 		return
+
+
+## Two capsules meeting hard trade momentum (Tuning's "Contact momentum"):
+## move_and_slide has just taken all of `pre_slide` that went into the other
+## player out of this one, as if they were a wall. Along the line between
+## them the contact is perfectly inelastic: the pair leaves at
+## u = (m1·v1n + m2·v2n) / (m1 + m2). This body gets u back along that line
+## (the slide's sideways part stands), so locomotion reads its speed on from
+## there instead of from zero; the other takes the change (absorb_contact).
+## A touch under CONTACT_MOMENTUM_MIN_CLOSING moves nobody: this body just
+## keeps pace with one going away. The first player contact only, as the
+## reaction above.
+func _exchange_contact_momentum(pre_slide: Vector3) -> void:
+	if not Tuning.CONTACT_MOMENTUM or _animation == null or not _contact_movable() \
+			or not Tuning.CONTACT_MOMENTUM_MODELS.has(_animation.model_key()):
+		return
+	for i in get_slide_collision_count():
+		var collision := get_slide_collision(i)
+		var other := collision.get_collider() as PlayerController
+		if other == null or other == _ragdoll_partner:
+			continue
+		if not other._contact_movable():
+			return
+		var normal := collision.get_normal()   # from them to me
+		normal.y = 0.0
+		if normal.length_squared() < 0.0001:
+			return
+		normal = normal.normalized()
+		var mine := Vector3(pre_slide.x, 0.0, pre_slide.z).dot(normal)
+		var theirs := Vector3(other.velocity.x, 0.0, other.velocity.z).dot(normal)
+		if theirs - mine <= 0.0:
+			return
+		var flat := Vector3(velocity.x, 0.0, velocity.z)
+		var now := flat.dot(normal)
+		if theirs - mine < Tuning.CONTACT_MOMENTUM_MIN_CLOSING:
+			# A touch, not a hit: slide off them as off a moving body,
+			# keeping up with them as far as they're going away (the slide
+			# took everything, as if they stood still: a chaser who
+			# brushed a carrier's back stopped dead the tick after).
+			if theirs < now:
+				flat += normal * (theirs - now)
+		else:
+			var u := (body_mass * mine + other.body_mass * theirs) \
+				/ maxf(body_mass + other.body_mass, 1.0)
+			flat += normal * (u - now)
+			other.absorb_contact(normal * (u - theirs))
+		velocity.x = flat.x
+		velocity.z = flat.z
+		return
+
+
+## Whether a capsule contact can move this body (_exchange_contact_momentum):
+## on its feet and its own, not in a hold, a knockback or frozen on a mark,
+## and not in one of locomotion's committed moves (a dive, a dash, a juke, a
+## walk-back), which set their velocity afresh every tick: a slide dive that
+## clipped a carrier's back pumped him up to 8.2 m/s, a push a tick, and
+## their contacts are the tackle's and the bump's to resolve.
+func _contact_movable() -> bool:
+	return _shove_free() and _frozen_timer <= 0.0 and _slide_dive_timer <= 0.0 \
+		and _bump_dash_timer <= 0.0 and _evade_timer <= 0.0 and _spin_timer <= 0.0 \
+		and _smother_dive_timer <= 0.0 and _intercept_timer <= 0.0 \
+		and _lunge_dash_timer <= 0.0 and _set_shot_run_up_remaining <= 0.0 \
+		and _mark_retreat_remaining <= 0.0
+
+
+## Another player ran into this one (_exchange_contact_momentum): `dv`
+## (world, m/s) is the change of velocity the hit means for this body. As
+## much of it as goes against this body's own run comes out of the run (the
+## legs were driving into the hit and stop); of the rest, the planted feet
+## take CONTACT_MOMENTUM_BRACE into the turf and what's left is a recovery
+## step, braked out at MUSCLE_STEP_BRAKE without touching locomotion's speed.
+func absorb_contact(dv: Vector3) -> void:
+	dv.y = 0.0
+	var size := dv.length()
+	if size < 0.0001:
+		return
+	var along := dv / size
+	var run := Vector3(velocity.x - _step_applied.x, 0.0, velocity.z - _step_applied.z)
+	var against := clampf(-run.dot(along), 0.0, size)
+	velocity += along * against
+	var shove := size - against - (Tuning.CONTACT_MOMENTUM_BRACE if is_on_floor() else 0.0)
+	if shove > 0.0001:
+		on_recovery_step(along * shove)
 
 
 ## Shoulder to shoulder (Tuning's "Shoulder-to-shoulder push"): two

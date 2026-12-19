@@ -127,6 +127,14 @@ change should fit them.
   then the part running into the other capsule is gone. A tackle pressed
   against a stopped carrier read 0 m/s closing and whiffed. Count the
   tackler's committed drive (`PlayerController._tackle_velocity`).
+- **`move_and_slide` treats another player's capsule as a wall.** Any touch,
+  even of a body going away at nearly your speed, zeroes your velocity into
+  it, and locomotion reads its speed back from that velocity. A chaser
+  brushing a carrier stopped dead and re-accelerated from zero, and on a
+  partial ragdoll the hips stopped under a moving trunk (arms at 300 rad/s).
+  Correct it after the slide by the other body's velocity, not just the hit
+  (`_exchange_contact_momentum`), and leave bodies whose velocity is set
+  afresh every tick (dashes, dives) out of it, or they pump momentum in.
 - **Freezing a player's physics process freezes their ragdoll too.**
   Kick-to-kick froze the rival the frame a tutorial step cleared, and the
   tackle is what cleared it. The carrier's ragdoll sat mid-build, standing

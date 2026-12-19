@@ -1376,6 +1376,36 @@ const BUMP_MISS_STUMBLE_STUN := 1.4        # s
 const BODY_CONTACT_REACT_SPEED := 1.5      # m/s
 const BODY_CONTACT_REACT_COOLDOWN := 0.4   # s
 const BODY_CONTACT_HANDS_DOT := 0.6
+# Contact momentum (2026-12-19, PlayerController._exchange_contact_momentum).
+# move_and_slide treats another player's capsule as a wall: whoever runs
+# into someone loses every bit of speed into them in one tick, and
+# locomotion then reads its speed back from that and re-accelerates from
+# nothing. A tackler chasing a jogging carrier went 8.4 -> 0 m/s in one
+# frame, and on a partial ragdoll the kinematic hips stopped dead under a
+# trunk still doing 8.4: the arms whipped at 250-300 rad/s
+# (tackle_style_check, "chase, jog carrier"). On: a contact closing at
+# MIN_CLOSING or more is perfectly inelastic along the line between them,
+# by mass. The runner keeps the pair's common velocity; the other takes the
+# change, first out of their own run into the hit (their legs stop), then
+# less BRACE (m/s: what planted feet take into the turf over a contact,
+# friction's ~8 m/s^2 for ~0.12 s) as a recovery step (MUSCLE_STEP_BRAKE),
+# so a standing player is shoved back by a hard hit and only rocked by a
+# soft one, and a carrier caught from behind is pushed on. What the brace
+# takes the runner loses too, a tick or two later, when they meet again.
+# Anyone ragdolled, in a hold, knocked back, frozen on a mark or in a
+# committed dash or dive is still a wall. Below MIN_CLOSING it's a touch:
+# the toucher slides off as off a moving body, keeping pace with one going
+# away (before, any touch took all the speed into them, as into a wall).
+# Models in MODELS only (Build 9; the tackle sweep's Build 6 baselines stay
+# as they were). Build 9 AI v AI, 6 seeds x 150 s (off_ball_check
+# --model=9thbuild), off -> on: tackles 50 -> 42 (0.37 -> 0.30 a kick; real
+# AFL 0.29-0.30), standing 12% -> 10%, kicks and marks level. Without the
+# brace every shove went in full and packs came apart: 35 tackles (0.24).
+# Unplaytested feel guesses; false = the old dead stop.
+const CONTACT_MOMENTUM := true
+const CONTACT_MOMENTUM_MODELS: Array[String] = ["9thbuild"]
+const CONTACT_MOMENTUM_MIN_CLOSING := 1.0  # m/s
+const CONTACT_MOMENTUM_BRACE := 1.0        # m/s
 
 # Physical contact reactions (2026-11-09, docs/ANIMATION_RAGDOLL_AUDIT.md
 # "Contact on the motor ragdoll"). On a rig that can ragdoll, every knock

@@ -38,7 +38,8 @@ extends Node3D
 ## Switches, all as `-- --name=value`: seconds, seed, flow (0/1:
 ## AIBrain.offball_flow, the off-ball movement of section 4), matchups (0/1:
 ## AIBrain.flow_matchups, man-on-man shadowing), gap / range / zpull / cpull / delay /
-## hbfree / pressr (the flow's own numbers, AIBrain.flow_*), tag (a label
+## hbfree / pressr (the flow's own numbers, AIBrain.flow_*), model (the player
+## model, CharacterProfile.model_id, e.g. 9thbuild), tag (a label
 ## echoed in the line). One line out, `OFF_BALL ...`.
 ##
 ##   Godot_console.exe --headless --path . res://scenes/dev/off_ball_check.tscn --fixed-fps 60 -- --seconds=300 --seed=1
@@ -94,6 +95,9 @@ func _ready() -> void:
 			"hbfree": AIBrain.flow_handball_free = float(kv[1])
 			"pressr": AIBrain.flow_pressure_radius = float(kv[1])
 			"tag": _tag = kv[1]
+			# Which player model every player gets (CharacterProfile;
+			# not saved): the per-model switches only act on their own.
+			"model": CharacterProfile.model_id = kv[1]
 	AIBrain.offball_flow = flow
 	for s: StringName in STATES:
 		_acc[s] = _blank()
