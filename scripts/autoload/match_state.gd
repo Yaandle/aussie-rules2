@@ -52,6 +52,10 @@ var player_names := {}
 
 var quarter := 1
 var clock_running := false
+## This match's quarter length, s. FullGame sets it before reset() (the
+## pregame QUARTER LENGTH card in quick play, Tuning.QUARTER_LENGTH in
+## Career); read it, not the Tuning constant, for anything clock-relative.
+var quarter_length := Tuning.QUARTER_LENGTH
 var seconds_remaining := Tuning.QUARTER_LENGTH
 
 var possession: Tuning.Team = Tuning.Team.NONE:
@@ -181,7 +185,7 @@ func reset() -> void:
 	player_stats = {}
 	player_names = {}
 	quarter = 1
-	seconds_remaining = Tuning.QUARTER_LENGTH
+	seconds_remaining = quarter_length
 	clock_running = false
 	possession = Tuning.Team.NONE
 	score_changed.emit(Tuning.Team.HOME)
@@ -194,7 +198,7 @@ func reset() -> void:
 ## `reset()` (a whole new match) does that.
 func start_quarter(number: int) -> void:
 	quarter = number
-	seconds_remaining = Tuning.QUARTER_LENGTH
+	seconds_remaining = quarter_length
 	clock_running = false
 	quarter_changed.emit(quarter)
 	clock_changed.emit(seconds_remaining)

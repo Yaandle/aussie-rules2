@@ -137,6 +137,11 @@ var _switch_marker: SwitchTargetMarker
 func _ready() -> void:
 	GameState.mode = GameState.Mode.FULL_GAME
 	PlayerAnimation.lod_enabled = true   # far players animate at a lower rate
+	# Quarter length before reset(), which starts the clock from it: the
+	# pregame QUARTER LENGTH card in quick play, the fixed Tuning length in
+	# Career (career_pregame_screen.gd has no such card).
+	MatchState.quarter_length = Tuning.QUARTER_LENGTH if GameState.career_active \
+		else Settings.quarter_length_seconds()
 	MatchState.reset()
 
 	_field.scored.connect(_on_scored)
@@ -441,6 +446,7 @@ func _spawn_teams() -> void:
 		_apply_career_rosters()
 	else:
 		_apply_character_profile(human_idx)
+		_apply_quick_opposition()
 
 	for player in _home_players + _away_players:
 		player.field_ball_up_called.connect(_on_field_ball_up)
@@ -475,6 +481,23 @@ func _apply_character_profile(start_idx: int) -> void:
 		_apply_stats(_home_players[i], CharacterProfile.speed, CharacterProfile.agility,
 			CharacterProfile.kick_power, CharacterProfile.kick_accuracy, CharacterProfile.height,
 			CharacterProfile.jump)
+
+
+## Quick play only: the opposition at the pregame DIFFICULTY
+## (Settings.quick_difficulty). Every AWAY player gets his own random draw of
+## the attributes (RosterGenerator.difficulty_squad(), seeded off the club and
+## the difficulty, so it's the side the SIDE SELECT squad table showed).
+## Before this AWAY always played on the Tuning defaults. Only the attributes
+## change: the AI's decisions and tactics are the same at every difficulty
+## (that's the Deep-Q stage to come).
+func _apply_quick_opposition() -> void:
+	var squad := RosterGenerator.difficulty_squad(Settings.quick_away_name(),
+		Settings.quick_difficulty)
+	for i in mini(_away_players.size(), squad.size()):
+		var entry := squad[i]
+		_apply_stats(_away_players[i], float(entry["speed"]), float(entry["agility"]),
+			float(entry["kick_power"]), float(entry["kick_accuracy"]), float(entry["height"]),
+			float(entry["jump"]))
 
 
 ## Career matches: every player plays to their own roster entry's

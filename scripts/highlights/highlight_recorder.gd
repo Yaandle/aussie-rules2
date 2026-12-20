@@ -541,7 +541,7 @@ const TIME_CONVENTION := "quarter_elapsed_s and game_clock count UP from 0 at th
 ## `event_counts` has those, so the two can be told apart.
 func _full_time_stats() -> Dictionary:
 	var out := {"source": "MatchState (the FULL TIME screen)", "quarter": MatchState.quarter,
-		"quarter_length_s": Tuning.QUARTER_LENGTH}
+		"quarter_length_s": MatchState.quarter_length}
 	for side: String in ["home", "away"]:
 		var team := Tuning.Team.HOME if side == "home" else Tuning.Team.AWAY
 		out[side] = {"name": team_name(team), "goals": int(MatchState.goals[team]),
@@ -1051,13 +1051,13 @@ func _new_moment(type: String, t_event: float, score: float, players: Array, rol
 		focus.append(_players.find(p))
 	var now := _scoreline(MatchState.goals, MatchState.behinds,
 		{Tuning.Team.HOME: MatchState.points(Tuning.Team.HOME), Tuning.Team.AWAY: MatchState.points(Tuning.Team.AWAY)})
-	var elapsed := Tuning.QUARTER_LENGTH - clampf(MatchState.seconds_remaining, 0.0, Tuning.QUARTER_LENGTH)
+	var elapsed := MatchState.quarter_length - clampf(MatchState.seconds_remaining, 0.0, MatchState.quarter_length)
 	var moment := {
 		"id": _next_id, "type": type, "label": String(spec.label),
 		"_t_event": t_event, "lead": float(spec.lead), "out": float(spec.out),
 		"highlight_score": snappedf(total, 0.1), "human": involves_human,
 		"quarter": MatchState.quarter, "quarter_elapsed_s": snappedf(elapsed, 0.1),
-		"match_time_s": snappedf((MatchState.quarter - 1) * Tuning.QUARTER_LENGTH + elapsed, 0.1),
+		"match_time_s": snappedf((MatchState.quarter - 1) * MatchState.quarter_length + elapsed, 0.1),
 		"players": player_rows, "focus": focus, "facts": facts,
 		"attack_dir": 1.0 if players.is_empty() or players[0] == null 			or (players[0] as PlayerController).team == Tuning.Team.HOME else -1.0,
 		"score_before": now, "score_after": now, "keep": false,

@@ -171,7 +171,7 @@ func export_moments(moments: Array[Dictionary], match_info: Dictionary, options 
 		"match": match_doc,
 		"exported_at": Time.get_datetime_string_from_system(),
 		"time_convention": HighlightRecorder.TIME_CONVENTION,
-		"quarter_length_s": Tuning.QUARTER_LENGTH,
+		"quarter_length_s": MatchState.quarter_length,
 		"output": {
 			"folder": folder,
 			"video": "MJPEG AVI, %d fps, %s" % [fps, " and ".join(shapes)] if clips else "no separate clips (in highlight.mp4)",
@@ -210,7 +210,7 @@ func export_moments(moments: Array[Dictionary], match_info: Dictionary, options 
 static func _row(moment: Dictionary, rank: int, files: Dictionary, camera: String, written: int) -> Dictionary:
 	var clip: ReplayClip = moment.clip
 	var elapsed := float(moment.quarter_elapsed_s)
-	var left := maxf(0.0, Tuning.QUARTER_LENGTH - elapsed)
+	var left := maxf(0.0, MatchState.quarter_length - elapsed)
 	var row := {
 		"id": moment.id, "rank": rank, "type": moment.type, "label": moment.label,
 		"caption": moment.caption,
