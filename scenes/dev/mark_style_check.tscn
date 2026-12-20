@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/mark_style_check.gd" id="1_check"]
+
+; Dev-only headless check: A (safe) and Y (aggressive) marks on the same delivery. See the script header.
+
+[node name="MarkStyleCheck" type="Node3D"]
+script = ExtResource("1_check")

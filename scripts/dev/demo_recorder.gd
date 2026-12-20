@@ -204,7 +204,13 @@ func _ready() -> void:
 	var demo := "marking"
 	var ground := ""
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("demo="):
+		if arg.begins_with("take="):
+			_mlp_take = int(arg.trim_prefix("take="))
+		elif arg.begins_with("h="):
+			_mlp_height = float(arg.trim_prefix("h="))
+		elif arg.begins_with("run="):
+			_mlp_run = float(arg.trim_prefix("run="))
+		elif arg.begins_with("demo="):
 			demo = arg.trim_prefix("demo=")
 		elif arg.begins_with("field="):
 			ground = arg.trim_prefix("field=")
@@ -225,6 +231,8 @@ func _ready() -> void:
 	match demo:
 		"marking":
 			_stage_marking()
+		"mlp":
+			_stage_mlp()
 		"tackling":
 			_stage_tackling()
 		"ruck":
@@ -380,6 +388,77 @@ func _on_mark_caught(tier: Tuning.Action, legal: bool, player: PlayerController)
 	print("demo_recorder: %s marked it (%s, legal %s) at %.2f s" % [
 		"the marker" if player == _player_b() else "the opponent",
 		Tuning.Action.keys()[tier], legal, _time - LEAD_IN])
+
+
+## The MLP video's clips (user brief 2026-12-15), one take per run, picked by
+## `take=`: 1 an aggressive mark with nobody near it, normal speed, no cue;
+## 2 the same mark in slow motion with the cue letter and ring; 3 a running mark
+## from behind at a fast run, no cue; 4 the same running mark with the cue.
+## Run at --fixed-fps 60, not 30: the viewer's scripted Running press has a
+## window of about 20 ms and samples once a frame, so at 30 fps it can step over
+## it and the runner never marks (the stock `marking` demo's running take does
+## exactly that). Normal-speed clips are then every second frame at 30 fps.
+## Slow motion raises the physics tick rate by the factor the clock is slowed, so
+## every frame is still one tick; the printed result shows whether the mark still
+## comes out the same as take 1.
+## The run writes take.json beside the frames: the first and last frame of the
+## take, for the clip tool to cut the ground-loading frames before it.
+var _mlp_take := 1
+## `run=` overrides a take's run-up speed (m/s); 0 keeps the take's own.
+var _mlp_run := 0.0
+## `h=` overrides a take's ball height at the hands (m); 0 keeps the take's own.
+var _mlp_height := 0.0
+var _mlp_first_frame := 0
+
+const MLP_TAKES := {
+	1: {"tier": 3, "run": 2.5, "height": 2.45, "cue": false, "scale": 1.0, "behind": false, "len": 2.7},
+	2: {"tier": 3, "run": 2.5, "height": 2.45, "cue": true, "scale": 0.5, "behind": false, "len": 2.7},
+	3: {"tier": 2, "run": 7.0, "height": 1.7, "cue": false, "scale": 1.0, "behind": true, "len": 2.7},
+	4: {"tier": 2, "run": 7.0, "height": 1.7, "cue": true, "scale": 1.0, "behind": true, "len": 2.7},
+}
+
+
+func _stage_mlp() -> void:
+	var take: Dictionary = MLP_TAKES[_mlp_take]
+	var scale: float = take["scale"]
+	if scale < 1.0:
+		Engine.physics_ticks_per_second = int(round(60.0 / scale))
+		Engine.time_scale = scale
+	_viewer.set("_mark_cue_source", Tuning.MARK_CUE_SOURCE)
+	_viewer.set("_mark_show_ring", take["cue"])
+	_viewer.set("_mark_show_letter", take["cue"])
+	_at(LEAD_IN, func() -> void:
+		_viewer.set("_mark_run_speed", _mlp_run if _mlp_run > 0.0 else take["run"])
+		_viewer.set("_mark_height", _mlp_height if _mlp_height > 0.0 else take["height"])
+		_viewer.set("_mark_contested", false)
+		_viewer.call("_launch_mark_preview", take["tier"])
+		for player: PlayerController in [_player_a(), _player_b()]:
+			if not player.mark_caught.is_connected(_on_mark_caught):
+				player.mark_caught.connect(_on_mark_caught.bind(player))
+		_player_b().mark_missed.connect(func(tier: Tuning.Action) -> void:
+			print("demo_recorder: the marker missed (%s) at %.2f s" % [Tuning.Action.keys()[tier], _time - LEAD_IN]))
+		_mlp_first_frame = Engine.get_frames_drawn()
+		_cut_to(_mark_behind_shot if take["behind"] else _mark_side_shot))
+	_at(LEAD_IN + float(take["len"]), func() -> void:
+		var movie := Engine.get_write_movie_path()
+		if movie != "":
+			var file := FileAccess.open(movie.get_base_dir().path_join("take.json"), FileAccess.WRITE)
+			file.store_string(JSON.stringify({"first": _mlp_first_frame, "last": Engine.get_frames_drawn(), "take": _mlp_take})))
+
+
+## Low and to the marker's left, a little ahead, looking up the leap.
+func _mark_side_shot() -> Array:
+	var b := _player_b()
+	var focus := Vector3(b.global_position.x, 1.9, b.global_position.z - 0.5)
+	return [focus + Vector3(-4.2, -0.5, -1.4), focus]
+
+
+## Behind the runner and a little to the right, eased after them, so the run is
+## what fills the frame and the mark lands in front of the lens.
+func _mark_behind_shot() -> Array:
+	var b := _player_b()
+	var focus := Vector3(b.global_position.x, 1.3, b.global_position.z - 2.5)
+	return [Vector3(b.global_position.x + 0.9, 2.1, b.global_position.z + 4.6), focus]
 
 
 ## Beside B, from their left and a little in front, following them in. The

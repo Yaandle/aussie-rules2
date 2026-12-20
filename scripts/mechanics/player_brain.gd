@@ -187,6 +187,17 @@ func wants_shepherd() -> bool:
 	return false
 
 
+## Where the body should face while the feet do something else, a direction on
+## the ground, or Vector3.ZERO for "face the way it moves" (the default, and
+## every human's: a stick turns the body its own way). AIBrain's off-ball flow
+## (Tuning.AI_OFFBALL_FLOW) asks for it for a player holding or shadowing a man
+## at a walk, who should be reading the play, not facing wherever his last
+## step happened to point him. PlayerController._update_facing reads it, and
+## only while the body is neither in an action, a ragdoll nor on the mark.
+func look_direction(_controller: PlayerController) -> Vector3:
+	return Vector3.ZERO
+
+
 ## Edge-triggered: true for the one frame a set shot for goal should be
 ## lined up (within Tuning.GOAL_SET_SHOT_MAX_DISTANCE of goal, still under
 ## mark/free-kick protection) — see PlayerController._update_charge. AI has

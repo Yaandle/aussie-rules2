@@ -79,6 +79,17 @@ const GOAL_POST_HEIGHT := 10.0         # Aussie Rules minimum is 6m; Aussie Rule
 const BEHIND_POST_HEIGHT := 6.0        # Aussie Rules minimum is 3m
 const GOAL_SQUARE_DEPTH := 9.0
 const CENTRE_SQUARE_SIZE := 50.0
+# The centre-square law (docs/RULES_REFERENCE.md section 3): from the moment the
+# teams are set for a centre bounce until the umpire throws the ball up, only the
+# four on-ballers a side (roster indices 0 to 3: the ruck, the centre and the two
+# rovers, who stand on the ring or in the contest) may be inside the square;
+# everyone else stays outside its line. The AI holds the slot it was placed on
+# (AIBrain.centre_hold) and FullGame puts back a body that gets inside anyway
+# (the human's walk, a shove). Playtest 2026-12-15: "the other players on the
+# field should not go inside the LARGE centre square until the ball is thrown
+# up". false is the old behaviour: placed outside, then free to go.
+const CENTRE_SQUARE_CLOSED := true
+const CENTRE_SQUARE_ON_BALLERS := 4
 const CENTRE_CIRCLE_OUTER := 5.0       # 10m diameter
 const CENTRE_CIRCLE_INNER := 1.5       # 3m diameter
 # The 50m arc. P1's SCORING_ARC_RADIUS was 40 in its compressed units and
@@ -698,6 +709,28 @@ const CAM_AUTO_BALL_MIN_DIST := 8.0        # m; a ball coming down nearer isn't 
 const CAM_AUTO_BALL_MAX_ANGLE := 100.0     # deg; nor one coming down behind the view
 const CAM_AUTO_BALL_WEIGHT := 0.7          # share of the look a ball in the air takes
 const CAM_STEER_RELOCK_ANGLE := 35.0       # deg the move stick turns before it re-reads the camera
+
+## The target-seeking automatic view (2026-12-17 playtest: "in 3rd person I'm
+## always turning the camera with the right stick"; BroadcastCamera's
+## _auto_view_target). The player sits in line between the lens and what it
+## looks at: the goal mouth he attacks while he has the ball, the ball (where
+## it comes down, in the air) the rest of the time, at a walk or standing too.
+## A two-stage spring: the aim eases onto the target (CAM_AUTO_TARGET_AIM_TIME)
+## and the yaw follows the aim critically damped, so a 90 degree change settles
+## inside 10 degrees in about 0.9 s with no overshoot and no jerk at the start.
+## false = the 2026-11-25 run-heading view and its numbers above, exactly.
+## All unplaytested feel guesses.
+const CAM_AUTO_TARGET := true
+const CAM_AUTO_TARGET_RETURN_DELAY := 0.5  # s after the last look before it comes back (was 1.6)
+const CAM_AUTO_TARGET_BLEND_TIME := 0.4    # s to blend fully back in (smoothstep)
+const CAM_AUTO_TARGET_OMEGA := 9.0         # rad/s yaw spring stiffness (critically damped)
+const CAM_AUTO_TARGET_AIM_TIME := 0.1      # s time constant easing the aim onto a new target (no snap)
+const CAM_AUTO_TARGET_MAX_SPEED := 180.0   # deg/s cap on the swing (a turnover behind: ~1.4 s, never a cut)
+const CAM_AUTO_TARGET_MAX_ACCEL := 460.0   # deg/s^2 cap on how hard it starts and stops (the lens orbits ~9 m out)
+const CAM_AUTO_TARGET_DEAD_ZONE := 2.0     # deg of target bearing the view ignores
+const CAM_AUTO_TARGET_HOLD := 0.35         # s he must have (or have lost) the ball before the view switches target
+const CAM_AUTO_TARGET_NEAR := Vector2(3.0, 7.0)  # m; target nearer than x: its bearing is ignored, by y fully used
+const CAM_AUTO_LEASH := 0.06               # 1/m: yaw rate from (view x velocity).y; only ever turns toward the target
 const CAM_VEL_SMOOTH_RATE := 4.0           # 1/s low-pass on the target's velocity
 const CAM_FOCUS_SMOOTH_TIME := 0.22        # s, focus spring across the ground
 const CAM_FOCUS_SMOOTH_TIME_Y := 0.45      # s, and up and down
@@ -934,6 +967,25 @@ const TACKLE_LUNGE_DASH_DURATION := 0.25     # s, unplaytested feel guess
 # decides whether it holds (TACKLE_LUNGE_BREAK_P), so a chase from behind
 # still mostly breaks. Outside it, the dash and the gate are unchanged.
 const TACKLE_LUNGE_SURE_RANGE := 1.4         # m (= TACKLE_RADIUS), unplaytested feel guess
+
+# The human's tackle press (2026-12-17, playtest: "the player I control just
+# doesn't tackle when I press"; scenes/dev/tackle_press_check.tscn). A B tap
+# only tackled on the frames B was still held with the carrier already inside
+# TACKLE_RADIUS, and its buffer was spent the frame after the press whatever the
+# range, so a tap a beat early, or during a stun or another action, came to
+# nothing; X kept its press for INPUT_BUFFER_WINDOW and lost it to any block
+# longer than that. Now a human's B or X press is the tackler's (PlayerController
+# _slide_press / _lunge_press): it waits out a block (stun, an action, a
+# cooldown, a dive or dash under way) for up to TACKLE_PRESS_BLOCK_HOLD, then
+# stays live for TACKLE_PRESS_BUFFER for a carrier to come into reach, and fires
+# the moment both are true. Nothing about whether a tackle lands or holds
+# changes, and the AI's tackling is untouched (its wants_tackle is a fresh
+# decision every frame). A free kick or 50 against still only comes from the
+# press itself, never from a press that waited.
+## false = the old press handling, exactly (dev comparisons, or if it feels sticky).
+const TACKLE_PRESS_KEEP := true
+const TACKLE_PRESS_BUFFER := 0.15        # s, unplaytested feel guess
+const TACKLE_PRESS_BLOCK_HOLD := 0.4     # s, unplaytested feel guess
 
 # ── B off the ball: the contest bump ───────────────────────────────────
 # Playtest 2026-10-30: "B should work more and act more like a bump in free
@@ -1324,6 +1376,36 @@ const BUMP_MISS_STUMBLE_STUN := 1.4        # s
 const BODY_CONTACT_REACT_SPEED := 1.5      # m/s
 const BODY_CONTACT_REACT_COOLDOWN := 0.4   # s
 const BODY_CONTACT_HANDS_DOT := 0.6
+# Contact momentum (2026-12-19, PlayerController._exchange_contact_momentum).
+# move_and_slide treats another player's capsule as a wall: whoever runs
+# into someone loses every bit of speed into them in one tick, and
+# locomotion then reads its speed back from that and re-accelerates from
+# nothing. A tackler chasing a jogging carrier went 8.4 -> 0 m/s in one
+# frame, and on a partial ragdoll the kinematic hips stopped dead under a
+# trunk still doing 8.4: the arms whipped at 250-300 rad/s
+# (tackle_style_check, "chase, jog carrier"). On: a contact closing at
+# MIN_CLOSING or more is perfectly inelastic along the line between them,
+# by mass. The runner keeps the pair's common velocity; the other takes the
+# change, first out of their own run into the hit (their legs stop), then
+# less BRACE (m/s: what planted feet take into the turf over a contact,
+# friction's ~8 m/s^2 for ~0.12 s) as a recovery step (MUSCLE_STEP_BRAKE),
+# so a standing player is shoved back by a hard hit and only rocked by a
+# soft one, and a carrier caught from behind is pushed on. What the brace
+# takes the runner loses too, a tick or two later, when they meet again.
+# Anyone ragdolled, in a hold, knocked back, frozen on a mark or in a
+# committed dash or dive is still a wall. Below MIN_CLOSING it's a touch:
+# the toucher slides off as off a moving body, keeping pace with one going
+# away (before, any touch took all the speed into them, as into a wall).
+# Models in MODELS only (Build 9; the tackle sweep's Build 6 baselines stay
+# as they were). Build 9 AI v AI, 6 seeds x 150 s (off_ball_check
+# --model=9thbuild), off -> on: tackles 50 -> 42 (0.37 -> 0.30 a kick; real
+# AFL 0.29-0.30), standing 12% -> 10%, kicks and marks level. Without the
+# brace every shove went in full and packs came apart: 35 tackles (0.24).
+# Unplaytested feel guesses; false = the old dead stop.
+const CONTACT_MOMENTUM := true
+const CONTACT_MOMENTUM_MODELS: Array[String] = ["9thbuild"]
+const CONTACT_MOMENTUM_MIN_CLOSING := 1.0  # m/s
+const CONTACT_MOMENTUM_BRACE := 1.0        # m/s
 
 # Physical contact reactions (2026-11-09, docs/ANIMATION_RAGDOLL_AUDIT.md
 # "Contact on the motor ragdoll"). On a rig that can ragdoll, every knock
@@ -1769,6 +1851,11 @@ const FEND_SHOVE_STUN := 0.4          # s
 #  mistimed one is 0.5 s of lost pace.
 # All unplaytested feel guesses.
 const JUKE_ENABLED := true
+## The right-stick flick only jukes or spins while the bump-stance button (LB,
+## `L` on the keyboard) is held, and while it's held with the ball the stick
+## doesn't turn the camera (playtest 2026-12-17: turning the 3rd-person camera
+## with the ball juked by accident). false = the bare flick of 2026-12-09.
+const JUKE_NEEDS_LB := true
 const EVADE_MIN_SPEED := 2.0           # m/s: below this there's no run to cut
 const EVADE_FORWARD_DEAD_DEG := 30.0   # a flick this close to the heading does nothing
 const SPIN_BACK_DEG := 140.0           # a flick this far round from the heading is a spin
@@ -1868,6 +1955,23 @@ const MARK_HOLD_DURATION := 5.0         # s
 # player on mark".
 const MARK_RETREAT_DISTANCE := 7.5      # m, unplaytested feel guess
 const MARK_RETREAT_SPEED := 4.0         # m/s — a deliberate walk back
+## The walk-back keeps the run's momentum (2026-12-19, Build 9 brief: "a player
+## sprinting at full speed should not instantly change direction"). It used to
+## set the backward walk on the frame of the take: a Y mark at 8.4 m/s was
+## walking back at 1.9 m/s half a second later and had run 0.0 m past the mark
+## (scenes/dev/mark_style_check.tscn). Now the run brakes out first at
+## MARK_RETREAT_BRAKE (the player still facing the way he ran, so the braking
+## posture plays), a leap keeps its pace in the air (AIR_ACCELERATION), then
+## he turns to face goal and backs away at BACKPEDAL_ACCELERATION, easing to a
+## stop on the spot. Running on past the mark adds to the walk-back, up to
+## MARK_RETREAT_MAX_EXTRA, so the kicker still ends MARK_RETREAT_DISTANCE behind
+## it. He faces the run until he's under MARK_RETREAT_FACE_RUN_SPEED. A sprint
+## mark costs about a second more before the kick. Unplaytested feel guesses;
+## false = the old one-frame reversal.
+const MARK_RETREAT_BRAKE_OUT := true
+const MARK_RETREAT_BRAKE := 8.0          # m/s^2: 8.4 m/s to a stop in ~1 s, ~4.4 m
+const MARK_RETREAT_MAX_EXTRA := 3.0      # m
+const MARK_RETREAT_FACE_RUN_SPEED := 2.5 # m/s
 
 # The set shot routine (playtest 2026-10-27): "the player should come back
 # a little bit further from the mark and ... do a small walk up before
@@ -2539,6 +2643,93 @@ const AI_LEAD_BEHIND_ALLOWANCE := 3.0
 const AI_LEAD_GAIT := 0.9
 const AI_LEAD_RECHECK := 0.4           # s
 
+# Off-ball flow (2026-12-14, docs/REAL_AFL_REFERENCE.md section 4, measured by
+# scripts/dev/off_ball_check.gd). Until now a player without a job went to his
+# formation slot and stopped: 85% of the defenders in an all-AI match were
+# standing still facing wherever their last step left them, the team's shape
+# did not follow the ball (the mean X of a side against the ball's X had a slope
+# of 0.03), and nobody was within 2 m of an opponent unless he was chasing
+# him. With this on, whoever does not have the ball, is not chasing it and is not
+# a lead runner:
+#  - HOLDS A ZONE THAT FOLLOWS THE BALL: his formation slot pulled
+#    AI_FLOW_ZONE_PULL of the way to the ball (AI_FLOW_CARRIER_PULL when the ball
+#    is in an opponent's hands), so a side's shape shifts with the play instead
+#    of snapping back to the kickoff layout the moment the other team has it.
+#  - KEEPS MOVING: inside AI_FLOW_HOLD_RADIUS of where he should be he paces
+#    across the line to the ball at AI_FLOW_HOLD_GAIT, a sway of
+#    AI_FLOW_HOLD_PERIOD seconds, instead of stopping in the dead zone.
+#  - READS THE PLAY: PlayerBrain.look_direction points the body at the ball
+#    while he is walking (below AI_FLOW_LOOK_SPEED, released again above
+#    AI_FLOW_LOOK_RELEASE_SPEED); a player running somewhere faces where he runs.
+#  - A LOOSE BALL has a second player on it: the second closest teammate,
+#    inside AI_FLOW_FALL_RANGE, goes to the fall of the ball (AI_FLOW_FALL_GAIT)
+#    and stops AI_FLOW_FALL_STOP short of it, for the spill and the crumb.
+#  - PRESSES WITH A BEAT'S DELAY: the nearest defender waits AI_FLOW_PRESS_DELAY
+#    (scaled by the team's reaction_scale, plus or minus a quarter) after a new
+#    carrier takes the ball before he may tackle. Without it a man shadowed at
+#    two metres was tackled the frame the ball arrived: 300 s of an all-AI match
+#    went from 35 kicks and 22 tackles to 4 to 21 kicks and 35 to 49 tackles,
+#    every contest a ball-up and every player in the pack.
+#  - OPEN BEATS FORWARD when a carrier picks a receiver (AI_FLOW_DISPOSAL_W_*):
+#    with a man on every teammate, almost every forward target is covered, and the
+#    old weights threw the ball into them. Retention (the next player to gather a
+#    pass is a teammate) was 70% with the old AI and 54% with the flow; weighting
+#    openness over forwardness brings it to about 60%.
+#  - HANDBALLS ARE FOR PRESSURE: with the team close around the carrier a pass
+#    inside AI_HANDBALL_MAX is almost always a handball, 1.0 to 1.5 of them a
+#    kick against the real 0.5. An unpressured carrier handballs only inside
+#    AI_FLOW_HANDBALL_FREE and kicks past it; a pressured one still handballs
+#    inside AI_HANDBALL_MAX.
+#  - A CARRIER IS PRESSURED ONLY BY A MAN INSIDE AI_FLOW_PRESSURE_RADIUS: a man
+#    shadowing goal-side sits inside AI_PRESSURE_RADIUS (4 m) all the time, so a
+#    marked forward never shot (2.0 shots in 300 s against 3.5) and every carrier
+#    was hurried into a disposal the moment he got the ball.
+#  - MATCHUPS (AI_FLOW_MATCHUPS, OFF): each of those players shadows his opposite
+#    number (TeamFormation.MIRROR_SLOT: full forward against full back, centre
+#    against centre) when that man is within AI_FLOW_MAN_RANGE of the ball,
+#    standing AI_FLOW_MARK_GAP (scaled by the team's press_intensity) on the goal
+#    side of him and following him at his own speed plus AI_FLOW_CATCHUP per
+#    metre of lag; a man far from the ball is left to the zone. It is what real
+#    defenders do and it moves the box score toward the real ratios (handballs
+#    per kick 0.26 to 0.42, real 0.5), but it costs another 5 points of pass
+#    retention and about 0.3 ms a frame, so it waits for a playtest.
+# Measured, all-AI Full Game, six seeds of 300 s each (means), old AI -> flow ->
+# flow with matchups:
+#   off-ball players standing        63%  ->   9%  ->  14%
+#   facing the ball                  33%  ->  85%  ->  86%
+#   within 3 m of an opponent        10%  ->  32%  ->  28%
+#   teammates within 4 / 8 m of him  0.05 / 0.28 -> 0.22 / 0.75 -> 0.26 / 0.91
+#   mean distance to the ball        60 m -> 40 m  ->  38 m
+#   kicks / handballs / marks / tackles  35.5 / 11.0 / 24.2 / 22.0 -> 49.0 / 12.2 / 32.5 / 18.3 -> 41.3 / 16.3 / 24.7 / 21.2
+#   goals + behinds                  3.5  ->  3.5  ->  3.2
+#   pass retention (the next player to gather is a teammate)  70% -> 59% -> 54%
+# The retention cost is the price of a side that stays close to the ball: the old
+# 70% was earned against defenders who stood still 86% of the time, and a kick's
+# first touch is about 10 m from the receiver (a measure of the kicking, not the
+# movement), so with opponents at the fall of every kick more of them gather it.
+# The old behaviour (slot, stop) is AI_OFFBALL_FLOW false. Every number is an
+# unplaytested feel guess (docs/GAME_AUDIT.md section 1 has the whole table).
+# The team Edit press dial and the Career difficulty still scale the press delay
+# and, with matchups, the gap (press_intensity).
+const AI_OFFBALL_FLOW := true
+const AI_FLOW_MATCHUPS := false        # the SHADOWS HIS MAN bullet above; see the note on it
+const AI_FLOW_MARK_GAP := 3.5          # m: goal side of the man
+const AI_FLOW_MAN_RANGE := 45.0        # m: the man must be this near the ball to be shadowed
+const AI_FLOW_CATCHUP := 1.5           # m/s of extra speed per metre behind his spot
+const AI_FLOW_ZONE_PULL := 0.35        # 0..1: slot toward the ball for a player with no man
+const AI_FLOW_CARRIER_PULL := 0.35     # 0..1: the same once the carrier is an opponent
+const AI_FLOW_HOLD_RADIUS := 1.6       # m: inside this of his spot he paces rather than goes
+const AI_FLOW_HOLD_GAIT := 0.30        # about 1.5 m/s
+const AI_FLOW_HOLD_PERIOD := 5.0       # s per sway
+const AI_FLOW_LOOK_SPEED := 2.2        # m/s: face the ball below this
+const AI_FLOW_LOOK_RELEASE_SPEED := 3.2  # m/s: face the heading again above this
+const AI_FLOW_FALL_RANGE := 22.0       # m: the second player goes to a loose ball within this
+const AI_FLOW_FALL_STOP := 5.0         # m: and stops this short of it
+const AI_FLOW_FALL_GAIT := 0.8
+const AI_FLOW_PRESS_DELAY := 0.7       # s a new carrier is left alone by the nearest defender before he tackles
+const AI_FLOW_HANDBALL_FREE := 10.0    # m: an unpressured carrier handballs only inside this
+const AI_FLOW_PRESSURE_RADIUS := 3.0   # m: with the flow a carrier is pressured (hurried into a disposal, shot off) only by a man this close; AI_PRESSURE_RADIUS is 4
+
 ## Off by default, and not to be turned on in real matches without the
 ## user's say-so. On, AIBrain
 ## stops being Safe-only. It leaps (Aggressive) for a contested kick, on
@@ -2911,6 +3102,18 @@ static func speed_for_gait(gait: float) -> float:
 	return remap(g, GAIT_JOG, 1.0, JOG_SPEED, SPRINT_SPEED)
 
 
+## The gait that asks for `speed` m/s: speed_for_gait run backwards, 1.0 at
+## and above SPRINT_SPEED. For a player who has to match another's pace.
+static func gait_for_speed(speed: float) -> float:
+	if speed <= 0.0:
+		return 0.0
+	if speed < WALK_SPEED:
+		return remap(speed, 0.0, WALK_SPEED, 0.0, GAIT_WALK)
+	if speed < JOG_SPEED:
+		return remap(speed, WALK_SPEED, JOG_SPEED, GAIT_WALK, GAIT_JOG)
+	return minf(remap(speed, JOG_SPEED, SPRINT_SPEED, GAIT_JOG, 1.0), 1.0)
+
+
 ## How long a backpedal shuffle may run before the body turns out of it,
 ## for a player of the given agility_scale (CharacterProfile.agility_scale,
 ## 1.0 == baseline). Higher agility turns out sooner, clamped so it never
@@ -2990,7 +3193,7 @@ const ANIM_LOD_ENABLED := true
 const FOOT_PLANT_ENABLED := true
 ## Models it runs on. Build 6 stays off so the tackle sweep's baseline holds
 ## (its clips and the ragdoll hand-off were tuned without it).
-const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
 ## Most a planted ankle is pulled back to its spot, in metres (xz). A stance
 ## foot at a sprint wants ~0.25 m.
 const FOOT_PLANT_REACH := 0.32
@@ -3004,6 +3207,74 @@ const FOOT_PLANT_STEP_DEG := 38.0
 const FOOT_PLANT_STEP_TIME := 0.22
 ## Metres from the camera past which an AI player skips the planter (cost).
 const FOOT_PLANT_MAX_DISTANCE := 28.0
+## Coming to rest (2026-12-15): when the body stops, the planter swaps its
+## moving holds for the standing stance. It used to take the stance from the
+## clip with the holds dropped, so feet held up to 0.26 m off the clip snapped
+## back in one frame at the end of every stop (anim_audit `brake`: up to 14 m/s
+## on one planted sole). With the switch on the feet stay where they landed, and a
+## foot left more than FOOT_PLANT_SETTLE_DISTANCE (m, xz) off its stance spot
+## takes a settling step there (the turning step's arc), the farther one first:
+## the little step a player takes to square up after pulling up. The same
+## trigger lets a standing player shuffle a foot back under a body that has
+## been eased off it. The stance also waits until the tree has finished
+## crossfading in from an action clip (PlayerAnimation._plant_feet): taken
+## mid-fade it was the sling's or get-up's leg pose, one foot off the turf
+## for as long as the player stood. MOTOR_CONTROL_AUDIT section 10.
+## Unplaytested feel guess; false is the old behaviour on both counts.
+const FOOT_PLANT_SETTLE_STEP := true
+const FOOT_PLANT_SETTLE_DISTANCE := 0.07
+
+# ── Arm guard ──────────────────────────────────────────────────────────
+# Build 9's forearms and hands kept out of its trunk on the pose the game
+# draws (ArmGuard, docs/BUILD9_MODEL.md "Arm clearance"). The clips are clear
+# on their own; this catches what the game adds: blends between clips that
+# hold the arms differently (a weave put a hand 64 mm into the hip), the
+# braking posture. The upper arm turns out round the shoulder just far enough.
+# Cosmetic only; the switch turns it off. Measured clear in the game
+# (scenes/dev/arm_clearance.tscn); how the eased turn looks is an
+# unplaytested feel guess (ArmGuard.FOLLOW_RATE).
+const ARM_GUARD := true
+const ARM_GUARD_MODELS: Array[String] = ["9thbuild"]
+
+# ── Braking posture (2026-12-15, MOTOR_CONTROL_AUDIT section 11) ─────
+# A runner pulling up sits back against the deceleration: trunk tipped back,
+# hips down and behind the feet (the last steps land ahead of the body), arms
+# forward for balance, then rises out of it. The clips only wind the gait down,
+# so a stop from a sprint read as floaty (anim_audit `brake`: trunk pitch never
+# behind -0.7 deg). PlayerAnimation._apply_brake_pose adds it after the foot
+# planter, from the body's real deceleration along its facing (BRAKING is 14
+# m/s^2, a full stop from SPRINT_SPEED in 0.6 s), scaled by the speed the stop
+# began at, so a jog pulls up softer and a walk not at all. Purely visual: the
+# legs are re-solved to the planter's ankles and nothing in gameplay reads it.
+# It eases out over an action clip a stop runs into, and is dropped at once by
+# a contact, a spin or any ragdoll phase (it must never be on the pose a ragdoll
+# is built from: that flipped a tackle). Build 8 only: Build 7 stays as it
+# was (the user's call, 2026-12-15) and Build 6 is the tackle baseline.
+# Unplaytested feel guesses; the switch turns it off.
+const BRAKE_POSE := true
+const BRAKE_POSE_MODELS: Array[String] = ["8thbuild", "9thbuild"]
+## Deceleration (m/s^2) along the facing under which nothing is shown.
+const BRAKE_DECEL_MIN := 4.0
+## At full posture (a full BRAKING stop begun at SPRINT_SPEED): trunk tipped
+## back (deg), hips lowered and moved back (skeleton units, ~m), upper arms
+## raised forward (deg).
+const BRAKE_LEAN_DEG := 12.0
+const BRAKE_HIPS_DROP := 0.07
+const BRAKE_HIPS_BACK := 0.10
+const BRAKE_ARMS_DEG := 18.0
+## Share of the trunk's tip back the head turns out again (eyes level).
+const BRAKE_HEAD_LEVEL := 0.8
+## A critically damped spring's rate (1/s) coming on (the plant is sudden) and
+## going off (rising out of the stop over about half a second).
+const BRAKE_RISE_RATE := 14.0
+const BRAKE_RELEASE_RATE := 7.0
+## ...and going off over an action clip that a stop ran into (~0.15 s).
+const BRAKE_EXIT_RATE := 20.0
+## A loss of speed faster than BRAKING times this is a contact, not a plant:
+## the posture is dropped and held off for BRAKE_CONTACT_HOLD s (a ragdoll is
+## built from the pose in those frames; see PlayerAnimation._update_brake).
+const BRAKE_CONTACT_MARGIN := 1.3
+const BRAKE_CONTACT_HOLD := 0.5
 
 
 # ── Back and side gaits (2026-12-12, MOTOR_CONTROL_AUDIT section 9) ──────
@@ -3027,7 +3298,7 @@ const FOOT_PLANT_MAX_DISTANCE := 28.0
 # Builds 7 and 8 only: Build 6's clips are the tackle sweep's baseline.
 # Unplaytested feel guesses; the switch turns it all off.
 const LOCO_SIDE_GAITS := true
-const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
 ## Most the back and side clips are played faster than authored (cadence of
 ## 3 steps/s x this): 1.5 is 4.5 steps/s, a quick backpedal or side shuffle.
 const LOCO_SIDE_MAX_RATE := 1.5
@@ -3056,7 +3327,7 @@ const LOCO_SIDE_SHEPHERD_DROP := 0.28
 ## authored on the hinge; its baseline must not move). Margin is degrees kept
 ## off the stop. Unplaytested feel guesses; the switch turns it off.
 const RAGDOLL_HINGE_FIT := true
-const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
 const RAGDOLL_HINGE_FIT_MARGIN := 4.0
 ## Limb velocity at the hand-off: a ragdoll's bodies start with the velocity
 ## and spin their animated limbs had (relative to the hips), not all at the
@@ -3065,11 +3336,93 @@ const RAGDOLL_HINGE_FIT_MARGIN := 4.0
 ## MOTOR_CONTROL_AUDIT 7b), capped in spin and in speed against the hips.
 ## Builds 7 and 8 only; unplaytested feel guesses.
 const RAGDOLL_LIMB_HANDOFF := true
-const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild"]
+const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
 const RAGDOLL_LIMB_HANDOFF_RANGE := 7.0      ## m to the nearest opponent to sample at all
 const RAGDOLL_LIMB_HANDOFF_SHARE := 1.0
 const RAGDOLL_LIMB_HANDOFF_MAX_SPIN := 20.0   ## rad/s
 const RAGDOLL_LIMB_HANDOFF_MAX_SPEED := 4.0  ## m/s relative to the hips
+## Build 9 (2026-12-17, docs/BUILD9_MODEL.md) has its own proportions, so its
+## ragdoll segments are refitted to its joints (BodyProfile.SPANS). Builds 6-8
+## share the skeleton BODIES was measured on and are never refitted. False
+## builds Build 9's bodies at 6thbuild's lengths (thighs 5 cm past the knee).
+## Build 9 takes Build 8's foot planter, braking posture, side gaits and
+## ragdoll hand-off (the *_MODELS lists above): same clips, refitted.
+const RAGDOLL_BODY_FIT := true
+const RAGDOLL_BODY_FIT_MODELS: Array[String] = ["9thbuild"]
+
+# ── Muscles and honest balance (2026-12-17, MOTOR_CONTROL_AUDIT Phase 2) ──
+# MuscleModel behind the ragdoll's joint motors, a balance bounded by what the
+# feet and muscles can do, and a knock that becomes a stagger when the legs
+# can't take it. Build 9 only for now (Builds 6-8 keep the old motors and the
+# balance assist, and their sweep baselines). A tackle's own fall keeps the
+# old motors on Build 9 too (PhysicsRagdoll.ground_balance): the muscles run
+# a knock's trunk, the stagger and the stagger's fall. docs/MOTOR_CONTROL_AUDIT.md
+# section 13. False on MUSCLE_MODEL is the old behaviour on all of it.
+const MUSCLE_MODEL := true
+const MUSCLE_MODEL_MODELS: Array[String] = ["9thbuild"]
+## Peak joint torque per muscle group (N·m, one joint's worth, an 86 kg body;
+## scaled by mass). Rough adult figures for a strong athlete: neck extensors
+## 40-60, trunk extension 250-350, hip extension 250-350, knee extension
+## 250-300, ankle plantarflexion 150-200, shoulder and elbow 60-120. The old
+## single cap was 420 for every joint. Unplaytested feel guesses.
+const MUSCLE_PEAK_NECK := 60.0
+const MUSCLE_PEAK_CORE := 320.0
+const MUSCLE_PEAK_HIPS := 300.0
+const MUSCLE_PEAK_KNEES := 280.0
+const MUSCLE_PEAK_ANKLES := 180.0
+const MUSCLE_PEAK_ARMS := 110.0
+## Activation's time constants (s): switching on, and letting go. Muscle
+## takes ~30-60 ms to build force and somewhat longer to relax.
+const MUSCLE_RISE_TIME := 0.05
+const MUSCLE_RELAX_TIME := 0.09
+## Short-term fatigue: a group's reserve drains at this rate (per s, at full
+## activation; nothing under half) and refills at MUSCLE_RECOVER_RATE (per s,
+## at rest), and activation can't pass lerp(FLOOR, 1, reserve). Unplaytested
+## feel guesses: about 8 s of all-out effort takes a group to its floor.
+const MUSCLE_FATIGUE_FLOOR := 0.55
+const MUSCLE_FATIGUE_RATE := 0.12
+const MUSCLE_RECOVER_RATE := 0.2
+## Ground friction the balance may lean on (μ): the horizontal force the feet
+## can take is at most this times the weight on them. Same as the bodies'
+## own contact friction (PhysicsRagdoll.FRICTION).
+const MUSCLE_GROUND_FRICTION := 0.9
+## A knock on the feet (an upper-body reaction) becomes a whole-body stagger
+## when the legs can't take what the trunk passed them: the momentum past
+## what the ankles, hips and friction could hold, as a capture-point
+## excursion, beyond the steps the locomotion takes anyway (this distance,
+## m, at full hip activation; half of it with none). The stagger is a
+## ragdoll on the bounded balance, which holds or goes down on its own. A
+## knock a tackle gave (the wrap, the sling's recoil, a broken tackle) never
+## escalates: whether anyone in a tackle goes down is the tackle's call.
+## MUSCLE_STAGGER_CARRIERS: a ball carrier's knock never escalates while
+## false, since what a stagger does to the ball is the rules' call (holding
+## the ball), not this one's. Unplaytested feel guesses.
+const MUSCLE_STAGGER := true
+const MUSCLE_STAGGER_CARRIERS := false
+const MUSCLE_STEP_ALLOWANCE := 0.25
+## Recovery steps (MOTOR_CONTROL_AUDIT Phase 3, section 14): a knock that
+## carries the centre of mass past the feet makes the player step with it,
+## the way a shoved person does, before anything turns into a stagger. A
+## step lasts MUSCLE_STEP_TIME (s, the foot in the air) and hands what the
+## animated legs were holding over that time back to the whole body, up to
+## MUSCLE_STEP_REACH of capture-point excursion (m; a step's length): the
+## capsule moves with it, so the gaits show back and side steps.
+## MUSCLE_STANCE_LIMIT is what the feet hold without a step (m, the
+## footprint's reach). At most MUSCLE_STEP_COUNT steps; the stepping body
+## brakes at MUSCLE_STEP_BRAKE (m/s², well under friction's ~8.8: at 6 a
+## 320 N·s shove stepped 0.3 m, too short to read). With steps on, a knock staggers only past what one more
+## step could catch (stance + reach), instead of MUSCLE_STEP_ALLOWANCE. All
+## scaled by the hips' activation (half with none). Knocks a tackle gives
+## never step (the tackle owns both bodies); a carrier steps
+## (MUSCLE_STEP_CARRIERS: stepping changes no possession). Unplaytested feel
+## guesses; false = section 13's planted knock.
+const MUSCLE_STEPS := true
+const MUSCLE_STEP_CARRIERS := true
+const MUSCLE_STANCE_LIMIT := 0.08
+const MUSCLE_STEP_REACH := 0.55
+const MUSCLE_STEP_COUNT := 2
+const MUSCLE_STEP_TIME := 0.25
+const MUSCLE_STEP_BRAKE := 3.5
 
 ## Top-speed corner (MOTOR_CONTROL_AUDIT 7d): over the last ACCEL_TAPER_BAND m/s
 ## of a speed-up the acceleration eases off with the gap left, down to

@@ -149,6 +149,11 @@ const CHARACTER_MODELS := {
 	## stronger build, longer shorts, the sash and banded socks; docs/
 	## BUILD8_MODEL.md). Same skeleton and clips as Builds 6 and 7.
 	"8thbuild": "res://assets/characters/8thbuild.glb",
+	## Build 9 (2026-12-17, docs/BUILD9_MODEL.md): rebuilt from the
+	## reference turnaround in Blender, on Build 8's rig refitted to its own
+	## proportions with a Neck bone, and Build 8's clips carried over. Its
+	## ragdoll segments are refitted (BodyProfile); not the default.
+	"9thbuild": "res://assets/characters/9thbuild.glb",
 }
 
 ## Set false by callers whose kit_* colour overrides only work on the
@@ -383,6 +388,7 @@ func _try_build_from_import() -> bool:
 		add_child(imported)
 		_skeleton = found
 		_skeleton.name = "Skeleton3D"
+		_skeleton.set_meta(&"model_id", selected_model())
 		_fix_imported_forward_axis([imported])
 		return true
 
@@ -402,6 +408,8 @@ func _try_build_from_import() -> bool:
 		hoisted.append(child)
 	_skeleton = found
 	_skeleton.name = "Skeleton3D"
+	# Which model this skeleton is (BodyProfile reads it for the ragdoll).
+	_skeleton.set_meta(&"model_id", selected_model())
 	imported.queue_free()
 	_fix_imported_forward_axis(hoisted)
 	return true

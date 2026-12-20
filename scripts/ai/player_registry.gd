@@ -39,3 +39,15 @@ static func remove(player: PlayerController) -> void:
 
 static func all() -> Array[PlayerController]:
 	return _all
+
+
+## The player of `team` spawned as roster index `index` (PlayerController.
+## formation_index), or null when there is none: a body not spawned from a
+## formation, or a reduced roster that has no such index.
+static func by_formation(team: Tuning.Team, index: int) -> PlayerController:
+	if index < 0:
+		return null
+	for player in _all:
+		if player.team == team and player.formation_index == index:
+			return player
+	return null

@@ -108,6 +108,14 @@ signal infringed(fouled: PlayerController, fifty: bool)
 var roster_name := ""
 var roster_id := ""
 
+## Which of its team's 18 this body was spawned as (FullGame._spawn_team: the
+## roster index, which TeamFormation.ROSTER_ORDER turns into a position), or -1
+## for a body that was not spawned from a formation (Kick-to-Kick, the
+## sandbox). Identity only: AIBrain's off-ball flow reads it to find the
+## opposite number a defender shadows (TeamFormation.mirror_roster_index,
+## PlayerRegistry.by_formation).
+var formation_index := -1
+
 ## Uniform multiplier over WALK/JOG/SPRINT_SPEED — 1.0 leaves Full Game
 ## and the sandbox exactly as tuned. The character screen's SPEED stat
 ## (CharacterProfile.speed_scale()) is the only thing that sets this to
@@ -408,6 +416,16 @@ var _contact_react_cooldown := 0.0
 ## giving this body now, where it's heading, and how long the press lasts
 ## without another touch.
 var _shove := Vector3.ZERO
+## A recovery step's velocity (PlayerRagdoll._maybe_step, Tuning.MUSCLE_STEPS):
+## added to what locomotion sets, like the shove, braking out at
+## MUSCLE_STEP_BRAKE. The facing is left alone, so the gaits show a step
+## back or to the side rather than the body turning into it.
+var _step_velocity := Vector3.ZERO
+## What _apply_recovery_step added last tick, taken back out before
+## locomotion reads the velocity again (it reads its speed and heading back
+## off `velocity`): left in, the step fed into the run, built on itself and
+## turned the player to face it.
+var _step_applied := Vector3.ZERO
 var _shove_target := Vector3.ZERO
 var _shove_time := 0.0
 
@@ -735,8 +753,12 @@ func _physics_process(delta: float) -> void:
 		velocity.y = _pending_jump_speed
 		_pending_jump_speed = 0.0
 
+	velocity.x -= _step_applied.x
+	velocity.z -= _step_applied.z
+	_step_applied = Vector3.ZERO
 	_update_locomotion(delta)
 	_apply_shove(delta)
+	_apply_recovery_step(delta)
 	_update_stamina(delta)
 
 	var before := global_position
@@ -751,6 +773,7 @@ func _physics_process(delta: float) -> void:
 		_ragdoll.step(delta)
 	_push_rigid_bodies()
 	_react_to_body_contact(pre_slide, delta)
+	_exchange_contact_momentum(pre_slide)
 	_shoulder_push()
 	_contain_to_field()
 
@@ -875,6 +898,9 @@ func _update_locomotion(delta: float) -> void:
 	# retired at the intended rate rather than by measured displacement,
 	# so being blocked by the fence or another body can't leave the
 	# retreat running forever.
+	if _mark_retreat_remaining > 0.0 and Tuning.MARK_RETREAT_BRAKE_OUT:
+		_step_mark_retreat(delta)
+		return
 	if _mark_retreat_remaining > 0.0:
 		_mark_retreat_remaining = maxf(0.0,
 			_mark_retreat_remaining - Tuning.MARK_RETREAT_SPEED * delta)
@@ -1260,6 +1286,14 @@ func _update_facing(delta: float) -> void:
 	var on_the_mark := _frozen_timer > 0.0 and _frozen_anchor.is_finite()
 	if _speed <= Tuning.PIVOT_SPEED_THRESHOLD and _wish_dir != Vector3.ZERO and not on_the_mark:
 		desired = _wish_dir
+	# A brain can ask for a body that reads the play while the feet go their
+	# own way (PlayerBrain.look_direction: the AI's off-ball flow, a defender
+	# on his man facing the ball). Never in an action, which has its own
+	# facing, and never on the mark.
+	if not on_the_mark and _action == Tuning.Action.NONE:
+		var look := _brain.look_direction(self)
+		if look != Vector3.ZERO:
+			desired = look
 	# A node's forward is -Z, so the yaw that points -Z along `desired`.
 	var target_yaw := atan2(-desired.x, -desired.z)
 	_facing_yaw = rotate_toward(_facing_yaw, target_yaw,
@@ -1359,6 +1393,89 @@ func _react_to_body_contact(pre_slide: Vector3, delta: float) -> void:
 		return
 
 
+## Two capsules meeting hard trade momentum (Tuning's "Contact momentum"):
+## move_and_slide has just taken all of `pre_slide` that went into the other
+## player out of this one, as if they were a wall. Along the line between
+## them the contact is perfectly inelastic: the pair leaves at
+## u = (m1·v1n + m2·v2n) / (m1 + m2). This body gets u back along that line
+## (the slide's sideways part stands), so locomotion reads its speed on from
+## there instead of from zero; the other takes the change (absorb_contact).
+## A touch under CONTACT_MOMENTUM_MIN_CLOSING moves nobody: this body just
+## keeps pace with one going away. The first player contact only, as the
+## reaction above.
+func _exchange_contact_momentum(pre_slide: Vector3) -> void:
+	if not Tuning.CONTACT_MOMENTUM or _animation == null or not _contact_movable() \
+			or not Tuning.CONTACT_MOMENTUM_MODELS.has(_animation.model_key()):
+		return
+	for i in get_slide_collision_count():
+		var collision := get_slide_collision(i)
+		var other := collision.get_collider() as PlayerController
+		if other == null or other == _ragdoll_partner:
+			continue
+		if not other._contact_movable():
+			return
+		var normal := collision.get_normal()   # from them to me
+		normal.y = 0.0
+		if normal.length_squared() < 0.0001:
+			return
+		normal = normal.normalized()
+		var mine := Vector3(pre_slide.x, 0.0, pre_slide.z).dot(normal)
+		var theirs := Vector3(other.velocity.x, 0.0, other.velocity.z).dot(normal)
+		if theirs - mine <= 0.0:
+			return
+		var flat := Vector3(velocity.x, 0.0, velocity.z)
+		var now := flat.dot(normal)
+		if theirs - mine < Tuning.CONTACT_MOMENTUM_MIN_CLOSING:
+			# A touch, not a hit: slide off them as off a moving body,
+			# keeping up with them as far as they're going away (the slide
+			# took everything, as if they stood still: a chaser who
+			# brushed a carrier's back stopped dead the tick after).
+			if theirs < now:
+				flat += normal * (theirs - now)
+		else:
+			var u := (body_mass * mine + other.body_mass * theirs) \
+				/ maxf(body_mass + other.body_mass, 1.0)
+			flat += normal * (u - now)
+			other.absorb_contact(normal * (u - theirs))
+		velocity.x = flat.x
+		velocity.z = flat.z
+		return
+
+
+## Whether a capsule contact can move this body (_exchange_contact_momentum):
+## on its feet and its own, not in a hold, a knockback or frozen on a mark,
+## and not in one of locomotion's committed moves (a dive, a dash, a juke, a
+## walk-back), which set their velocity afresh every tick: a slide dive that
+## clipped a carrier's back pumped him up to 8.2 m/s, a push a tick, and
+## their contacts are the tackle's and the bump's to resolve.
+func _contact_movable() -> bool:
+	return _shove_free() and _frozen_timer <= 0.0 and _slide_dive_timer <= 0.0 \
+		and _bump_dash_timer <= 0.0 and _evade_timer <= 0.0 and _spin_timer <= 0.0 \
+		and _smother_dive_timer <= 0.0 and _intercept_timer <= 0.0 \
+		and _lunge_dash_timer <= 0.0 and _set_shot_run_up_remaining <= 0.0 \
+		and _mark_retreat_remaining <= 0.0
+
+
+## Another player ran into this one (_exchange_contact_momentum): `dv`
+## (world, m/s) is the change of velocity the hit means for this body. As
+## much of it as goes against this body's own run comes out of the run (the
+## legs were driving into the hit and stop); of the rest, the planted feet
+## take CONTACT_MOMENTUM_BRACE into the turf and what's left is a recovery
+## step, braked out at MUSCLE_STEP_BRAKE without touching locomotion's speed.
+func absorb_contact(dv: Vector3) -> void:
+	dv.y = 0.0
+	var size := dv.length()
+	if size < 0.0001:
+		return
+	var along := dv / size
+	var run := Vector3(velocity.x - _step_applied.x, 0.0, velocity.z - _step_applied.z)
+	var against := clampf(-run.dot(along), 0.0, size)
+	velocity += along * against
+	var shove := size - against - (Tuning.CONTACT_MOMENTUM_BRACE if is_on_floor() else 0.0)
+	if shove > 0.0001:
+		on_recovery_step(along * shove)
+
+
 ## Shoulder to shoulder (Tuning's "Shoulder-to-shoulder push"): two
 ## capsules pressed together while both run the same way. Each drives into
 ## the other with mass × run speed × stamina tone, as the held-up wrestle's
@@ -1430,6 +1547,27 @@ func _apply_shove(delta: float) -> void:
 		velocity.z += _shove.z
 
 
+## A knock's recovery step (PlayerRagdoll._maybe_step): `dv` (world, m/s)
+## is the whole body's change of velocity the step carries.
+func on_recovery_step(dv: Vector3) -> void:
+	_step_velocity += Vector3(dv.x, 0.0, dv.z)
+
+
+## Adds a recovery step's velocity to the one locomotion just set, braking
+## it out. Dropped the moment anything else owns the body (a ragdoll, a
+## hold, a knockback), as the shove is.
+func _apply_recovery_step(delta: float) -> void:
+	if _step_velocity == Vector3.ZERO:
+		return
+	if not _shove_free():
+		_step_velocity = Vector3.ZERO
+		return
+	velocity.x += _step_velocity.x
+	velocity.z += _step_velocity.z
+	_step_applied = _step_velocity
+	_step_velocity = _step_velocity.move_toward(Vector3.ZERO, Tuning.MUSCLE_STEP_BRAKE * delta)
+
+
 ## A knock this player takes on their feet: `push` is the change of velocity
 ## the contact means for them (world, m/s), `b` how much it takes out of
 ## their balance (TackleBalance's formula on the contact, 0-1), `hands`
@@ -1450,13 +1588,16 @@ func _apply_shove(delta: float) -> void:
 ## contact"). Without it the push lands as it used to, on its own line.
 ## `by` is the other body, for the hands to land on (PlayerAnimation's
 ## set_hands_target / ArmIK); null keeps the plain forward swing.
+## `stagger` false: the knock may not become a whole-body stagger (muscle
+## models, PlayerRagdoll._should_stagger). The tackle's own knocks pass false:
+## whether anyone in a tackle goes down is the tackle's call.
 func take_knock(push: Vector3, b: float, hands := false, before := Vector3.INF,
-		toward := Vector3.ZERO, by: PlayerController = null) -> void:
+		toward := Vector3.ZERO, by: PlayerController = null, stagger := true) -> void:
 	b = clampf(b, 0.0, 1.0)
 	if _animation != null and hands:
 		_animation.set_hands_target(by)
 	stamina = clampf(stamina - Tuning.STAMINA_CONTACT_COST * b, 0.0, 1.0)
-	if _knock_on_physics(push, b, before, toward):
+	if _knock_on_physics(push, b, before, toward, stagger):
 		if _animation != null and hands:
 			_animation.react_to_contact(Vector3.ZERO, true)
 		return
@@ -1508,7 +1649,8 @@ static func contact_change(relative: Vector3, normal: Vector3) -> Vector3:
 	return normal * closing + across.limit_length(closing * Tuning.CONTACT_FRICTION)
 
 
-func _knock_on_physics(push: Vector3, b: float, before: Vector3, toward := Vector3.ZERO) -> bool:
+func _knock_on_physics(push: Vector3, b: float, before: Vector3, toward := Vector3.ZERO,
+		stagger := true) -> bool:
 	if not Tuning.CONTACT_RAGDOLL_ENABLED or is_ragdolled():
 		return false
 	var flat := Vector3(push.x, 0.0, push.z)
@@ -1532,6 +1674,7 @@ func _knock_on_physics(push: Vector3, b: float, before: Vector3, toward := Vecto
 			"tone": (1.0 - Tuning.CONTACT_REACT_TONE_DROP * b) * stamina_tone(),
 			"arms": not is_carrying(),
 			"mass_kg": body_mass,
+			"stagger": stagger,
 		}
 	# The lurch is only for knocks that grab the legs (a broken tackle's drag);
 	# anything that shoves the whole body — a bump, a hold, two players
@@ -1945,36 +2088,52 @@ func _update_slide_dive(delta: float) -> void:
 	_slide_was_pressed = pressed
 	_slide_just_pressed = just_pressed
 
+	# A human's press is kept until it can act (Tuning's TACKLE_PRESS_*): it
+	# waits out a block, then stays live a moment for a carrier to come into
+	# reach, and both the dive below and the standing tackle (_try_tackle)
+	# fire off it. Before, the press was spent the frame after it whatever
+	# the range, and a standing tackle needed B still held. The AI's
+	# wants_tackle() is a fresh decision every frame: nothing to keep.
+	var pad: HumanBrain = (_brain as HumanBrain) if Tuning.TACKLE_PRESS_KEEP else null
+	if pad != null:
+		if is_carrying():
+			pad.spend_tackle_press(&"tackle")
+		pad.age_tackle_press(&"tackle", _tackle_press_blocked(), delta)
+		# The InputManager buffer is read every frame now, so a tap shorter
+		# than a physics frame still counts. B with the ball is a kick or a
+		# bounce: never kept for a tackle after the ball's gone.
+		if (InputManager.consume_buffered_press(&"tackle") or just_pressed) and not is_carrying():
+			pad.latch_tackle_press(&"tackle")
+
 	if _slide_dive_timer > 0.0:
 		_slide_dive_timer = _tick_down(_slide_dive_timer, delta)
 		return
 	if _slide_dive_cooldown > 0.0 or is_carrying() or _stun_timer > 0.0 or _action != Tuning.Action.NONE:
 		return
-
-	# A press landing a frame or two before the guards above actually
-	# cleared shouldn't just vanish (fundamentals-pass input buffering) —
-	# fall back to InputManager's short buffer window before giving up on
-	# this frame. Checked only after every other blocking guard, so a
-	# buffered press is never consumed on a frame it wouldn't actually
-	# fire on. Human only: AI's wants_tackle() is a fresh proximity
-	# decision every physics frame, not a real button press — there's
-	# nothing to buffer for it.
-	if not just_pressed \
+	if pad != null:
+		if not pad.tackle_press_live(&"tackle"):
+			return
+	elif not just_pressed \
 			and not (_brain is HumanBrain and InputManager.consume_buffered_press(&"tackle")):
-		return
+		return   # the old way (TACKLE_PRESS_KEEP off), and the AI's
 
 	var carrier := _nearest_opposing_carrier()
 	if carrier == null or carrier.is_protected():
 		# Nobody to tackle: B is a bump on whoever's contesting the ball
 		# with you. One that fires isn't also a late-hit foul (_try_tackle).
+		# A hip-and-shoulder's dash keeps the press: if the man it's going at
+		# picks the ball up meanwhile, it's a tackle (_try_tackle), not a
+		# bump that quietly ends (_step_contest_bump).
 		if _try_contest_bump():
 			_slide_just_pressed = false
+			if pad != null and _contest_bump_target == null:
+				pad.spend_tackle_press(&"tackle")
 		return
 	var to_carrier := carrier.global_position - global_position
 	to_carrier.y = 0.0
 	var dist := to_carrier.length()
 	if dist <= Tuning.TACKLE_RADIUS or dist > Tuning.TACKLE_SLIDE_DIVE_RANGE:
-		return   # already close enough for a standing tackle, or too far to commit to
+		return   # already close enough for a standing tackle, or too far to commit to (yet)
 	var direction := to_carrier / dist
 	if (-global_transform.basis.z).dot(direction) < Tuning.TACKLE_SLIDE_DIVE_MIN_DOT:
 		return   # not roughly facing them — no diving sideways or backward
@@ -1982,6 +2141,17 @@ func _update_slide_dive(delta: float) -> void:
 	_slide_dive_direction = direction
 	_slide_dive_timer = Tuning.TACKLE_SLIDE_DIVE_DURATION
 	_slide_dive_cooldown = Tuning.TACKLE_SLIDE_DIVE_COOLDOWN
+	if pad != null:
+		pad.spend_tackle_press(&"tackle")
+
+
+## Whether a human's waiting tackle press (Tuning's TACKLE_PRESS_*) is held
+## up rather than running down its buffer: anything that stops a tackle
+## starting this frame and ends by itself.
+func _tackle_press_blocked() -> bool:
+	return _stun_timer > 0.0 or _action != Tuning.Action.NONE or _mark_readying \
+		or _lunge_dash_timer > 0.0 or _slide_dive_timer > 0.0 or _bump_dash_timer > 0.0 \
+		or is_ragdolled()
 
 
 ## Slide connect: the target is held up, not knocked down — playtest
@@ -2003,7 +2173,9 @@ func _try_tackle() -> void:
 	# proximity test below, but it doesn't need the button held throughout,
 	# same as an aggressive mark's jump or a bump's flick don't need theirs
 	# held either once launched.
-	if not _brain.wants_tackle() and _slide_dive_timer <= 0.0:
+	var pad: HumanBrain = (_brain as HumanBrain) if Tuning.TACKLE_PRESS_KEEP else null
+	var press_live := pad != null and pad.tackle_press_live(&"tackle")
+	if not _brain.wants_tackle() and _slide_dive_timer <= 0.0 and not press_live:
 		return
 	var target := _nearest_player(Tuning.TACKLE_RADIUS, func(other: PlayerController) -> bool:
 		return other.team != team and other.is_carrying() and not other.is_protected())
@@ -2014,6 +2186,8 @@ func _try_tackle() -> void:
 			if fouled != null:
 				_commit_foul(fouled, &"slide")
 		return
+	if pad != null:
+		pad.spend_tackle_press(&"tackle")
 	# Landed (the gate), then held or broken on the model (Tuning's "Whether
 	# a tackle holds"). A broken Slide costs the tackler what a whiff does.
 	# Mid-dive it hits at the dive's speed; otherwise it steps in.
@@ -2103,8 +2277,8 @@ func _hold_up(target: PlayerController, stand_impact: Dictionary, ruling: bool,
 		var closing := maxf(float(impact.closing_speed), 0.0)
 		var b := float(impact.b)
 		if not target.is_ragdolled():
-			target.take_knock(line * closing * 0.5, b, true, Vector3.INF, -line, self)
-		take_knock(-line * closing * 0.5, b * 0.5, true, Vector3.INF, line, target)
+			target.take_knock(line * closing * 0.5, b, true, Vector3.INF, -line, self, false)
+		take_knock(-line * closing * 0.5, b * 0.5, true, Vector3.INF, line, target, false)
 	# Never blocked here: every caller already requires _action == NONE.
 	_begin(Tuning.Action.TACKLE_GRAB)
 	# Both sides of the same wrestle, started on the same frame.
@@ -2124,7 +2298,7 @@ func _begin_sling_plant(impact: Dictionary) -> void:
 	velocity.z = _sling_velocity.z
 	var line: Vector3 = impact.direction
 	take_knock(-line * maxf(float(impact.closing_speed), 0.0) * Tuning.TACKLE_SLING_RECOIL_SHARE,
-		float(impact.b) * Tuning.TACKLE_SLING_TONE_SHARE, false, Vector3.INF, line)
+		float(impact.b) * Tuning.TACKLE_SLING_TONE_SHARE, false, Vector3.INF, line, null, false)
 
 
 ## One tick of the slinging tackler's plant (_update_locomotion, for the
@@ -2254,19 +2428,48 @@ func _lunge_connect(target: PlayerController, impact: Dictionary, ruling: bool) 
 ## binding with wants_handball()/wants_mark_running(); Smother moved to RB,
 ## so a kicker lining up is a Lunge target too.
 func _try_lunge_tackle() -> void:
+	# A human's X is kept until it can act, the same as B (Tuning's
+	# TACKLE_PRESS_*; _update_slide_dive): read off InputManager every frame,
+	# it waits out a block and then a moment for a carrier to come into
+	# reach. Aged before the dash below, which is itself a block.
+	var pad: HumanBrain = (_brain as HumanBrain) if Tuning.TACKLE_PRESS_KEEP else null
+	if pad != null:
+		if is_carrying():
+			pad.spend_tackle_press(&"lunge_tackle")
+		pad.age_tackle_press(&"lunge_tackle", _tackle_press_blocked() or _lunge_tap_cooldown > 0.0,
+			get_physics_process_delta_time())
+		# X with the ball is a handball, and X at a ball in flight a running
+		# mark (_update_marking, earlier this frame): neither is kept for a
+		# lunge once that's over.
+		if pad.wants_lunge_tackle() and not is_carrying() and _running_mark_window <= 0.0 \
+				and _action != Tuning.Action.MARK_RUNNING and _action != Tuning.Action.MARK_RUNNING_MISS:
+			pad.latch_tackle_press(&"lunge_tackle")
 	if _lunge_dash_timer > 0.0:
 		_step_lunge_dash()
 		return
 	if is_carrying() or _stun_timer > 0.0 or _lunge_tap_cooldown > 0.0 \
 			or _action != Tuning.Action.NONE or _mark_readying:
 		return
-	# A press with nobody in reach yet stays buffered (InputManager) for the
-	# carrier to step in, rather than being spent on nothing.
-	if _brain.lunge_tackle_pending() and _lunge_target(Tuning.TACKLE_LUNGE_REACH) == null \
-			and _foul_target(Tuning.TACKLE_RADIUS) == null:
-		return
-	if not _brain.wants_lunge_tackle():
-		return
+	if pad != null:
+		if not pad.tackle_press_live(&"lunge_tackle"):
+			return
+		# Nobody legal in reach yet: the press waits for the carrier to step
+		# in. Someone right there who can't be tackled is a free kick or 50,
+		# as before, but only off the press itself (inside the old
+		# INPUT_BUFFER_WINDOW), never off one that waited: a press that sat
+		# out a running mark's clip must not become a hit on the marker.
+		if _lunge_target(Tuning.TACKLE_LUNGE_REACH) == null \
+				and (_foul_target(Tuning.TACKLE_RADIUS) == null
+				or pad.tackle_press_age(&"lunge_tackle") > Tuning.INPUT_BUFFER_WINDOW):
+			return
+		pad.spend_tackle_press(&"lunge_tackle")
+	else:
+		# The old way (TACKLE_PRESS_KEEP off), and the AI's.
+		if _brain.lunge_tackle_pending() and _lunge_target(Tuning.TACKLE_LUNGE_REACH) == null \
+				and _foul_target(Tuning.TACKLE_RADIUS) == null:
+			return
+		if not _brain.wants_lunge_tackle():
+			return
 	var target := _lunge_target(Tuning.TACKLE_LUNGE_REACH)
 	if target == null:
 		# Nobody legal to tackle, but someone right there who isn't (no ball,
@@ -2526,9 +2729,9 @@ func _break_tackle(by: PlayerController = null, impact := {}) -> void:
 	# back off the hit.
 	var run := Vector3(before.x, 0.0, before.z)
 	var drag := run * (1.0 - Tuning.TACKLE_BREAK_SPEED_KEEP) * body_mass / maxf(by.body_mass, 1.0)
-	take_knock(line * closing * 0.5, b, false, before, -line)
+	take_knock(line * closing * 0.5, b, false, before, -line, null, false)
 	by.take_knock(drag - line * closing * 0.5 * Tuning.CONTACT_REACT_BREAK_RECOIL_SHARE, 1.0 - b, true,
-		Vector3.INF, line, self)
+		Vector3.INF, line, self, false)
 
 
 ## Rulebook §6: a Slide connect should read as one wrestle, not two clips
@@ -2743,6 +2946,25 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 	hit.strength = float(hit.get("strength", 0.0)) * stamina_strength()
 	if not _ragdoll.begin(hit):
 		return false
+	_on_ragdoll_began()
+	var partner := hit.get("partner") as PlayerController
+	if is_instance_valid(partner) and partner != _ragdoll_partner:
+		if is_instance_valid(_ragdoll_partner):
+			remove_collision_exception_with(_ragdoll_partner)
+		add_collision_exception_with(partner)
+		_ragdoll_partner = partner
+	return true
+
+
+## A knock turned into a stagger (PlayerRagdoll._stagger, muscle models):
+## physics has the whole body now, as after a tackle's begin().
+func on_ragdoll_staggered() -> void:
+	_on_ragdoll_began()
+
+
+## What physics taking the body cuts: the action, the charge, every dash and
+## timer, the contact reaction clip.
+func _on_ragdoll_began() -> void:
 	if _animation != null:
 		_animation.clear_contact_reaction()
 	# Tackled out of a wrap of their own: those arms aren't holding anyone.
@@ -2752,6 +2974,8 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 	_action = Tuning.Action.NONE
 	_charging = false
 	_end_tackle_hold()
+	_step_velocity = Vector3.ZERO
+	_step_applied = Vector3.ZERO
 	_slide_dive_timer = 0.0
 	_bump_dash_timer = 0.0
 	_smother_dive_timer = 0.0
@@ -2760,13 +2984,6 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 	_spin_timer = 0.0
 	_knockback = Vector3.ZERO
 	_stun_timer = maxf(_stun_timer, 0.1)
-	var partner := hit.get("partner") as PlayerController
-	if is_instance_valid(partner) and partner != _ragdoll_partner:
-		if is_instance_valid(_ragdoll_partner):
-			remove_collision_exception_with(_ragdoll_partner)
-		add_collision_exception_with(partner)
-		_ragdoll_partner = partner
-	return true
 
 
 func _cancel_ragdoll() -> void:
@@ -4042,8 +4259,50 @@ func _begin_mark_retreat() -> void:
 	# var's own comment just above. _update_facing() turns the body toward
 	# _heading every frame regardless of which branch of _update_locomotion
 	# is actually driving the feet, so this is the one line that needs to
-	# change for the retreat to turn and look at goal.
-	_heading = -_mark_retreat_dir
+	# change for the retreat to turn and look at goal. With the brake-out
+	# (Tuning.MARK_RETREAT_BRAKE_OUT) _step_mark_retreat turns it once the
+	# run has braked out instead.
+	if not Tuning.MARK_RETREAT_BRAKE_OUT:
+		_heading = -_mark_retreat_dir
+
+
+## One tick of the walk-back with the run's momentum kept (Tuning's
+## MARK_RETREAT_BRAKE_OUT): velocity goes toward the walk-back's own, braking
+## at MARK_RETREAT_BRAKE while the run still carries him on (or sideways),
+## then backing away at BACKPEDAL_ACCELERATION; off the ground only
+## AIR_ACCELERATION, so a leap lands with its pace. Distance is retired at the
+## commanded velocity along the line (never the measured displacement, so a
+## fence can't hold it open), and running on past the mark adds to it, up to
+## MARK_RETREAT_MAX_EXTRA. Near the end the walk eases off (v^2 = 2ad) rather
+## than stopping dead. He faces the run while it carries him, then the goal.
+func _step_mark_retreat(delta: float) -> void:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var back_speed := minf(Tuning.MARK_RETREAT_SPEED,
+		sqrt(2.0 * Tuning.BACKPEDAL_ACCELERATION * maxf(_mark_retreat_remaining, 0.0)))
+	var target := _mark_retreat_dir * back_speed
+	var going_back := flat.dot(_mark_retreat_dir)
+	var rate := Tuning.BACKPEDAL_ACCELERATION
+	if not is_on_floor():
+		rate = Tuning.AIR_ACCELERATION
+	elif going_back < 0.0 or (flat - _mark_retreat_dir * going_back).length() > 0.5:
+		rate = Tuning.MARK_RETREAT_BRAKE
+	flat = flat.move_toward(target, rate * delta)
+	velocity.x = flat.x
+	velocity.z = flat.z
+	_speed = flat.length()
+	_mark_retreat_remaining = minf(_mark_retreat_remaining - flat.dot(_mark_retreat_dir) * delta,
+		Tuning.MARK_RETREAT_DISTANCE + Tuning.MARK_RETREAT_MAX_EXTRA)
+	if _speed > Tuning.MARK_RETREAT_FACE_RUN_SPEED and flat.dot(_mark_retreat_dir) < 0.5 * _speed:
+		_heading = flat / _speed
+	else:
+		_heading = -_mark_retreat_dir
+	if _mark_retreat_remaining <= 0.01:
+		# Same reason as the old branch: a velocity left in `velocity` on the
+		# last frame would turn _heading back down the line next frame.
+		_mark_retreat_remaining = 0.0
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_speed = 0.0
 
 
 ## The line of the mark at `mark`: the flat unit direction from the centre
@@ -5533,6 +5792,13 @@ func _fended_off(impact: Dictionary) -> void:
 func _update_evade() -> void:
 	if not Tuning.JUKE_ENABLED:
 		return
+	# Not on the frame the ball arrives: LB held for a bump without the ball
+	# and the same flick (or one a frame later, the stick still swinging)
+	# must not become a juke the moment the player has it (2026-12-17).
+	var fresh := not _evade_carried
+	_evade_carried = is_carrying()
+	if fresh:
+		return
 	# One already running: it ends if the body stops being free to run it (a
 	# tackle's hold, a knock, the ground), or the moment a disposal begins
 	# (so a juke into a handball hands the body straight back).
@@ -5560,6 +5826,10 @@ func _update_evade() -> void:
 
 
 ## Carrying, on the feet and free: not stunned, down, held, or being knocked.
+## Whether this body had the ball at the last _update_evade (see there).
+var _evade_carried := false
+
+
 func _juke_free() -> bool:
 	return is_carrying() and _stun_timer <= 0.0 and _shove_free() and _frozen_timer <= 0.0
 

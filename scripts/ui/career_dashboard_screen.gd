@@ -197,6 +197,8 @@ func _build() -> void:
 
 	# Hint bar: the control legend this screen was missing.
 	var hints := DeviceHintBar.new()
+	# The default label colour is for cream panels; this screen's ground is dark.
+	hints.label_colour = CareerTheme.TEXT_MUTED
 	left.add_child(hints)
 	var keyboard_hints: Array = [
 		{"keys": "Tab", "label": "Select"},
@@ -522,6 +524,8 @@ func _build_roster_table() -> Control:
 		back_button.set_focus_neighbor(side, NodePath("."))
 
 	var hints := DeviceHintBar.new()
+	# The default label colour is for cream panels; this screen's ground is dark.
+	hints.label_colour = CareerTheme.TEXT_MUTED
 	column.add_child(hints)
 	hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: [

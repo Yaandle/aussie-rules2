@@ -169,6 +169,8 @@ func _build_side_column() -> Control:
 				entry["won"], entry["lost"]], SoftBrutalist.SIZE_BODY, CareerTheme.TEXT_MUTED))
 
 	var hints := DeviceHintBar.new()
+	# The default label colour is for cream panels; this screen's ground is dark.
+	hints.label_colour = CareerTheme.TEXT_MUTED
 	column.add_child(hints)
 	hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: [

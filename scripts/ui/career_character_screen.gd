@@ -84,10 +84,17 @@ const HEADER_TOP := 62.0
 const STAT_TOP := 160.0
 const ROW_SEPARATION := 8
 const ROW_PITCH := StatRow.HEIGHT + ROW_SEPARATION
-const SETTINGS_TOP := STAT_TOP + ROW_PITCH * 4.0 + 8.0
-const BUTTON_TOP := SETTINGS_TOP + 140.0
-## Edit mode's block is a heading over four attribute rows.
-const EDIT_BUTTON_TOP := SETTINGS_TOP + 32.0 + ROW_PITCH * 4.0
+## Edit mode has a row more under the identity rows than there is room for
+## at STAT_TOP: JUMPING joined the four attributes, and the SAVE button was
+## left where the fourth one ended, on top of it. The rows start higher
+## there (the header leaves the room) so the button, the card and the hint
+## bar below it still clear the bottom of the 720 design height.
+const EDIT_STAT_TOP := 140.0
+## What the ATTRIBUTES block spends above its first row (the rule, the
+## heading and their gaps), and the whole height of the CAREER SETTINGS block
+## (rule, heading, DIFFICULTY row, caption) in the create page.
+const ATTRIBUTES_HEAD := 32.0
+const SETTINGS_HEIGHT := 140.0
 
 const CARD_PAD := 24.0
 const CARD_LEFT := LEFT_MARGIN - CARD_PAD
@@ -425,8 +432,23 @@ func _exit_to_menu() -> void:
 
 # ── Build ────────────────────────────────────────────────────────────
 
+func _stat_top() -> float:
+	return EDIT_STAT_TOP if edit_mode else STAT_TOP
+
+
+## Where the block under the four identity rows starts: CAREER SETTINGS when
+## creating, the ATTRIBUTES heading when editing.
+func _settings_top() -> float:
+	return _stat_top() + ROW_PITCH * 4.0 + 8.0
+
+
+## The action button sits under the block: one pitch per attribute row in
+## edit mode (it counted four, and ATTRIBUTE_ROWS has five), the settings
+## block's own height when creating.
 func _button_top() -> float:
-	return EDIT_BUTTON_TOP if edit_mode else BUTTON_TOP
+	if edit_mode:
+		return _settings_top() + ATTRIBUTES_HEAD + ROW_PITCH * ATTRIBUTE_ROWS.size()
+	return _settings_top() + SETTINGS_HEIGHT
 
 
 func _card_height() -> float:
@@ -455,7 +477,7 @@ func _build() -> void:
 	card_panel.add_child(header)
 
 	var list := VBoxContainer.new()
-	list.position = Vector2(CARD_PAD, STAT_TOP - CARD_TOP)
+	list.position = Vector2(CARD_PAD, _stat_top() - CARD_TOP)
 	list.add_theme_constant_override(&"separation", ROW_SEPARATION)
 	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card_panel.add_child(list)
@@ -529,7 +551,7 @@ func _subtitle() -> String:
 ## saying what the choice means.
 func _build_settings_block(card_panel: Control) -> void:
 	_settings_block = VBoxContainer.new()
-	_settings_block.position = Vector2(CARD_PAD, SETTINGS_TOP - CARD_TOP)
+	_settings_block.position = Vector2(CARD_PAD, _settings_top() - CARD_TOP)
 	_settings_block.add_theme_constant_override(&"separation", 8)
 	_settings_block.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card_panel.add_child(_settings_block)
@@ -553,7 +575,7 @@ func _build_settings_block(card_panel: Control) -> void:
 ## Shares _settings_block so Customise hides it the same way.
 func _build_attributes_block(card_panel: Control) -> void:
 	_settings_block = VBoxContainer.new()
-	_settings_block.position = Vector2(CARD_PAD, SETTINGS_TOP - CARD_TOP)
+	_settings_block.position = Vector2(CARD_PAD, _settings_top() - CARD_TOP)
 	_settings_block.add_theme_constant_override(&"separation", ROW_SEPARATION)
 	_settings_block.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card_panel.add_child(_settings_block)

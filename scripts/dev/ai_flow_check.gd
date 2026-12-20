@@ -20,7 +20,10 @@ extends Node3D
 ##
 ## Switches, all as `-- --name=value`: seconds, seed, lead (0/1: PassLead and
 ## AIBrain.pass_lead, the lead passes), runs (0/1: AIBrain.offball_runs, the
-## off-ball lead runs, when built). One line out, `AI_FLOW ...`.
+## off-ball lead runs, when built), flow (0/1: AIBrain.offball_flow, the
+## off-ball zone, pacing and facing), matchups (0/1: AIBrain.flow_matchups, man-on-man
+## shadowing), gap / range / zpull / cpull / delay / hbfree / pressr (the flow's own
+## numbers, AIBrain.flow_*). One line out, `AI_FLOW ...`.
 ##
 ##   Godot_console.exe --headless --path . res://scenes/dev/ai_flow_check.tscn --fixed-fps 60 -- --seconds=300 --seed=1 --lead=1
 
@@ -59,6 +62,15 @@ func _ready() -> void:
 		match kv[0]:
 			"seconds": _seconds = float(kv[1])
 			"seed": seed(int(kv[1]))
+			"flow": AIBrain.offball_flow = kv[1] != "0"
+			"matchups": AIBrain.flow_matchups = kv[1] != "0"
+			"gap": AIBrain.flow_mark_gap = float(kv[1])
+			"range": AIBrain.flow_man_range = float(kv[1])
+			"zpull": AIBrain.flow_zone_pull = float(kv[1])
+			"cpull": AIBrain.flow_carrier_pull = float(kv[1])
+			"delay": AIBrain.flow_press_delay = float(kv[1])
+			"hbfree": AIBrain.flow_handball_free = float(kv[1])
+			"pressr": AIBrain.flow_pressure_radius = float(kv[1])
 			"lead": lead = kv[1] != "0"
 			"runs": runs = kv[1] != "0"
 	PassLead.lead_enabled = lead
@@ -164,4 +176,11 @@ func _report() -> void:
 		all.opp, 100.0 * all.opp / maxf(all.n, 1.0), all.miss_sum / maxf(all.miss_n, 1.0)]
 	line += "  disposals_per_min=%.1f chain=%.2f" % [_disposals * 60.0 / _seconds,
 		float(chain_sum) / maxf(_chain_lengths.size(), 1.0)]
+	# The box score both sides (MatchState, as the FULL TIME screen reads it):
+	# tackle_press_check's match half, AI pressure before and after a change.
+	var h := Tuning.Team.HOME
+	var w := Tuning.Team.AWAY
+	line += "  box tackles=%d/%d disposals=%d/%d marks=%d/%d" % [MatchState.tackles[h], MatchState.tackles[w],
+		MatchState.kicks[h] + MatchState.handballs[h], MatchState.kicks[w] + MatchState.handballs[w],
+		MatchState.marks[h], MatchState.marks[w]]
 	print(line)

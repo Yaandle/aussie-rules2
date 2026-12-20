@@ -57,6 +57,11 @@ const SHOTS := [
 	["tackle", "tackle_takedown", 0.45, [0.85, -11.0, 4.4, 4.6, 38.0, "pair"]],
 	["dive", "smother_dive", 0.62, [0.75, 55.0, 8.0, 3.2, 38.0, "each"]],
 	["sit", "tackled", 0.40, [0.65, 55.0, 8.0, 2.9, 38.0, "each"]],
+	# The walk, side on and from the front at two phases (the arm pose).
+	["walk_side", "walk", 0.10, [1.05, 90.0, 2.0, 3.2, 38.0, "each"]],
+	["walk_side_b", "walk", 0.35, [1.05, 90.0, 2.0, 3.2, 38.0, "each"]],
+	["walk_front", "walk", 0.10, [1.05, -11.0, 4.4, 3.4, 38.0, "each"]],
+	["jog_side", "jog_fwd", 0.10, [1.05, 90.0, 2.0, 3.2, 38.0, "each"]],
 	["close_front", "idle", 0.30, [1.70, -24.0, 2.0, 1.55, 34.0, "each"]],
 	["close_back", "idle", 0.30, [1.45, 160.0, 6.0, 2.1, 38.0, "each"]],
 	["close_side", "run_fwd", 0.25, [1.45, 90.0, 2.0, 2.4, 38.0, "each"]],

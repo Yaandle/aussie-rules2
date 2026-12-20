@@ -391,6 +391,8 @@ func _build_settings_column() -> Control:
 	# the project otherwise treats as equivalent: the A/D *keys*, not the
 	# gamepad's A *button*).
 	var hints := DeviceHintBar.new()
+	# The default label colour is for cream panels; this screen's ground is dark.
+	hints.label_colour = CareerTheme.TEXT_MUTED
 	column.add_child(hints)
 	hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: [

@@ -158,6 +158,8 @@ func _build_side_column() -> Control:
 	actions.add_child(_build_button("BACK", true, _leave.bind(DASHBOARD_SCENE)))
 
 	var hints := DeviceHintBar.new()
+	# The default label colour is for cream panels; this screen's ground is dark.
+	hints.label_colour = CareerTheme.TEXT_MUTED
 	column.add_child(hints)
 	hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: [

@@ -25,6 +25,9 @@ Keep only the `main`, `dev` and `update` branches.
   new skin): assets, export, skinning rules, replacing the mesh with a scan.
 - `docs/BUILD8_MODEL.md`: Build 8 (2026-11-20), Build 7 restyled to a
   reference image: the sash, the accent colour, what changed.
+- `docs/BUILD9_MODEL.md`: Build 9 (2026-12-17), rebuilt from the reference
+  turnaround in Blender by generator scripts, its own proportions and a
+  Neck bone; ragdoll refitted by `BodyProfile`. Not the default.
 - `docs/BUILD6_REWORK.md`: Build 6 (the user's own model) reworked
   2026-11-24: new hands, face, weights, idle, kit-shader export.
 - `docs/ML_AI_AUDIT.md`: the ML ladder (LR, GA, MLP marking cue in §9).
@@ -36,6 +39,10 @@ Keep only the `main`, `dev` and `update` branches.
 - `docs/REAL_AFL_REFERENCE.md`: (2026-12-09) what the 2024-26 Grand Finals show about
   off-ball movement, matchups, stoppages and contests, the stat ratios against AR2, and
   where `AIBrain` differs. Read it before changing AI positioning or movement.
+- `docs/GAME_AUDIT.md`: (2026-12-14) the whole-game audit across AI, UI,
+  settings, tooling and docs, with the ranked plan and what is built. Read it
+  to pick what to work on next. `scripts/dev/run_checks.ps1` runs every
+  exit-code dev check in one go.
 - `docs/PLAYTEST_CHECKLIST.md`: one-line checks for everything that needs
   the user to play it. Add to it whenever you ship something like that.
 - Code comments carry the "why". Read a script's header before changing it.

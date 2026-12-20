@@ -273,6 +273,13 @@ func _stationary_targets(skeleton: Skeleton3D, body: Node3D, yaw: float, delta: 
 			var foot_basis: Basis = (to_world.basis * skeleton.get_bone_global_pose(int(_bones[i][2])).basis).orthonormalized()
 			_rest_yaw[i] = _basis_yaw(foot_basis) - yaw
 			_lock_pos[i] = clip_world[i]
+			if Tuning.FOOT_PLANT_SETTLE_STEP:
+				# Keep the foot where the moving mode was holding it (the clip's
+				# foot plus last frame's pull), not where the clip has it: the
+				# difference used to jump in this one frame. A foot left far off
+				# its stance spot takes a settling step below.
+				var held_offset: Vector3 = _offset[i]
+				_lock_pos[i] = clip_world[i] + Vector3(held_offset.x, 0.0, held_offset.z)
 			_lock_body_yaw[i] = yaw
 			_swing[i] = -1.0
 			_offset[i] = Vector3.ZERO
@@ -293,6 +300,17 @@ func _stationary_targets(skeleton: Skeleton3D, body: Node3D, yaw: float, delta: 
 			if rad_to_deg(t) > best_twist:
 				best = i
 				best_twist = rad_to_deg(t)
+		if best < 0 and Tuning.FOOT_PLANT_SETTLE_STEP:
+			# No turn to answer: step a foot that sits too far off its stance
+			# spot (the end of a stop, or a body eased off its feet).
+			var best_gap := Tuning.FOOT_PLANT_SETTLE_DISTANCE
+			var stance := Transform3D(Basis(Vector3.UP, yaw), body_pos)
+			for i in 2:
+				var gap := stance * (_rest_local[i] as Vector3) - (_lock_pos[i] as Vector3)
+				var gap_len := Vector2(gap.x, gap.z).length()
+				if gap_len > best_gap:
+					best = i
+					best_gap = gap_len
 		if best >= 0:
 			current = best
 			_swing[best] = 0.0

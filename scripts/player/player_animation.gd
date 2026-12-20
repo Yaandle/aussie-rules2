@@ -467,6 +467,13 @@ var _lean_deg := 0.0
 var _last_speed := 0.0
 ## See "Turn bank": degrees, positive = toward the body's right.
 var _bank_deg := 0.0
+## See Tuning "Braking posture": how much of it is shown now (0..1), the
+## speed the current deceleration began at, and whether one is under way.
+var _brake := 0.0
+var _brake_from := 0.0
+var _braking := false
+var _brake_rate := 0.0
+var _brake_hold := 0.0
 ## See "Contact reaction": torso sway (x toward the body's right, y
 ## forward), degrees and deg/s, and the arms' brace weight and hold time.
 var _sway := Vector2.ZERO
@@ -790,6 +797,7 @@ func _update_lean(speed: float, delta: float) -> void:
 	if running and absf(target) < absf(_lean_deg) and signf(target) != -signf(_lean_deg):
 		rate = LEAN_RELEASE_SMOOTHING
 	_lean_deg = lerpf(_lean_deg, target, 1.0 - exp(-rate * delta))
+	_update_brake(speed, accel, delta)
 
 	# Turn bank, off the velocity the body really has (a bare blend from the
 	# animation viewer has no body, so no bank).
@@ -802,6 +810,143 @@ func _update_lean(speed: float, delta: float) -> void:
 		if running:
 			bank = clampf(rad_to_deg(atan(sideways / Tuning.GRAVITY)) * BANK_SHARE, -BANK_MAX_DEG, BANK_MAX_DEG)
 	_bank_deg = lerpf(_bank_deg, bank, 1.0 - exp(-(BANK_SMOOTHING if running else LEAN_SMOOTHING) * delta))
+
+
+## See Tuning "Braking posture". From the body's change of speed, only while
+## it slows going forwards in locomotion (a backpedal or a strafe pulling up
+## is not a plant). Physics frame, beside the drive lean.
+func _update_brake(speed: float, accel: float, delta: float) -> void:
+	# Past what the legs can brake (BRAKING, with a margin for the frame's
+	# rounding) the speed was taken by a contact, not a plant: a knock, a
+	# shove, a tackle. Showing the posture then put it on the pose a ragdoll is
+	# built from in the frames before it, with the spring's motion handed to the
+	# limbs (Build 8 tackles: worst spin 51 -> 94 rad/s, one outcome flipped).
+	# The posture lets go at once and stays off until the body is clear of it;
+	# so does a spin, and any ragdoll phase, the partial one too (a knock's
+	# trunk on physics over animated legs: moving the hips under it tore the
+	# waist, 0.04 -> 0.11 m on a contested mark).
+	if -accel > Tuning.BRAKING * Tuning.BRAKE_CONTACT_MARGIN:
+		_brake_hold = Tuning.BRAKE_CONTACT_HOLD
+	_brake_hold = maxf(_brake_hold - delta, 0.0)
+	var controller := get_parent() as PlayerController
+	var physical := controller != null and controller.ragdoll_controller() != null \
+		and controller.ragdoll_controller().phase() != PlayerRagdoll.Phase.OFF
+	if not Tuning.BRAKE_POSE or not _brake_model_ok() or ragdoll_active or physical \
+			or _spin_yaw_set or _brake_hold > 0.0:
+		_brake = 0.0
+		_brake_rate = 0.0
+		_braking = false
+		return
+	var running := current_state() == LOCOMOTION_STATE and _shepherd < 0.01
+	var target := 0.0
+	if running and -accel > Tuning.BRAKE_DECEL_MIN and _blend.y > absf(_blend.x) * 0.5:
+		if not _braking:
+			_braking = true
+			_brake_from = speed - accel * delta   # the speed a frame ago
+		target = clampf(-accel / Tuning.BRAKING, 0.0, 1.0) * clampf(_brake_from / Tuning.SPRINT_SPEED, 0.0, 1.0)
+	else:
+		_braking = false
+	# A critically damped spring, not a first-order ease: that started at full
+	# rate, a one-frame kick on the arms at the plant (10 rad/s of jerk).
+	# Leaving locomotion (pulling up into a kick or a mark) it eases out over
+	# the action clip at BRAKE_EXIT_RATE; dropped in one frame it was a trunk
+	# snap of up to 7 rad/s more on a contested mark (contact_sweep).
+	var w := Tuning.BRAKE_RISE_RATE if target > _brake else \
+		(Tuning.BRAKE_RELEASE_RATE if running else Tuning.BRAKE_EXIT_RATE)
+	_brake_rate += (w * w * (target - _brake) - 2.0 * w * _brake_rate) * delta
+	_brake = clampf(_brake + _brake_rate * delta, 0.0, 1.0)
+
+
+var _brake_model := -1
+func _brake_model_ok() -> bool:
+	if _brake_model < 0:
+		_brake_model = 1 if Tuning.BRAKE_POSE_MODELS.has(_model_key()) else 0
+	return _brake_model == 1
+
+
+## The braking posture on the mixed pose, after the foot planter: hips down
+## and back with both ankles left where they are (legs re-solved), trunk
+## tipped back, upper arms forward. Only the hips' position is written, the
+## one position any clip keys (MOTOR_CONTROL_AUDIT 8b).
+func _apply_brake_pose() -> void:
+	if _brake < 0.005 or _rig == null or ragdoll_active:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or body == null:
+		return
+	if _hips_position_animated < 0:
+		_hips_position_animated = 1 if _position_animated(&"Hips") else 0
+	var hips := skeleton.find_bone(&"Hips")
+	if _hips_position_animated != 1 or hips < 0 or skeleton.get_bone_parent(hips) >= 0:
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	var right := (to_skeleton * body.global_basis.x).normalized()
+	var forward := (to_skeleton * -body.global_basis.z).normalized()
+	var up := (to_skeleton * body.global_basis.y).normalized()
+	var ankles: Array[Vector3] = []
+	for foot: StringName in [&"LeftFoot", &"RightFoot"]:
+		var idx := skeleton.find_bone(foot)
+		if idx < 0:
+			return
+		ankles.append(skeleton.global_transform * skeleton.get_bone_global_pose(idx).origin)
+	var b := _brake
+	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips)
+		- up * Tuning.BRAKE_HIPS_DROP * b - forward * Tuning.BRAKE_HIPS_BACK * b)
+	if _planter == null:
+		_planter = FootPlanter.new()
+	for leg in 2:
+		_planter.place_ankle(skeleton, leg, ankles[leg])
+	# As the shepherd's lean, the other way: a positive turn about `right` tips
+	# an upward bone back, and swings a hanging arm forward.
+	if _lean_bone >= 0:
+		_turn_bone(skeleton, _lean_bone, Quaternion(right, deg_to_rad(Tuning.BRAKE_LEAN_DEG * b)))
+		# Eyes stay on the play: the head takes most of the tip back out again.
+		var head := skeleton.find_bone(&"head")
+		if head >= 0:
+			_turn_bone(skeleton, head, Quaternion(right, -deg_to_rad(Tuning.BRAKE_LEAN_DEG * Tuning.BRAKE_HEAD_LEVEL * b)))
+	for arm: StringName in [&"LeftUpperArm", &"RightUpperArm"]:
+		var idx := skeleton.find_bone(arm)
+		if idx >= 0:
+			_turn_bone(skeleton, idx, Quaternion(right, deg_to_rad(Tuning.BRAKE_ARMS_DEG * b)))
+
+
+## Arms kept out of the trunk on the final pose (ArmGuard; Tuning.ARM_GUARD,
+## models in ARM_GUARD_MODELS). After every pass that moves the arms or the
+## trunk (the blend, lean, idle life, stance, brake) and before the ball is
+## put in the hands, so BallHold follows wherever the hands end up. Only in
+## locomotion: an action clip's hands are where its ball is.
+var _arm_guard: ArmGuard
+var _arm_guard_model := ""
+## The deepest the guard found on its last frame (m), for checks.
+var arm_guard_depth := 0.0
+## What it couldn't push out (m), for checks.
+var arm_guard_left := 0.0
+
+
+func _apply_arm_guard(controller: PlayerController, delta: float) -> void:
+	arm_guard_depth = 0.0
+	arm_guard_left = 0.0
+	if not Tuning.ARM_GUARD or _rig == null or ragdoll_active or current_state() != LOCOMOTION_STATE:
+		if _arm_guard != null:
+			_arm_guard.reset()
+		return
+	var model := _model_key()
+	if not Tuning.ARM_GUARD_MODELS.has(model):
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		return
+	if _arm_guard == null or _arm_guard_model != model:
+		_arm_guard = ArmGuard.new(skeleton, model)
+		_arm_guard_model = model
+	arm_guard_depth = _arm_guard.apply(skeleton, controller != null and controller.is_carrying(), delta)
+	arm_guard_left = _arm_guard.left
+
+
+## The braking posture now, 0..1 (for checks).
+func brake_amount() -> float:
+	return _brake
 
 
 ## ── Spin ────────────────────────────────────────────────────────────
@@ -866,6 +1011,8 @@ func _process(delta: float) -> void:
 	_apply_idle_life(delta)
 	_apply_stance_pose(delta)
 	_plant_feet(controller, delta)
+	_apply_brake_pose()
+	_apply_arm_guard(controller, delta)
 	_clamp_feet_to_ground()
 	if controller != null:
 		controller.apply_ragdoll_handback()
@@ -1572,7 +1719,16 @@ func _plant_feet(controller: PlayerController, delta: float) -> void:
 	# See "Back and side gaits": going backwards the feet are held only a little.
 	var going_back := clampf(-_blend.y / maxf(_blend.length(), 0.001), 0.0, 1.0) if _side_gaits else 0.0
 	_planter.reach_scale = lerpf(1.0, Tuning.LOCO_SIDE_BACK_PLANT, going_back)
-	_planter.update(skeleton, controller, controller.global_rotation.y, speed, _blend.length(), delta)
+	# The standing stance is taken from the clip, so not while the tree is still
+	# crossfading in from an action clip (a sling, a get-up): that stance was a
+	# mid-action leg pose the feet stayed pinned to, one foot off the turf for
+	# good (Tuning.FOOT_PLANT_SETTLE_STEP). Reported as not yet settled.
+	var settled := _blend.length()
+	if Tuning.FOOT_PLANT_SETTLE_STEP and _playback != null:
+		var fading := _playback.get_fading_from_node()
+		if fading != &"" and fading != LOCOMOTION_STATE:
+			settled = 1.0
+	_planter.update(skeleton, controller, controller.global_rotation.y, speed, settled, delta)
 
 
 ## Whether the body is moving backwards against the way it faces, with some

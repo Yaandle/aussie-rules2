@@ -230,6 +230,63 @@ var master_volume := 1.0:
 		master_volume = clampf(value, 0.0, 1.0)
 
 
+## Display (2026-12-14): window mode, vertical sync and a graphics quality
+## preset. The Settings screen had no way to leave the 1600x900 window, turn
+## vsync off, or ease a weak GPU. Each is applied the moment it changes and
+## again at startup (apply_display, from _ready), and saved with the rest.
+## The defaults are what the project shipped with (windowed, vsync on, HIGH =
+## project.godot's own 4x MSAA and shadow filter at full render scale), so a
+## save from before these existed loads as it always looked. Ordinal order is
+## the save format: append, never reorder.
+enum DisplayMode { WINDOWED, FULLSCREEN }
+enum VSyncMode { OFF, ON, ADAPTIVE }
+enum GraphicsQuality { LOW, MEDIUM, HIGH }
+
+var display_mode: DisplayMode = DisplayMode.WINDOWED:
+	set(value):
+		display_mode = value
+		apply_display()
+var vsync_mode: VSyncMode = VSyncMode.ON:
+	set(value):
+		vsync_mode = value
+		apply_display()
+var graphics_quality: GraphicsQuality = GraphicsQuality.HIGH:
+	set(value):
+		graphics_quality = value
+		apply_display()
+
+## Per GraphicsQuality: 3D MSAA, the 3D render scale (the HUD and menus are 2D
+## and stay sharp), and the soft-shadow filter (RenderingServer.ShadowQuality:
+## 1 very low, 2 low, 3 medium). HIGH is the project's own numbers. A render
+## scale under 1.0 is upscaled with FSR rather than a blurry bilinear stretch.
+const QUALITY_PRESETS := [
+	{"msaa": Viewport.MSAA_DISABLED, "scale": 0.75, "shadow_filter": 1},
+	{"msaa": Viewport.MSAA_2X, "scale": 1.0, "shadow_filter": 2},
+	{"msaa": Viewport.MSAA_4X, "scale": 1.0, "shadow_filter": 3},
+]
+
+
+## Pushes display_mode, vsync_mode and graphics_quality into the engine. Does
+## nothing before the autoload is in the tree or on the headless display (the
+## dev checks), where there is no window to set.
+func apply_display() -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if display_mode == DisplayMode.FULLSCREEN \
+		else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != mode:
+		DisplayServer.window_set_mode(mode)
+	DisplayServer.window_set_vsync_mode([DisplayServer.VSYNC_DISABLED, DisplayServer.VSYNC_ENABLED,
+		DisplayServer.VSYNC_ADAPTIVE][vsync_mode])
+	var preset: Dictionary = QUALITY_PRESETS[graphics_quality]
+	var window := get_window()
+	window.msaa_3d = preset["msaa"]
+	window.scaling_3d_scale = preset["scale"]
+	window.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if preset["scale"] < 1.0 \
+		else Viewport.SCALING_3D_MODE_BILINEAR
+	RenderingServer.directional_soft_shadow_filter_set_quality(preset["shadow_filter"])
+
+
 ## Keyboard remaps (see RemapScreen): action name -> physical keycode, holding only entries a
 ## player has actually changed — an action with no entry here keeps
 ## whatever project.godot's own [input] section already bound it to.
@@ -347,6 +404,7 @@ signal mouse_kick_binding_changed(swapped: bool)
 
 func _ready() -> void:
 	_load()
+	apply_display()
 	_apply_mouse_kick_binding()
 	for action in keybind_overrides.keys():
 		_apply_keybind_to_inputmap(StringName(action), int(keybind_overrides[action]))
@@ -377,6 +435,12 @@ func _load() -> void:
 	master_volume = config.get_value(SECTION, "master_volume", master_volume) as float
 	field_style = clampi(config.get_value(SECTION, "field_style", field_style) as int,
 		0, FieldStyle.size() - 1) as FieldStyle
+	display_mode = clampi(int(config.get_value(SECTION, "display_mode", display_mode)),
+		0, DisplayMode.size() - 1) as DisplayMode
+	vsync_mode = clampi(int(config.get_value(SECTION, "vsync_mode", vsync_mode)),
+		0, VSyncMode.size() - 1) as VSyncMode
+	graphics_quality = clampi(int(config.get_value(SECTION, "graphics_quality", graphics_quality)),
+		0, GraphicsQuality.size() - 1) as GraphicsQuality
 	# Loaded as a plain dict here, not applied to the InputMap yet — _ready()
 	# does that once, after this returns, via _apply_keybind_to_inputmap()
 	# for every entry (keeping "read the save data" and "mutate the live
@@ -408,6 +472,9 @@ func save() -> void:
 	config.set_value(SECTION, "home_defensive_pressure", home_defensive_pressure)
 	config.set_value(SECTION, "master_volume", master_volume)
 	config.set_value(SECTION, "field_style", field_style)
+	config.set_value(SECTION, "display_mode", display_mode)
+	config.set_value(SECTION, "vsync_mode", vsync_mode)
+	config.set_value(SECTION, "graphics_quality", graphics_quality)
 	config.set_value(SECTION, "keybind_overrides", keybind_overrides)
 	config.set_value(SECTION, "joybind_overrides", joybind_overrides)
 	config.set_value(SECTION, "quick_home_team", quick_home_team)

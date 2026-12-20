@@ -185,9 +185,12 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	PlayerAnimation.lod_enabled = false
+	GameState.centre_square_closed = false
 
 
 func _physics_process(delta: float) -> void:
+	if GameState.centre_square_closed and police_centre_square:
+		_police_centre_square()
 	_check_out_of_bounds()
 	_update_kick_switch(delta)
 	_update_auto_switch(delta)
@@ -225,15 +228,21 @@ func _physics_process(delta: float) -> void:
 
 
 # ── Kick after the siren ─────────────────────────────────────────────
-# Real AFL: a player who marked or was awarded a free kick before the
-# siren still takes the kick; the quarter ends once that kick is decided.
-# Everything else in play stops mattering — only this ball's outcome does.
+# A player who took a mark before the siren, inside set-shot range, still takes
+# the kick; the quarter ends once that kick is decided. Everything else in play
+# stops mattering: only this ball's outcome does. Anything else at the siren (a
+# free kick, a kick-in, a mark out of range, a ball in open play) is the end of
+# the quarter, there and then. Playtest 2026-12-15: it "keeps coming up", and
+# "should ONLY appear if a player has taken a mark and within set shot range".
 
-## Whoever is holding the ball under mark/free-kick protection at the
-## siren, or null.
+## Whoever took a mark and is still holding the ball under its protection inside
+## set-shot range (Tuning.GOAL_KICK_MAX_RANGE, the same gate as the goal-kick
+## prompt) at the siren, or null. Protection alone is not enough: a free kick, a
+## kick-in's goal-square protection and a mark taken out of range all have it.
 func _after_siren_candidate() -> PlayerController:
 	for player in _home_players + _away_players:
-		if player.is_carrying() and player.is_protected():
+		if player.is_carrying() and player.is_protected() \
+				and player.can_take_goal_kick(Tuning.GOAL_KICK_MAX_RANGE):
 			return player
 	return null
 
@@ -541,6 +550,7 @@ func _spawn_team(team: Tuning.Team, attack_direction: float) -> Array[PlayerCont
 		# the solver blow-up described above.
 		var formation_slot := _kickoff_slot(i, attack_direction, team)
 		instance.position = _centre_bounce_slot(i, attack_direction, team)
+		instance.formation_index = i
 		# The guernsey number (a model with the kit shader draws it): the
 		# Career roster's, else the team slot's.
 		var rig := instance.get_node("Rig") as HumanoidRig
@@ -613,6 +623,48 @@ func _kickoff_slot(index: int, attack_direction: float, team: Tuning.Team) -> Ve
 		float(index) / maxf(1.0, float(Tuning.TEAM_SIZE - 1)))
 	var x := -attack_direction * KICKOFF_DEPTH
 	return Vector3(x, 0.0, z)
+
+
+## Whether this game puts back a player who gets inside the closed centre square
+## (_police_centre_square). Tuning.CENTRE_SQUARE_CLOSED, as a variable so a dev
+## check can switch it off on its own instance to see the AI alone.
+var police_centre_square := Tuning.CENTRE_SQUARE_CLOSED
+
+
+## The centre-square law while the teams wait for the throw-up: a player who is
+## not one of the four on-ballers a side and is inside the square is put back on
+## the line, through the nearest edge, and loses the speed that carried him in.
+## The AI never gets here (it waits on its slot, AIBrain.centre_hold); this is the
+## human's walk and any shove. Roster index is the spawn index (formation_index),
+## and 0 to 3 are the ruck, the centre and the two rovers (TeamFormation.ROSTER_ORDER).
+func _police_centre_square() -> void:
+	var half := Tuning.CENTRE_SQUARE_SIZE * 0.5
+	for team_players in [_home_players, _away_players]:
+		for i in team_players.size():
+			if i < Tuning.CENTRE_SQUARE_ON_BALLERS:
+				continue
+			var player: PlayerController = team_players[i]
+			if not is_instance_valid(player):
+				continue
+			var p := player.global_position
+			var inside_x := half - absf(p.x)
+			var inside_z := half - absf(p.z)
+			if inside_x <= 0.0 or inside_z <= 0.0:
+				continue
+			var v := player.velocity
+			if inside_x < inside_z:
+				var side := signf(p.x) if absf(p.x) > 0.001 \
+					else (-1.0 if player.team == Tuning.Team.HOME else 1.0)
+				p.x = side * (half + 0.05)
+				if v.x * side < 0.0:
+					v.x = 0.0
+			else:
+				var side := signf(p.z) if absf(p.z) > 0.001 else 1.0
+				p.z = side * (half + 0.05)
+				if v.z * side < 0.0:
+					v.z = 0.0
+			player.global_position = p
+			player.velocity = v
 
 
 ## Real Aussie Rules centre-square law: at a centre bounce a maximum of four players
@@ -717,6 +769,8 @@ func _prepare_centre_bounce(delay := Tuning.CENTRE_BOUNCE_DELAY) -> void:
 	MatchState.clock_running = false
 	_drop_all_balls()
 	_reposition_kickoff()
+	# Closed once everyone is on his slot, until the toss (_release_ruck_contest).
+	GameState.centre_square_closed = Tuning.CENTRE_SQUARE_CLOSED
 	_hand_human_the_ruck()
 	# Locked, not just placed — nobody may pick it up off the centre circle
 	# while the teams are still walking back. Sits on the centre rather than
@@ -840,6 +894,7 @@ func _release_ruck_contest(spot: Vector3, contestant_a: PlayerController,
 	var toss := across + Vector3.UP * rise
 	_ball.reset_at(from)
 	_ball.launch(toss.normalized(), toss.length(), Vector3.ZERO, null)
+	GameState.centre_square_closed = false   # the ball is up: the square is open
 	GameState.phase = GameState.Phase.PLAY
 	MatchState.clock_running = true
 
@@ -971,9 +1026,13 @@ func _on_player_marked(_tier: Tuning.Action, legal_mark: bool, player: PlayerCon
 	MatchState.record_mark(player.team)
 	if legal_mark:
 		MatchState.record_player_stat(player.roster_id, player.roster_name, "marks")
-	elif player.brain() is HumanBrain and player.last_play_on_reason != "":
-		# A take that isn't a mark is play on: say why, so a "caught it but
-		# got tackled" reads as the rule it is (playtest 2026-11-18).
+	elif player.brain() is HumanBrain and player.last_play_on_reason != "" \
+			and player.last_play_on_reason != Ball.REASON_NOT_A_KICK:
+		# A take of a kick that isn't a mark is play on: say why, so a "caught
+		# it but got tackled" reads as the rule it is (playtest 2026-11-18).
+		# Not for a take that was never a kick: a handball to a teammate or a
+		# ruck tap is not a mark and never was, and the banner on every one
+		# of them was noise (playtest 2026-12-15).
 		_scoreboard.flash("PLAY ON — %s" % player.last_play_on_reason, 1.5)
 	# Playtest 2026-11-18: a teammate's intercept mark sometimes left control
 	# where it was. _on_ball_gathered skips anything outside

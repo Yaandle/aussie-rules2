@@ -91,6 +91,52 @@ func lunge_tackle_pending() -> bool:
 	return InputManager.has_buffered_press(&"lunge_tackle")
 
 
+## A tackle press waiting to act (Tuning's TACKLE_PRESS_*), per action
+## (&"tackle" is B, &"lunge_tackle" X): [buffer left (s, <= 0 none), time it
+## has waited out a block, age since the press]. Kept on the brain, not the
+## body, because the one HumanBrain moves from body to body on a switch
+## (FullGame._assign_human_to): a press made as auto-switch hands control over
+## is the new body's to fire. PlayerController ages and spends it.
+var _tackle_presses := {}
+
+
+func latch_tackle_press(action: StringName) -> void:
+	_tackle_presses[action] = [Tuning.TACKLE_PRESS_BUFFER, 0.0, 0.0]
+
+
+func tackle_press_live(action: StringName) -> bool:
+	var p: Array = _tackle_presses.get(action, [])
+	return not p.is_empty() and float(p[0]) > 0.0
+
+
+## Seconds since the press, blocked or not.
+func tackle_press_age(action: StringName) -> float:
+	var p: Array = _tackle_presses.get(action, [])
+	return INF if p.is_empty() else float(p[2])
+
+
+func spend_tackle_press(action: StringName) -> void:
+	_tackle_presses.erase(action)
+
+
+## One physics frame of a waiting press: while `blocked` it keeps its buffer
+## and only waits (dropped past TACKLE_PRESS_BLOCK_HOLD); once free the buffer
+## runs down.
+func age_tackle_press(action: StringName, blocked: bool, delta: float) -> void:
+	var p: Array = _tackle_presses.get(action, [])
+	if p.is_empty():
+		return
+	p[2] = float(p[2]) + delta
+	if blocked:
+		p[1] = float(p[1]) + delta
+		if float(p[1]) > Tuning.TACKLE_PRESS_BLOCK_HOLD:
+			_tackle_presses.erase(action)
+		return
+	p[0] = float(p[0]) - delta
+	if float(p[0]) <= 0.0:
+		_tackle_presses.erase(action)
+
+
 func wants_mark_safe() -> bool:
 	return Input.is_action_pressed(&"mark_safe")
 
@@ -134,8 +180,12 @@ func wants_bump_stance() -> bool:
 
 
 ## The right stick's flick this frame (juke / spin, carrying). The same raw
-## gesture the bump reads; LB is not held for it, and a carrier can't bump.
+## gesture the bump reads, and since 2026-12-17 (Tuning.JUKE_NEEDS_LB) only
+## with the same button held, LB: a bare flick is the camera. A carrier can't
+## bump, so LB + flick is a bump without the ball and a juke with it.
 func evade_flick() -> Vector2:
+	if Tuning.JUKE_NEEDS_LB and not Input.is_action_pressed(&"bump_stance"):
+		return Vector2.ZERO
 	return InputManager.flick_vector()
 
 

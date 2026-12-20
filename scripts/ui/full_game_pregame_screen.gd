@@ -78,6 +78,8 @@ const CARD_PAD_Y := 9
 const CARD_ICON_SIZE := 28.0
 const CARD_LOCK_SIZE := 40.0
 const CARD_CHEVRON_GAP := 4
+## The smallest a card's value is shrunk to so one long word fits (_fit_card_value).
+const CARD_VALUE_MIN_SIZE := 10
 ## One icon per card, in _cards order (match setup reference image).
 const CARD_ICONS: Array[StringName] = [&"player_arms", &"camera", &"nodes", &"football",
 	&"shield", &"pitch", &"flag", &"bars", &"clock", &"weather"]
@@ -1291,6 +1293,25 @@ func _hints_for_state() -> Dictionary:
 
 # ── Refresh ──────────────────────────────────────────────────────────
 
+## A card's value wraps at its spaces ("FIELD 1 · PARK" takes two lines), but
+## a single word wider than the label was chopped mid-letter: FORMATION's
+## "ATTACKING" showed as "ATTACKIN" over "G" at 1280x720. So the value steps
+## its size down from SIZE_LABEL until its longest word fits the wrap width,
+## and stops at CARD_VALUE_MIN_SIZE (a word that still doesn't fit wraps as
+## before rather than going unreadably small).
+func _fit_card_value(label: Label) -> void:
+	var font := label.get_theme_font(&"font")
+	var size := SoftBrutalist.SIZE_LABEL
+	while size > CARD_VALUE_MIN_SIZE:
+		var widest := 0.0
+		for word in label.text.split(" ", false):
+			widest = maxf(widest, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+		if widest <= label.custom_minimum_size.x:
+			break
+		size -= 1
+	label.add_theme_font_size_override(&"font_size", size)
+
+
 func _refresh() -> void:
 	for i in _cards.size():
 		var card := _cards[i]
@@ -1298,6 +1319,7 @@ func _refresh() -> void:
 		var open := selected and _open
 
 		card.value_label.text = card.row.value()
+		_fit_card_value(card.value_label)
 
 		card.body.add_theme_stylebox_override(&"panel", _card_style(card, selected, open))
 		card.title_label.add_theme_color_override(&"font_color",

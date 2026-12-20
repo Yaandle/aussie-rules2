@@ -101,6 +101,8 @@ func _ready() -> void:
 
 	# Control legend (hint bar).
 	var hints := DeviceHintBar.new()
+	# The default label colour is for cream panels; this screen's ground is dark.
+	hints.label_colour = CareerTheme.TEXT_MUTED
 	column.add_child(hints)
 	hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: [{"keys": "Enter / Esc", "label": "Return to menu"}]

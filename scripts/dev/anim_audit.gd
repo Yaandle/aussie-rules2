@@ -41,6 +41,9 @@ var MOVES := [
 	["jog", 5.0, 2.0, func(_t): return [Vector3.FORWARD, Tuning.GAIT_JOG]],
 	["sprint", 5.0, 2.5, func(_t): return [Vector3.FORWARD, 1.0]],
 	["start_stop", 5.0, 0.0, func(t): return [Vector3.FORWARD, 1.0 if t < 2.5 else 0.0]],
+	# The stop alone: a sprint, then the stick let go at 2.5 s; only the braking and
+	# settling (2.5-3.6 s) is scored, so trunk pitch min is the sit-back.
+	["brake", 3.6, 2.5, func(t): return [Vector3.FORWARD, 1.0 if t < 2.5 else 0.0]],
 	["cut90", 5.0, 2.0, func(t): return [Vector3.FORWARD if t < 2.5 else Vector3.RIGHT, 1.0]],
 	["cut180", 5.0, 2.0, func(t): return [Vector3.FORWARD if t < 2.5 else Vector3.BACK, 1.0]],
 	["weave", 6.0, 1.5, func(t): return [Vector3(sin(t * 2.4) * 0.8, 0.0, -1.0).normalized(), Tuning.GAIT_JOG]],
@@ -163,8 +166,8 @@ func _next_move() -> void:
 	_prev = {}
 	_prev_w = {}
 	_foot_prev = {}
-	_rows = {"moved": [], "slip": [], "pop": [], "arm_l": [], "arm_r": [], "chest_yaw": [], "hips_yaw": [],
-		"head_yaw": [], "head_pitch": [], "trunk": [], "foot_fwd": [], "hip_h": [], "speed": [], "backpedal": [], "blend_x": [], "blend_y": [], "rate": [], "pop_at": 0.0, "pop_bone": ""}
+	_rows = {"moved": [], "slip": [], "slip_steady": [], "pop": [], "arm_l": [], "arm_r": [], "chest_yaw": [], "hips_yaw": [],
+		"head_yaw": [], "head_pitch": [], "trunk": [], "foot_fwd": [], "hip_h": [], "speed": [], "backpedal": [], "blend_x": [], "blend_y": [], "rate": [], "brake_max": 0.0, "pop_at": 0.0, "pop_bone": ""}
 	_started = true
 
 
@@ -214,6 +217,8 @@ func _sample(delta: float, steady: bool) -> void:
 		if _foot_prev.has(foot) and points[low].y - lift[low] <= PLANT_HEIGHT:
 			var v: Vector3 = (points[low] - _foot_prev[foot][low]) / delta
 			_rows.slip.append(Vector2(v.x, v.z).length())
+			if steady:
+				_rows.slip_steady.append(Vector2(v.x, v.z).length())
 			if trace and steady:
 				print("TRACE %.3f %s pt%d h %.3f slip %.2f" % [_t, foot, low, points[low].y - lift[low], Vector2(v.x, v.z).length()])
 		_foot_prev[foot] = points
@@ -238,6 +243,10 @@ func _sample(delta: float, steady: bool) -> void:
 					_rows.pop_bone = String(bone)
 			_prev_w[bone] = w
 		_prev[bone] = q
+	# The braking posture's peak over the whole move (it is set by the stop
+	# before the steady window of most rows).
+	var anim := _player.get_node("PlayerAnimation") as PlayerAnimation
+	_rows.brake_max = maxf(float(_rows.brake_max), anim.brake_amount())
 	if not steady:
 		return
 	var locomotion := _player.get_node("PlayerAnimation") as PlayerAnimation
@@ -333,6 +342,13 @@ func _report(name: String) -> void:
 	var chest := _centred(_rows.chest_yaw)
 	var hips := _centred(_rows.hips_yaw)
 	var planter := (_player.get_node("PlayerAnimation") as PlayerAnimation).get_foot_planter()
+	# The MOVE slip covers the whole run (a stop includes the sprint before it);
+	# this one is the steady window only, with the worst single frame (a snap).
+	var steady_slip: Array = _rows.slip_steady
+	steady_slip.sort()
+	if not steady_slip.is_empty():
+		print("SLIP  %-10s steady slip mean %.2f p90 %.2f max %.2f m/s | %d planted frames" % [name, _mean(steady_slip),
+			float(steady_slip[int(steady_slip.size() * 0.9)]), float(steady_slip.back()), steady_slip.size()])
 	print("PLANT %-10s ankle moved mean %.3f max %.3f m | steps %d" % [name, _mean(_rows.moved),
 		float(_rows.moved.max()) if not _rows.moved.is_empty() else 0.0, planter.steps_taken if planter != null else -1])
 	if (_rows.trunk as Array).size() > 0:
@@ -344,8 +360,8 @@ func _report(name: String) -> void:
 		hh.sort()
 		print("POSE %-10s trunk pitch min %.1f mean %.1f max %.1f deg | foot ahead of hips min %.3f max %.3f m | hips height min %.3f mean %.3f max %.3f m" % [
 			name, tr[0], _mean(tr), tr[-1], ff[0], ff[-1], hh[0], _mean(hh), hh[-1]])
-	print("BODY %-10s speed mean %.2f m/s | blend (%+.2f, %+.2f) | stride rate %.2f | backpedal state %3d%%" % [name, _mean(_rows.speed),
-		_mean(_rows.blend_x), _mean(_rows.blend_y), _mean(_rows.rate), roundi(100.0 * _mean(_rows.backpedal))])
+	print("BODY %-10s speed mean %.2f m/s | blend (%+.2f, %+.2f) | stride rate %.2f | backpedal state %3d%% | brake max %.2f" % [name, _mean(_rows.speed),
+		_mean(_rows.blend_x), _mean(_rows.blend_y), _mean(_rows.rate), roundi(100.0 * _mean(_rows.backpedal)), float(_rows.brake_max)])
 	print("MOVE %-10s slip mean %.2f p90 %.2f >0.5 %3d%% | pop max %5.1f rad/s (%s @%.2fs) p99 %4.1f | arms %3d/%3d deg | counter chest %4.1f hips %4.1f corr %+.2f | head yaw sd %.1f pitch sd %.1f | speed %.1f" % [
 		name, _mean(slip), _pct(slip, 0.9), roundi(100.0 * fast / maxf(slip.size(), 1)),
 		float(_rows.pop.max()) if not _rows.pop.is_empty() else 0.0, _rows.pop_bone, _rows.pop_at, _pct(_rows.pop, 0.99),

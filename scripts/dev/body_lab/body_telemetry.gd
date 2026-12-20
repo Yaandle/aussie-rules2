@@ -77,6 +77,7 @@ var last := {}
 
 var _skeleton: Skeleton3D
 var _bone_index := {}
+var _profile: BodyProfile = null
 var _prev_com := Vector3.INF
 var _prev_foot := {}
 var _was_simulating := false
@@ -156,6 +157,8 @@ func observe() -> void:
 	var controller := player.ragdoll_controller()
 	var ragdoll: PhysicsRagdoll = controller.ragdoll() if controller != null else null
 	var simulating := ragdoll != null and ragdoll.is_simulating()
+	if controller != null and controller.steps_taken > 0:
+		stats["steps"] = maxi(int(stats.get("steps", 0)), controller.steps_taken)
 	var ground := player.global_position.y
 	# A foot is followed by one point of the pose and by another of the
 	# ragdoll: across the hand-off that is not a slip.
@@ -167,7 +170,12 @@ func observe() -> void:
 	var com := Vector3.ZERO
 	var mass := 0.0
 	var at := {}
-	for spec: Dictionary in PhysicsRagdoll.BODIES:
+	if _profile == null:
+		_profile = BodyProfile.for_skeleton(_skeleton)
+	for row: Dictionary in PhysicsRagdoll.BODIES:
+		# Build 9's segments are its own (BodyProfile); a posed body's centre
+		# is where its ragdoll's would be.
+		var spec := _profile.fit(row)
 		var bone := StringName(spec.bone)
 		var centre: Vector3
 		if simulating:
@@ -416,6 +424,12 @@ func summary(from: int, contact: Vector3, line: Vector3) -> Dictionary:
 		out["joint"] = String(stats.get("joint", "-"))
 	else:
 		out["kind"] = kind
+	# Recovery steps (Tuning.MUSCLE_STEPS): how many, and how far the player
+	# (the capsule) ended up from where the contact found it. Only when there
+	# were any, so baselines from before them compare as they were.
+	if stats.has("steps"):
+		out["steps"] = int(stats.steps)
+		out["stepped"] = snappedf(_capsule_moved(from), 0.01)
 	# Observation, not part of the old sweep: how the support held up.
 	var margin := _window("margin", from)
 	var support := _window("support", from)
@@ -457,6 +471,17 @@ func summary(from: int, contact: Vector3, line: Vector3) -> Dictionary:
 		"reaction_s": snappedf(reacting * dt, 0.01),
 	}
 	return out
+
+
+## How far (m, flat) the player stands at the end from where they stood at
+## tick `from`.
+func _capsule_moved(from: int) -> float:
+	var xs: Array = channels["x"]
+	var zs: Array = channels["z"]
+	if xs.is_empty() or from >= xs.size():
+		return 0.0
+	var i := mini(from + 2, xs.size() - 1)
+	return Vector2(float(xs[-1]) - float(xs[i]), float(zs[-1]) - float(zs[i])).length()
 
 
 func _window(name: String, from: int) -> Array:

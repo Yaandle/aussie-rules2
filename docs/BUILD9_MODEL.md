@@ -1,0 +1,216 @@
+# Build 9 player model
+
+Build 9 (2026-12-17) is a rebuild from the reference turnaround
+(`docs/review/8thbuild/reference_turnaround.webp`: black guernsey with the red
+sash, black shorts, black socks with a red band, low-cut black boots). Builds
+7 and 8 put a new skin on 6thbuild's skeleton; Build 9 also refits the
+skeleton to the reference's proportions and adds a neck bone. It is
+registered (`HumanoidRig.CHARACTER_MODELS["9thbuild"]`, the Body Lab's BUILD 9)
+but is **not the default**: Build 8 stays the default until the user picks.
+
+![reference vs Build 9](review/9thbuild/reference_vs_build9.png)
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Source file | `assets/blender/9thbuild.blend` (rebuilt by the two scripts below; hand edits get overwritten) |
+| Step 1: proportion guide, reference planes, rig | `tools/blender/build_9thbuild_rig.py` |
+| Step 2: the mesh, weights and kit | `tools/blender/build_9thbuild_mesh.py` |
+| Step 3: the arms kept out of the body in every clip | `tools/blender/fix_9thbuild_arm_clearance.py` |
+| Checks (topology, symmetry, weights, deformation over every clip) | `tools/blender/build_9thbuild_check.py` |
+| Arms inside the body: per clip, or as the game shows them | `tools/blender/arm_clearance.py`, `scenes/dev/arm_clearance.tscn` |
+| Review renders (ortho panels at the reference's scale, close-ups, pose sheet) | `tools/blender/render_9thbuild_review.py` |
+| Silhouette score against the reference | `tools/blender/compare_reference.py` (plain Python: Pillow, numpy, scipy) |
+| Export | `tools/blender/export_build.py` (shared with Builds 7 and 8) -> `assets/characters/9thbuild.glb` |
+| Ragdoll fit | `scripts/player/body_profile.gd` (`BodyProfile.SPANS`), `Tuning.RAGDOLL_BODY_FIT` |
+| Review images | `docs/review/9thbuild/` |
+
+Rebuild from nothing (Blender 5.2, `F:\blender\blender.exe`):
+
+    blender --background --python tools/blender/build_9thbuild_rig.py
+    blender assets/blender/9thbuild.blend --background --python tools/blender/build_9thbuild_mesh.py
+    blender assets/blender/9thbuild.blend --background --python tools/blender/fix_9thbuild_arm_clearance.py -- --save
+    blender assets/blender/9thbuild.blend --background --python tools/blender/build_9thbuild_check.py
+    blender assets/blender/9thbuild.blend --background --python tools/blender/export_build.py
+
+then `godot --headless --path . --import`.
+
+## How it was built
+
+The brief asked for the box-modelling order; the generator follows it, as
+code so it can be re-run and tuned by number:
+
+1. **Proportion guide.** A cube a head high with an Array of 8 down -Z
+   (`ProportionGuide`, wireframe, unselectable), 2.20 m to match Build 8's
+   height in game units. The reference is ~7.5 heads; the guide shows it.
+2. **Reference planes.** The turnaround is cut into front, side and back
+   (`docs/review/9thbuild/ref_*.png`) and set up as image empties at the
+   figure's scale.
+3. **Skeleton.** Build 8's armature and its 38 actions are appended and each
+   bone is moved to the reference's joints along its own old direction (so
+   every clip still means the same thing): shoulders 1.72 m, elbows 1.51,
+   wrists 1.29, hips 1.08, knees 0.65, ankles 0.105. Thighs and upper arms
+   come out shorter than 6thbuild's, the shin longer. A `neck` bone is added
+   between the chest and the head, and every clip's head turn is split half
+   to the neck and half to the head. Limit Rotation constraints are posing
+   aids only (the game's limits are the ragdoll's).
+4. **Torso.** Half a body with a Mirror modifier (clipping on): rings of 13
+   vertices front to back, a superellipse each, from the crotch to the
+   armpits; the guernsey hangs loose over the shorts (a fold at the hem).
+   Edge loops sit where the trunk bends (waist, ribs, chest).
+5. **Leg openings.** The bottom ring plus three crotch vertices make a
+   16-sided opening; each leg is extruded down from it with loops at the
+   thigh, above and below the knee (kneecap), calf, shin, sock top and ankle.
+6. **Neck and arm openings.** A V-neck collar and a sleeveless armhole, each
+   with a 1 cm binding (accent colour, the reference's red piping).
+7. **Arms.** Extruded from the armhole with a dome over the shoulder, loops
+   either side of the elbow and the wrist; muscle shaping (deltoid heads,
+   biceps, triceps, forearm) as radial pushes.
+8. **Sculpted shapes.** Pecs, lats, shoulder blades, traps, glutes, quads,
+   hamstrings and calves as smooth radial pushes on the rings (repeatable,
+   unlike brush strokes).
+9. **Head.** Rings from the throat to the crown with a pole fan on top, the
+   face pushed out (brow, cheekbones, nose, lips, jaw, chin), ears, eye,
+   brow and mouth patches, and a hair shell with a textured crop.
+10. **Joined at the neck.** The neck rings run straight into the head's: one
+    connected mesh, no seam.
+11. **Feet.** A low-cut boot rolled from the sock's ankle ring through 90°,
+    with a flat sole, a proud sole edge and six studs.
+12. **Hands.** A palm, a thumb from the palm's side and four three-segment
+    fingers, slightly curled.
+
+Then the Mirror is applied into `B9_Body` (and `B9_Hair`), normals are made
+consistent and the kit is painted (the kit shader's slot UV, the sash in
+UV2.y, the same contract as Build 8: `docs/BUILD8_MODEL.md`). The modelling
+halves stay in the hidden "Modelling" collection.
+
+## Numbers
+
+* 2,502 vertices and 4,858 triangles in the body, 5,218 with the hair; one material
+  (`Kit_Mat`); 19 skinned bones (Build 8's 18 plus `Neck`); 31 clips.
+* Silhouette against the reference (IoU of the masks, `compare_reference.py`):
+  front 0.803, side 0.779, back 0.810 since the arm clearance (below); 0.844 /
+  0.782 / 0.843 before it, when the idle's hands sat 4 cm inside the hips
+  and so inside the reference's arm outline. The first pass was 0.640 /
+  0.703 / 0.556. The side's gap is mostly the reference's hand hanging in front of
+  the thigh and its boot drawn in perspective.
+* Width bands, model/reference px (front): head 86/92, shoulders 280/261,
+  waist 179/175, hem 195/198, thigh 68/62, knee 55/54, calf 62/65.
+* `build_9thbuild_check.py`: closed surface (open edges only round the
+  face's flat patches), mirror-exact, every vertex's weights sum to 1 on
+  deform bones only, no bone changes length in any clip.
+* Deformation (edge strain over every exported clip at 5 frames each plus
+  seven stress poses) is in Build 8's range; Build 8's body and guernsey
+  were measured with the same script (`--baseline=B8_Body,B8_Guernsey`).
+  Three weights were changed after the first measurement: the back of the
+  knee blends over 4 cm below the joint instead of 12 cm across it (it was
+  folding to 0.11x in the run clips; now 0.33x worst, in a fall), the
+  armhole's binding and the arm's first two rings lean on the trunk's
+  weights (the top of the armhole was stretching 3.5x as the arm swung), and
+  the shorts' leg band follows the thigh by a quarter.
+
+![deformation poses](review/9thbuild/deform_poses.png)
+
+## In game
+
+* `export_build.py` takes Build 9 (`neck` -> `Neck`; `head` stays lowercase as
+  on every build). `HumanoidRig` stamps the model id on the skeleton
+  (`model_id` meta) so `BodyProfile` can tell which body it is.
+* **Ragdoll.** `PhysicsRagdoll.BODIES` was measured on 6thbuild's skeleton
+  (Builds 6-8). On Build 9 a thigh body at 0.484 m ran 5 cm past the knee,
+  so `BodyProfile.SPANS` refits the arm and leg segments to Build 9's joints
+  and starts the head body at the neck's root. Builds 6-8 get an empty
+  profile, so their ragdoll is unchanged (both tackle-sweep baselines
+  compare clean). Build 9's sweep (21 scenarios) against the fit off:
+  same falls (17 of 20 carriers down), worst joint overshoot 31.8° vs 50.2°,
+  worst spin 76 vs 61 rad/s (falls are chaotic; Build 8's is 81).
+* Build 9 is in Build 8's model lists (foot planter, braking posture, side
+  gaits, ragdoll hinge fit and limb hand-off): the same clips, refitted.
+* Body Lab: BUILD 9 in the model picker; `body_lab_check` runs every event
+  on it.
+* **Muscles** (`Tuning.MUSCLE_MODEL`, Build 9 only): a knock's trunk runs on
+  `MuscleModel` groups, and a push the legs can't take turns into a stagger,
+  a whole-body ragdoll on a balance bounded by the feet and muscles
+  (`docs/MOTOR_CONTROL_AUDIT.md` section 13, `push_ladder` baseline). A
+  tackle's own fall is unchanged.
+
+## Arm clearance (2026-12-18)
+
+The user, running Build 9 in game: the hands and arms went in and through
+the body. Measured (`arm_clearance.py`: an arm vertex is inside when the body's
+generalised winding number says so; depth is the distance to the body's
+surface) on the clips and, with `scenes/dev/arm_clearance.tscn`, on the body
+the game actually draws (CPU-skinned, blends and post-passes included):
+
+| | before | after |
+|---|---|---|
+| Game: idle / walk / jog | 67 / 104 / 133 mm, every frame | 3 (upper arm on the lat) / 0 / 0 mm |
+| Game: sprint / start-stop / cut / weave / back-pedal / strafes | 149-150 mm, 78-100% of frames | 0 / 3.5 (the same) / 0 / 3 (upper arm on the lat) / 0 / 0 mm |
+| Clips, 48 samples a cycle: idle, walk, jog, runs, back-pedal, strafes | 44-150 mm | 0 |
+
+Why: the clips are 6thbuild's, authored for a slimmer trunk, replayed on
+shorter upper arms beside a guernsey that hangs straight over the hips. A
+run's back-swing put the hand 15 cm into the back; idle held the hands 4 cm
+into the hips.
+
+The fix is in the clips (step 3), only the upper arms' keys:
+
+* The locomotion clips carry the arms 10° further out (`BASE_LIFT_DEG`), the
+  idle 4° (`BASE_LIFT_IDLE_DEG`): with the full 10 there the idle hung wider
+  than the reference, and with none the game's breathing layer rested the
+  upper arm in the lat. The review renders no longer open the arms
+  (`STANCE` upper arm 0): the idle's own pose is now the reference's gap.
+* Whatever is still inside is turned out round the shoulder by the cheapest
+  turn: a swivel about the shoulder-wrist line (the elbow comes off the hip,
+  the hand stays where the clip put it), a fore-aft swing, a twist about the
+  upper arm, then a lift out sideways. Turning by the least angle alone lifted
+  the elbows to shoulder height on the back-swing.
+* Frames holding the ball (palms under 26 cm apart) clear without parting the
+  hands: a swivel, or both arms swung together, at most 30°. Turning each arm
+  its own way had parted the carry's hands from 17 to 56 cm.
+* Smoothed over time, then checked at quarter frames between the keys too: a
+  run's hand passed back through the hip between two clear keyframes (60 mm
+  in the game's sprint after the first pass).
+
+The clips alone weren't enough in the game: the locomotion blend space mixes
+clips that hold the arms differently at the same moment, and the braking
+posture swings the arms forward, so a weave still put a hand 64 mm into the
+hip (32% of frames), a start-stop 51 mm and a strafe 16 mm. `ArmGuard`
+(`scripts/player/arm_guard.gd`, `Tuning.ARM_GUARD`, Build 9 only through
+`ARM_GUARD_MODELS`) runs after every pose pass in locomotion: the trunk as the
+generator's own superellipse rings in the Hips/Spine/Chest frames, spheres on
+the forearm and over the whole hand (the fingertips and the thumb, 16 cm down
+the hand and 6 cm aside, were what went in; a first set down the hand's middle
+line missed them), each pushed out by the cheapest upper-arm turn (swivel only
+while carrying, so the hands stay on the ball). The turn is eased between
+frames: solved fresh, the cheapest axis flipped and the weave's upper arm
+popped 27.9 rad/s; eased it peaks at 10.0 (6.8 without the guard).
+
+Left: `tackle_held` (the wrestle pose; the body is mostly ragdoll there) still
+has a hand 15 cm into the hip on a few frames, and the short action clips can
+touch for a frame between keys. The kick's drop now holds the ball at the chest
+rather than the belt: the kicking knee comes up into the hands, and that was
+the only way out.
+
+Also from the 2026-12-18 cosmetic review: the fingers curl as a relaxed
+hand (the first cut read as an open claw), the eyes and brows are a size
+bigger, the hair's tufts lie swept back instead of standing like thorns, and
+the boots have a thicker sole edge and studs that show.
+
+## Not done, and known differences
+
+* Not the default model, and not seen in a match by the user yet
+  (`docs/PLAYTEST_CHECKLIST.md`).
+* The head is ~7% narrower than the reference's and the neck reads a little
+  long from the front; the face is simple (flat eye and mouth patches).
+* The clips are Build 8's on a refitted skeleton, with the upper arms
+  re-keyed to clear the body (above). Hands reach and feet land where the
+  bones put them; a clip whose contact depends on 6thbuild's limb lengths (a
+  foot on the ball in `kick`) may be off by a few centimetres and has not been
+  re-authored.
+* The loose guernsey hem squares off over the thighs when seated (as Build
+  8's does).
+* The brief's "sculpt mode" refinement is done as parametric pushes in the
+  generator, not brush strokes, so the model can be rebuilt; any hand
+  sculpting on the .blend would be lost on the next rebuild.

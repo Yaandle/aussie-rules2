@@ -209,6 +209,10 @@ are the regression tables.
 Phases 0 and 1 are built and pushed on `update`; the Viewer's CONTESTS and the
 Ragdoll Lab stay until you have played the Body Lab (decision 3).
 
+2026-12-17: Phase 2 started on Build 9 only (section 13): muscles behind the
+motors, a balance bounded by the feet and muscles, and a knock that turns into
+a stagger when the legs can't take it. Push ladder baseline in, unplayed. Recovery steps on the knock (section 14), unplayed.
+
 - **Phase 0, exit met.** `data/scenarios/*.json` (`tackle_sweep.json`, the 21
   cases; `pokes.json`, 8 pushes) go through `scripts/dev/body_lab/`
   (`Scenario`, `ScenarioRunner`, `BodyTelemetry`, `ScenarioReport`) and
@@ -942,3 +946,418 @@ pivot) has identical slip and pose statistics.
 * Regrades, from the numbers and stills only, so provisional: backpedal B- -> B,
   strafe C+ -> B, turn on the spot C+ -> B-; the shepherd stance was not graded
   before and is B. Overall stays B+ until it has been played.
+
+## 10. Coming to rest: the stop's foot snap and the stance after an action (2026-12-15, `Tuning.FOOT_PLANT_SETTLE_STEP`)
+
+Picked as the highest-impact open item from section 8c ("Stop: B, reads a little
+floaty") once it was measured on its own. Builds 7 and 8 (the planter's models);
+Build 6 is untouched.
+
+### 10a. What was wrong (measured, not guessed)
+
+* **The stop snapped the feet.** A new `anim_audit` row, `brake` (sprint, stick
+  released at 2.5 s, only 2.5-3.6 s scored), and a new `SLIP` line (slip in the
+  steady window only, with the worst single frame; the `MOVE` slip covers the whole
+  run, so a stop was diluted by the sprint before it). At the frame the body came to
+  rest both planted soles jumped: **13.5 m/s on Build 8, 14.0 on Build 7**, i.e. up to
+  0.26 m in one frame, at the end of every stop. Cause: `FootPlanter` swaps its
+  moving holds for the standing stance at rest, and took that stance from the clip
+  with the holds dropped, so whatever offset the moving mode was holding vanished in
+  one frame. The turn on the spot did the same (13.9 / 14.3 m/s) each time a dab of
+  stick ended.
+* **After an action the stance was a mid-action pose.** `get_current_node()` names
+  LOCOMOTION on the first frame of the crossfade out of an action clip, and the
+  stance was taken right then: the feet were pinned to the sling's (or get-up's) leg
+  pose for as long as the player stood. Seen in `scenario_batch` telemetry: the slung
+  tackler stood on **one foot** with his balance point 14 cm outside it, for the whole
+  of the remaining 4 s. Seven Build 8 tackler rows spent 4.4-4.9 s with the capture
+  point outside the feet (`margin_neg_s`) while standing still.
+* The brake lean was looked at too: the trunk never sits back (pitch min -0.7 degrees
+  over the stop) because the -6 degree spine lean only offsets the sprint clip's own
+  forward lean. Not changed here; see 10e.
+
+### 10b. What changed (one switch, false restores all of it)
+
+* `FootPlanter._stationary_targets`: the stance keeps each foot where the moving mode
+  was holding it (clip foot plus last frame's pull), and a foot more than
+  `FOOT_PLANT_SETTLE_DISTANCE` (0.07 m) off its stance spot takes a settling step
+  there, the farther first, on the turning step's arc and timing. The same trigger
+  steps a foot back under a standing body that has been eased off it.
+* `PlayerAnimation._plant_feet`: while the tree is fading in from a non-locomotion
+  state, the planter is told the body is not settled, so the stance is taken from the
+  clip once the crossfade is over.
+* Dev: `anim_audit` `brake` row and the `SLIP` line.
+
+### 10c. Numbers (before -> after)
+
+`anim_audit`, steady-window slip (mean / p90 / worst frame, m/s):
+
+| Row | Build 8 | Build 7 |
+|---|---|---|
+| brake | 0.43 / 0.68 / 13.52 -> 0.29 / 0.85 / 4.24 | 0.41 / 0.62 / 14.04 -> 0.26 / 0.68 / 4.24 |
+| start_stop | 0.27 / 0.51 / 13.52 -> 0.24 / 0.55 / 7.35 | 0.26 / 0.48 / 14.04 -> 0.22 / 0.51 / 5.34 |
+| turn_spot | 0.90 / 2.91 / 13.92 -> 0.97 / 3.12 / 7.65 | 0.81 / 2.58 / 14.34 -> 0.78 / 2.61 / 7.51 |
+| pivot | 0.09 / 0.02 / 3.98 -> 0.09 / 0.02 / 3.98 | 0.09 / 0.01 / 3.98 -> 0.11 / 0.01 / 3.98 |
+
+* turn_spot pop max 15.8 -> 10.4 rad/s (Build 8), 20.7 -> 9.2 (Build 7). Its mean
+  slip on Build 8 is up because fewer standing-still frames dilute it (feet are in the
+  air for the settling steps); total planted-sole travel over the row fell 6.74 ->
+  5.53 m and frames over 3 m/s 48 -> 42. The rest of that row is the old open item
+  (the body spins over a moving-mode stance during the dab), not touched.
+* brake p90 is up (0.68 -> 0.85): the two settling steps' lift-off and touchdown
+  frames, which the audit counts as slip.
+* **pivot, Build 7, mean 0.08 -> 0.11 (documented, kept):** after each 110 degree
+  turn the two turning steps leave one foot over 7 cm off its spot and it takes a
+  third small squaring step; its lift-off and touchdown frames are the difference.
+  Worst frame and p90 unchanged; foot ahead of hips max 0.135 -> 0.18 m mid-step.
+* Every other row (jog, sprint, cuts, weave, walk, backpedal, strafes, back
+  diagonals, all shepherd rows) is identical on both builds.
+* `scenario_batch --compare`: Build 6 21/21 match, 0 notes. Build 8: **no outcome
+  or worst case changed** (summary identical), 9 telemetry drifts, all better:
+  standing tacklers' `margin_neg_s` 4.4-4.9 -> 0.8-1.6 s on lunge_run_000 / 045 / 315,
+  lunge_run_000_65v90, sling_jog_000, sling_run_000 / 090; carrier `slip_max` 8.68 ->
+  3.03 (bump_miss_000), 9.42 -> 6.0 (sling_run_000_t06). sling_run_000's tackler
+  now stands on both feet with the capture point 5 cm inside them (was one foot, 14 cm
+  outside). `tackle_sweep_8thbuild.json` is rewritten for these (14 lines, all
+  `obs` numbers), so `--compare` matches again; the switch false reproduces the old file.
+  Inside the tolerance, four numbers went the other way: `margin_neg_s` +0.08 to
+  +0.18 s (bump_miss_000 carrier 0.43 -> 0.60, lunge_run_000_100v80 tackler 0.65 ->
+  0.73, sling_run_000_t06 carrier 0.42 -> 0.60 and tackler 0.85 -> 1.02): a settling
+  step lifts one foot for 0.2 s, and with one foot down the capture point is more
+  often outside it. Expected of a step, and small next to the 3-3.5 s gained above.
+
+### 10d. Tried and dropped
+
+* Keeping a held foot locked as a standing player sets off (the mirror of the stance
+  fix: the moving mode re-locks on the clip's foot at touchdown and drops the held
+  offset, up to 7 m/s on one sole leaving a turn). It cut turn_spot's worst frame to
+  6.3 but every row that starts from a stand slid ~3 cm more over its first steps
+  (jog, strafes, shepherd p90 +0.03-0.1), even gated to offsets over 2 cm. Not worth it.
+
+### 10e. Not verified, and next
+
+* Nothing here was seen in motion. Whether the settling step reads as a natural
+  square-up or as fidgeting needs a play (checklist "Coming to rest").
+* The stop still has no sit-back: trunk pitch min -0.7 degrees over the stop. The
+  next player-experience item is a braking posture (lean back against the
+  deceleration with the hips lowered and the last steps landing ahead of the hips),
+  measured on the `brake` row's POSE line (trunk pitch min, foot ahead of hips max,
+  hips height min).
+
+## 11. Braking posture (2026-12-15, `Tuning.BRAKE_POSE`)
+
+The item 10e named: the stop had no sit-back. Build 8 only (Build 7 was dropped from it on 2026-12-15 at the user's request; Build 6 untouched).
+
+### 11a. What was built
+
+`PlayerAnimation._update_brake` (physics frame, beside the drive lean) reads the
+body's real loss of speed while it goes forwards in locomotion and turns it into a
+0..1 amount: deceleration over `BRAKING`, times the speed the stop began at over
+`SPRINT_SPEED` (a jog pulls up softer, a walk not at all), on a critically damped
+spring (rise 14/s, release 7/s, about half a second to rise out of it).
+`_apply_brake_pose` runs after the foot planter: hips down `BRAKE_HIPS_DROP` and
+back `BRAKE_HIPS_BACK` with both legs re-solved to the planted ankles (the feet land
+ahead of the body), trunk tipped back `BRAKE_LEAN_DEG` with the head taking 80% of
+it out again (eyes level), upper arms forward `BRAKE_ARMS_DEG`. Purely visual. The
+`anim_audit` BODY line now has `brake max`.
+
+Guards, each found by a regression run:
+
+* **Never on a ragdoll's pose.** The first cut flipped a Build 8 tackle outcome
+  (lunge_stand_090's tackler stayed up) and took the worst spin 51 -> 94 rad/s and
+  joint overshoot 28 -> 81 degrees: a contact takes several m/s in a frame, which read
+  as a huge deceleration, so the posture sprang on in the frames before the ragdoll
+  was built and the limb hand-off carried that motion. A loss of speed past `BRAKING`
+  x 1.3 is a contact: the posture drops at once and stays off 0.5 s. Also off at once
+  for a spin and for any `PlayerRagdoll` phase, the partial one included: easing it
+  out over a contested mark moved the hips under a trunk on physics (contact_sweep
+  waist tear 0.04 -> 0.11 m).
+* **No onset kick.** A first-order ease started at full rate (10 rad/s of jerk on the
+  arms in the plant frame); the spring starts from zero rate.
+* **Out over an action.** A stop that runs into a kick or a mark eases the posture
+  out over the clip at 20/s instead of dropping it in a frame.
+
+### 11b. Numbers
+
+`anim_audit` (Build 8; Build 7 the same to 0.02), switch off -> on:
+
+| Row | trunk pitch min | foot ahead of hips max | hips height min | brake max |
+|---|---|---|---|---|
+| brake | -0.8 -> -8.4 deg | 0.29 -> 0.38 m | 1.04 -> 0.99 m | 0.99 |
+| start_stop | -0.6 -> -8.4 | 0.30 -> 0.38 | 1.03 -> 0.99 | 0.99 |
+| cut90 | 3.5 -> -1.1 | 0.28 -> 0.34 | 1.03 -> 1.01 | 0.62 |
+| cut180 | 1.0 -> -5.7 | 0.31 -> 0.38 | 0.98 -> 0.93 | 0.87 |
+
+Slip, pop and p99 are identical in every row, so the posture moves no foot and adds
+no snap; every other row has `brake max` 0 (the turn on the spot 0.02, under what
+is drawn) and is unchanged (Build 7 against a fresh switch-off run; Build 8's other
+rows moved 0.1 degree between runs with the switch off too, from another session's
+uncommitted edits). The cuts get it because a hard cut at a sprint costs speed
+(`REVERSE_SPEED_SCALE`, the target speed falling with the angle off the heading): a plant there is right, but say if a cut 90 sitting back
+reads wrong.
+
+* `scenario_batch --compare`: Build 6 and Build 8 both 21/21, 0 notes.
+* `contact_sweep`, 45 cases, idle-life seed pinned, Build 8, on against off: 55 of
+  56 rows identical; `hold from 0 degrees` A ends 2 cm further (the row 8b documents
+  as chaotic). No outcome, reaction, pop or tear changed.
+* `run_checks.ps1`: 11 of 11 pass.
+
+### 11c. Not verified, and left
+
+* Nothing seen in motion; how far back is right (12 degrees of trunk, 10 cm of hips,
+  half a second up) is a feel call. Checklist "Braking posture".
+* The ease out over an action clip has no headless row (no check stops into a kick);
+  the transition audit of section 8 is the place to add one.
+* The stop is still the clips winding down under the posture: no dedicated
+  plant-and-stop clip with a last long braking step. That is mocap or authoring work.
+
+## 12. The walk's arms (2026-12-15, Build 8 only)
+
+Picked as the weakest thing left that players see most: off-ball players walk
+for much of a match, and section 8c graded the walk B for "the arms stay bent at
+the waist like hands-on-hips". Build 8 only, at the user's request; Build 7's and
+Build 6's clips are unchanged.
+
+### 12a. Cause
+
+The walk is authored by `tools/blender/author_7thbuild_gaits.py`. It put the wrist
+0.54-0.56 m below the shoulder with the hands drawn in under it and the elbow pole
+out and back. Build 8's arm reaches 0.65 m (upper arm 0.374, forearm 0.275), so the
+elbow sat bent about 55 degrees and flared, with the hands on the hips. Stills
+(`build_compare.tscn`, new shots `walk_side`, `walk_side_b`, `walk_front`, `jog_side`)
+showed it from the side and front on both builds.
+
+### 12b. What changed
+
+* `BUILD_OVERRIDES` in the gait script: keys that replace a gait's for one build
+  only, chosen by the open `.blend`'s name. Build 8's walk: hands 0.16 m behind to
+  0.23 m in front of the shoulder (was 0.16 / 0.16), 0.61 to 0.56 m below it (was
+  0.56 / 0.54), drawn in 0.15 as much (`elbow` 0.15, was 0.35). The elbow now bends
+  about 30-45 degrees through the swing, the hands pass beside the hips, and the arm
+  swings more in front than behind. A re-run on `7thbuild.blend` authors Build 7's
+  walk exactly as before.
+* An optional `elbow_pole` gait key (unused now, see 12d).
+* Only the walk was re-authored on `8thbuild.blend` and exported; `anim_audit`'s
+  clip lines show every other clip unchanged.
+
+### 12c. Numbers
+
+`anim_audit`, Build 8: walk slip, legs, pop and counter-rotation are identical
+(the legs are the same keys); arm swing 19 -> 20 degrees; every other row is
+unchanged except the arm swing of start_stop and brake (+2-3 degrees, they pass
+through the walk) and strafe left's start, where the blend passes the walk on the
+way out: pop max 5.2 -> 5.9 rad/s (RightLowerArm at 0.35 s; the jog's own steady pop
+is 8.2).
+
+* `scenario_batch --compare`, Build 8: every summary worst value and down count is
+  the baseline's (carrier down 17 of 20, tackler 11 of 12, worst joint overshoot
+  28.1, spin 80.8). 9 changes, all in rows earlier sections call chaotic: the
+  biggest is lunge_jog_b30_090 (carrier gait 0.6, between walk and jog, so the walk
+  is on the pose at contact), whose carrier spin went 35.6 -> 52.1 and which now
+  has an instant with neither foot down (`feet_down_min` 1 -> 0). Baseline
+  `tackle_sweep_8thbuild.json` rewritten. Build 6 untouched.
+* `contact_sweep`, 45 cases, idle-life seed pinned: no outcome or reaction changed;
+  means spin 14.15 -> 14.16, pop 7.50 -> 7.95, waist 0.023 -> 0.021; worst pop
+  37.9 -> 46.8, from the rows below.
+* Chaos, measured: the same four contact cases with the walk's hands 1-2 cm higher or
+  lower. "hold from 0" A pop: HEAD 18.0, 0.60/0.55 m 25.7, 0.61/0.56 m (kept) 29.1,
+  0.615/0.565 m 70.0, 0.62/0.58 m 20.3. "mark from 45" 32.9 / 49.8 / 46.8 / 54.2 /
+  26.9. lunge_jog_b30_090's carrier elbow overshoot 13.6 -> 63.8 at 0.60/0.55 and
+  16 at 0.61/0.56. These rows depend on the exact arm pose at contact and nothing
+  in the walk can be tuned against them; the kept values are the ones whose
+  scenario worst cases match the baseline.
+* `run_checks.ps1`: all 36 pass.
+
+### 12d. Tried and dropped
+
+* Hands 0.625 / 0.585 m with the elbow pole pointed back (`elbow_pole`): straightest
+  arms, but the swing fell 19 -> 15 degrees and the strafe start's forearm pop rose
+  to 9.1 rad/s (the blend mixed arms with different upper-arm roll).
+* 0.62 / 0.58 m: three tackle outcomes flipped in `scenario_batch` and the worst
+  joint overshoot went 28 -> 58 degrees (chaos, as above, but the run kept is the
+  one that left the summary alone).
+
+### 12e. Not verified, and left
+
+* Nothing seen in motion: the swing, and the blend from walk arms (near straight)
+  into jog arms (bent) as a player speeds up. Checklist "Walk arms".
+* The wrist stays at the idle's angle, so at the back of the swing the hand can
+  look cocked back in a side still.
+* The walk's knees are deep for a stroll in the raw clip (a still shows both bent),
+  and the planter changes them in play; not looked at.
+* The ragdoll's sensitivity to the arm pose at contact (12c) is the real weakness
+  those numbers point at: a contact that hits a near-straight elbow can drive it 60
+  degrees past its stop. That belongs to the contact work (Phases 4-5), not the walk.
+
+## 13. Muscles, bounded balance and the stagger (2026-12-17, `Tuning.MUSCLE_MODEL`, Build 9 only)
+
+The first piece of Phase 2, on Build 9 (`docs/BUILD9_MODEL.md`) only: Builds 6-8
+keep the old motors and balance assist, and their baselines compare clean. False
+on `MUSCLE_MODEL` (or Build 9 out of `MUSCLE_MODEL_MODELS`) is the old behaviour
+on all of it.
+
+### 13a. What was built
+
+* **`MuscleModel`** (`scripts/player/muscle_model.gd`, made by `BodyProfile`
+  when the build asks for it): six groups (neck, core, hips, knees, ankles,
+  arms), each with an activation that rises over `MUSCLE_RISE_TIME` (0.05 s)
+  and relaxes over `MUSCLE_RELAX_TIME` (0.09 s) toward what the tick commands,
+  a peak torque (`MUSCLE_PEAK_*`, N·m, scaled by mass) and a reserve that
+  drains above half activation and caps it (`MUSCLE_FATIGUE_*`). A joint motor
+  pulls at its group's activation, capped at peak x activation. The reflexes
+  (head protect, arm brace and aim) are commands on their groups, so they
+  build over the rise time like everything else.
+* **Bounded balance** (`PhysicsRagdoll._apply_ground_balance`): the old
+  assist's turn toward upright, cut each tick to the torque the feet and hips
+  can hold (ankles: weight x how far the footprint reaches past the centre of
+  mass, at most the ankles' torque; hips: their torque, at most friction x
+  weight x height) and to the push friction allows. No give-up angle: once
+  gravity's toppling torque passes what they hold, the body goes over on its
+  own, the muscles still resisting. Support is scaled by the legs' activation.
+* **The ledger and the stagger** (knocks: `_account_overload`,
+  `partial_overload`, `PlayerRagdoll._should_stagger`). A knock simulates
+  only the trunk; the animated legs used to absorb any push for free. Now each
+  tick the momentum the legs gave the trunk is counted, and the part past what
+  the ankles, hips and friction could hold is kept as overload. As a
+  capture-point excursion past `MUSCLE_STEP_ALLOWANCE` (0.25 m at full hips,
+  the steps the locomotion takes anyway) the knock becomes a **stagger**: the
+  partial ragdoll is promoted in place to a whole one (`promote()`: the trunk
+  keeps simulating, the legs join it from the clip with the overload spread
+  over the body), on the muscles and the bounded balance. It holds and gets
+  up, or goes down, on its own. Not for a ball carrier (`MUSCLE_STAGGER_CARRIERS`
+  false: what a stagger does to the ball is the rules' call), not in a held-up
+  wrestle, and never for a knock a tackle gave (the wrap, the sling's recoil, a
+  broken tackle; `take_knock(..., stagger := false)`).
+* **A tackle's fall stays on the old motors** (`ground_balance` false unless
+  promoted). On the muscles a wrapped pair's arms and chests (weaker while the
+  brace builds, the balance pushing a trunk round the other body) tore joints
+  40-77° past their limits in `lunge_run_090`, in both lane layouts; whether
+  anyone in a tackle goes down is the tackle's call (the brief's "don't
+  redesign tackling").
+* `BodyTelemetry` uses the profile's refitted spans for the posed centre of
+  mass. `data/scenarios/push_ladder.json` (21 pokes: standing chest pushes from
+  the front, right and behind at 100-400 N·s, a runner from the front, a tired
+  body) and its baseline `docs/baselines/push_ladder_9thbuild.json`, in
+  `run_checks.ps1`.
+
+### 13b. Numbers (Build 9; "up" = whole-body ragdoll and back on its feet)
+
+| push (N·s, chest) | muscles off | muscles on |
+|---|---|---|
+| stand, front 100 / 180 / 260 / 320 / 400 | knock x5 | knock / up / up / DOWN / DOWN |
+| stand, right | knock x5 | knock / up / up / DOWN / DOWN |
+| stand, behind | knock x5 | knock / up / up / DOWN / DOWN |
+| run, front 140 / 260 / 400 | knock x3 | knock / DOWN / DOWN |
+| tired (stamina 0.2), front 100 / 180 / 260 | knock x3 | knock / up / DOWN |
+
+Muscles off, no push up to 400 N·s left the knock: the animated legs took
+anything. On, the curve moves the way physics says with mass (scratch
+set, front pushes 180-340): 70 kg down from 260, 86 kg from 300, 100 kg up at
+340. Worst over the ladder: spin 29.5 rad/s, start 13.3.
+
+Regressions: `tackle_sweep` 6thbuild and 8thbuild and `pokes` 6thbuild match
+their baselines (0 notes); Build 9's sweep is identical to the muscles-off table
+(17/20 carriers, 10/12 tacklers down, worst spin 76.1, joint 31.8°), and with
+every lane moved 20 m too (85.5, 60.1°: the sweep's tails depend on where on
+the ground a run is, so read single-row worsts across two layouts before
+calling a change). `body_lab_check` PASS.
+
+### 13c. Tried and dropped
+
+* Restarting the ragdoll for the stagger (park, start, then restore the trunk
+  where the knock had it): the restart snapped the trunk to the clip and
+  putting it back tore its joints to the legs (243-323 rad/s). `promote()`
+  instead.
+* The bounded balance and muscle motors on a tackle's fall: above. Also a
+  stronger arm peak (220, 330): the caps never bound, it changed nothing.
+* Muscles starting fully on for a tackle's fall: held two sweep falls up.
+
+### 13d. Not verified, and left
+
+* Nothing seen in motion: what a stagger looks like (a whole-body ragdoll that
+  stays up is the hand-back's get-up, not a step), how often one happens in a
+  match, the running case (a head-on 260 N·s on a runner goes down sliding ~3 m
+  on, face up). Checklist "Muscles and the stagger".
+* Phase 3's stepping: built on the knock (section 14); a stagger that stays
+  up is still a ragdoll holding its feet planted.
+* The peaks, time constants and allowance are unplaytested feel guesses; no
+  friction or stance-width sweep yet (Phase 2's exit asks for them).
+* Builds 6-8 and a tackle's fall are untouched by design; turning the muscles
+  on for them is a decision for after the playtest.
+
+## 14. Recovery steps (2026-12-17, `Tuning.MUSCLE_STEPS`, Build 9 only)
+
+Phase 3's first piece, on the knock: a push that carries the centre of mass
+past the feet makes the player step with it before anything turns into a
+stagger. False on `MUSCLE_STEPS` is section 13 as it was.
+
+### 14a. What was built
+
+* **When:** the knock's ledger (section 13) puts the capture point past what
+  the feet hold where they stand (`MUSCLE_STANCE_LIMIT`, 0.08 m at full hips).
+* **A step** (`PlayerRagdoll._maybe_step`) lasts `MUSCLE_STEP_TIME` (0.25 s, the
+  foot in the air). Everything the trunk hands the legs over that time, up to
+  one step's reach (`MUSCLE_STEP_REACH`, 0.55 m of excursion), goes back to the
+  whole body: the trunk gets its share of the change of velocity
+  (`PhysicsRagdoll.take_step`), and the capsule moves off with it
+  (`PlayerController.on_recovery_step`), braking at `MUSCLE_STEP_BRAKE`
+  (3.5 m/s²). The facing is left alone, so the back and side gaits show the
+  step. At most `MUSCLE_STEP_COUNT` (2). Reach and stance scale with the hips'
+  activation, so a tired body steps shorter.
+* **The stagger** now waits until even one more step couldn't catch it
+  (stance + reach), instead of `MUSCLE_STEP_ALLOWANCE`.
+* Never in a held-up wrestle or for a knock a tackle gave. Carriers step
+  (`MUSCLE_STEP_CARRIERS`): stepping changes no possession.
+* **Fixes in the stagger's hand-over found on the way** (they apply with steps
+  off too): the knees and ankles are hinge-fitted first (as `_go_rigid` does),
+  the legs are started *before* they're placed on the pose (kinematic bodies
+  given a transform are moved there by Jolt, LESSONS), and the leftover push
+  goes in as a turn about the planted feet, not a slide across them. The
+  stagger's worst start spin went 50 -> 14 rad/s.
+* The scenario report and baselines show `steps` and `stepped` (how far the
+  player ended from the contact) when there were any.
+
+### 14b. Numbers (push ladder, Build 9; "steps n d" = steps taken, metres moved)
+
+| push (N·s, chest) | no steps (section 13) | with steps |
+|---|---|---|
+| stand, front 100 / 180 / 260 / 320 / 400 | knock / up / up / DOWN / DOWN | knock (1 shuffle, 0.01) / 1 step 0.24 / 1 step 0.32 / 2 steps 0.54 / DOWN |
+| stand, right | knock / up / up / DOWN / DOWN | knock / 1 step 0.19 / 1 step 0.31 / 2 steps 0.57 / DOWN |
+| stand, behind | knock / up / up / DOWN / DOWN | knock / 1 step 0.13 / 1 step 0.30 / 2 steps 0.40 / up |
+| run, front 140 / 260 / 400 | knock / DOWN / DOWN | 1 step each, on his feet |
+| tired, front 100 / 180 / 260 | knock / up / DOWN | shuffle / 1 step 0.22 / 2 steps 0.36 |
+
+The curve rises by stepping (Phase 3's exit): standing, the body now keeps its
+feet to 320 N·s from every side and goes down at 400 from the front and
+right. By mass (front, 180-340): 70 kg steps to 260 and staggers from 300,
+86 kg takes two steps at 300-340, 100 kg one. Worst over the ladder: start
+13.9, spin 25.0 rad/s.
+
+Regressions: `tackle_sweep` 6thbuild / 8thbuild and `pokes` 6thbuild match;
+Build 9's sweep is identical to before (tackles never step); new
+`push_ladder_9thbuild` baseline.
+
+### 14c. Tried and dropped
+
+* A step that took only the overload of the tick it fired on: the push lands
+  over several ticks, so the first step carried a few N·s and moved the player
+  1 cm. The step is a window instead.
+* The step velocity left in `velocity`: locomotion reads its speed and heading
+  back off it, so the step built on itself (4 m from a 400 N·s push) and would
+  have turned the player round. It's taken back out before locomotion runs.
+* Rebuilding the legs' joints at the current pose for the stagger: Godot builds
+  joints once, at rest, and a rebuilt one carries its limits to the new pose.
+* Brake 6 m/s²: 0.1-0.3 m of stepping for 180-320 N·s, too short to read.
+
+### 14d. Not verified, and left
+
+* Nothing seen in motion. The capsule moves and the gaits are picked off its
+  velocity, so a step should show as a back or side step; whether it reads as a
+  stumble, and whether the foot planter lets it, needs your eyes. Checklist.
+* The feet aren't placed: the step is the capsule moving with the clip's gait,
+  not a foot put at the capture point. Foot placement on the turf is the rest of
+  Phase 3 (with planted-foot IK).
+* A stagger (whole-body ragdoll) still can't step; it holds or falls.
+* Running: a head-on 400 N·s on a runner is now one step and he runs on. That
+  may be too forgiving; the tackle, not a knock, is what puts a runner down.
+* Numbers are unplaytested feel guesses.

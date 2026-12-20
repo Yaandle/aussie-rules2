@@ -162,6 +162,25 @@ func _ready() -> void:
 			Settings.auto_switch,
 			func(index: int) -> void: Settings.auto_switch = index as Settings.AutoSwitch
 		),
+		# Display (Settings.apply_display): live the moment they change.
+		Row.new(
+			"DISPLAY",
+			["WINDOWED", "FULLSCREEN"],
+			Settings.display_mode,
+			func(index: int) -> void: Settings.display_mode = index as Settings.DisplayMode
+		),
+		Row.new(
+			"VSYNC",
+			["OFF", "ON", "ADAPTIVE"],
+			Settings.vsync_mode,
+			func(index: int) -> void: Settings.vsync_mode = index as Settings.VSyncMode
+		),
+		Row.new(
+			"GRAPHICS",
+			["LOW", "MEDIUM", "HIGH"],
+			Settings.graphics_quality,
+			func(index: int) -> void: Settings.graphics_quality = index as Settings.GraphicsQuality
+		),
 	]
 
 	for i in _rows.size():

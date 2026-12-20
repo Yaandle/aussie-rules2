@@ -44,6 +44,9 @@ const COLOUR_FLAG_POLE := Color("#6b5a42")
 const FLAG_POLE_LENGTH := 0.42
 const FLAG_POLE_RADIUS := 0.012
 const FLAG_CLOTH := Vector3(0.20, 0.16, 0.008)
+## How much of the pole shows behind the fist (the butt); the rest runs out
+## past the fingers.
+const FLAG_POLE_BUTT := 0.04
 
 ## How long both flags stay up after a goal. Comfortably longer than
 ## Tuning.SCORE_PAUSE_DURATION's own 3.0s celebration so the signal is
@@ -264,7 +267,12 @@ func ball_hold_point() -> Node3D:
 	return _ball_point
 
 
-## One flag: a short pole down the hand's grip with the cloth at the top.
+## One flag: a short pole gripped in the fist, its butt just showing behind
+## the hand and the rest running out past the fingers, with the cloth at the
+## far end, off the outside of the pole. The hand bone's -Y runs out past the
+## fingers, so that's the way the pole goes (down at his sides at rest, up in
+## the signal). Until 2026-12-17 the pole ran back along the forearm and the
+## cloth sat at the wrist end, one of them inside his body: held backwards.
 ## Hung off a BoneAttachment3D of its own rather than through HumanoidRig's
 ## own mesh helpers — those are private to the rig and specific to building
 ## a player, and this is the one thing an umpire has that a player doesn't.
@@ -282,7 +290,7 @@ func _build_flag(bone_name: String) -> void:
 	pole_mesh.radial_segments = 6
 	pole.mesh = pole_mesh
 	pole.material_override = _material(COLOUR_FLAG_POLE)
-	pole.position = Vector3(0.0, -FLAG_POLE_LENGTH * 0.25, 0.0)
+	pole.position = Vector3(0.0, FLAG_POLE_BUTT - FLAG_POLE_LENGTH * 0.5, 0.0)
 	attachment.add_child(pole)
 
 	var cloth := MeshInstance3D.new()
@@ -290,9 +298,12 @@ func _build_flag(bone_name: String) -> void:
 	cloth_mesh.size = FLAG_CLOTH
 	cloth.mesh = cloth_mesh
 	cloth.material_override = _material(COLOUR_FLAG)
-	# Hangs off one side of the pole's upper end, the way a flag on a stick
-	# actually sits.
-	cloth.position = Vector3(FLAG_CLOTH.x * 0.5, FLAG_POLE_LENGTH * 0.35, 0.0)
+	# From the pole's far end back toward the hand, off the outer side (the
+	# right hand's bone is mirrored, so its outside is -X), the way a flag on
+	# a stick sits and an umpire shows it.
+	var outward := 1.0 if bone_name.begins_with("Left") else -1.0
+	cloth.position = Vector3(outward * FLAG_CLOTH.x * 0.5,
+		FLAG_POLE_BUTT - FLAG_POLE_LENGTH + FLAG_CLOTH.y * 0.5, 0.0)
 	attachment.add_child(cloth)
 
 

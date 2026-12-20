@@ -306,6 +306,9 @@ const BODIES := [
 ## Gap left under the sole at rest so the posed body doesn't start the
 ## simulation already in contact with (or a hair inside) the floor.
 const FOOT_CLEARANCE := 0.008
+## Half a boot's width (m, before rig scale), for the bounded balance's
+## footprints (BodyTelemetry measures support with the same width).
+const FOOT_HALF_WIDTH := 0.045
 
 ## ── Upper-body reactions (2026-11-09) ────────────────────────────────
 ## A knock that doesn't put a player down (two players running into each
@@ -414,6 +417,33 @@ var arm_follow := ARM_FOLLOW
 ## bone name -> half the body's segment length in world metres (scaled),
 ## for segment_tip().
 var _half_span := {}
+## This skeleton's BodyProfile (set by build()).
+var profile: BodyProfile = null
+## The muscles behind the motors when the profile asks for them (see
+## MuscleModel and "Muscles and the bounded balance" below); null otherwise.
+var muscles: MuscleModel = null
+## A partial ragdoll's muscle tone (0-1), set by PlayerRagdoll's reaction:
+## what the trunk's muscles are asked for. Muscle models only.
+var muscle_tone := 1.0
+## The last bounded balance's numbers, for readouts: {"topple", "hold",
+## "lever", "feet"} (N·m, N·m, m, count). Empty when it isn't balancing.
+var balance_report := {}
+## Whether a whole-body ragdoll runs on the muscles (their activations
+## behind the joint motors, _apply_ground_balance for its feet) rather than
+## the old motors and assist (_apply_balance). Only a stagger (promote())
+## does. A tackle's fall keeps what the tackle sweep is tuned to: on the
+## muscles, a wrapped pair's arms and chests (weaker while the brace builds,
+## the balance pushing a trunk round the other body) tore joints 40-77
+## degrees past their limits in lunge_run_090 in both lane layouts, and
+## whether anyone in a tackle goes down is the tackle's call anyway.
+var ground_balance := false
+## A partial ragdoll's overload (muscle models): momentum (N·s, world,
+## horizontal, the way the body is being pushed) the trunk passed to the
+## animated legs past what the feet and muscles could hold. See
+## partial_overload().
+var overload := Vector3.ZERO
+var _pushed := Vector3.ZERO
+var _trunk_ref := Vector3.INF
 
 var _skeleton: Skeleton3D
 
@@ -500,7 +530,12 @@ func build(skeleton: Skeleton3D, mass_scale := 1.0, extra_mask := 0) -> bool:
 	skeleton.add_child(simulator)
 
 	var unscale := Transform3D(Basis.from_scale(Vector3.ONE / _scale), Vector3.ZERO)
-	for spec: Dictionary in BODIES:
+	# A model with its own proportions (Build 9) refits the segments to its
+	# joints; Builds 6-8 get BODIES unchanged (BodyProfile).
+	profile = BodyProfile.for_skeleton(skeleton)
+	muscles = MuscleModel.new(mass_scale) if profile.muscles else null
+	for row: Dictionary in BODIES:
+		var spec := profile.fit(row)
 		var bone_rest := skeleton.get_bone_global_rest(skeleton.find_bone(spec.bone))
 		var dir := _segment_dir(spec, bone_rest)
 		var body_xform := _body_rest_transform(spec, bone_rest, dir)
@@ -582,6 +617,15 @@ func start(initial_velocity := Vector3.ZERO) -> void:
 	aim_dirs.clear()
 	_sleep_snapshot.clear()
 	_set_settle_blend(0.0, true)
+	# A whole-body ragdoll starts at the tone the hit left (`strength`, set
+	# before start()): the tackle's balance loss already says how much of the
+	# body's tone is gone at contact, and starting the muscles fully on and
+	# letting them relax held up two of the tackle sweep's falls (b 0.98 and
+	# 0.60). The activation dynamics then carry the reflexes and recovery.
+	if muscles != null:
+		muscles.reset(strength)
+	balance_report = {}
+	ground_balance = false
 
 
 ## Goes rigid in `bones` only (see "Upper-body reactions"); every other body
@@ -621,6 +665,11 @@ func start_partial(bones: Array[StringName]) -> void:
 	_falling = false
 	aim_dirs.clear()
 	_set_settle_blend(0.0, true)
+	if muscles != null:
+		muscles.reset(1.0)
+	overload = Vector3.ZERO
+	_pushed = Vector3.ZERO
+	_trunk_ref = Vector3.INF
 
 
 func is_partial() -> bool:
@@ -717,10 +766,14 @@ func capture_target_pose() -> void:
 ## a pure turn about the hinge axis, so the hand-off starts on the manifold the
 ## joint allows. `margin` keeps it off the stop. Returns the worst correction in
 ## degrees (for checks). Call while posed, before capture_target_pose().
+## On a partial ragdoll about to be promoted, the hinges of the bodies still
+## posed (the knees and ankles): the simulated ones are physics' already.
 func fit_hinges_to_limits(margin := 4.0) -> float:
 	var worst := 0.0
 	for j: Dictionary in _joints:
 		if j.kind != Joint.HINGE:
+			continue
+		if _partial.has(StringName(j.bone)):
 			continue
 		var child_bone := String(j.bone)
 		var child_idx := _skeleton.find_bone(child_bone)
@@ -793,6 +846,8 @@ func has_target_pose() -> bool:
 func set_mass_scale(mass_scale: float) -> void:
 	for spec: Dictionary in BODIES:
 		(bodies[spec.bone] as PhysicalBone3D).mass = float(spec.mass) * mass_scale
+	if muscles != null:
+		muscles.size = mass_scale
 
 
 ## Call every physics tick while simulating — drives the settle assist.
@@ -896,10 +951,13 @@ func apply_impact(bone: StringName, impulse: Vector3) -> void:
 			neighbour_mass += pb.mass
 	if neighbours.is_empty():
 		hit.apply_central_impulse(impulse)
+		_note_push(hit, impulse)
 		return
 	hit.apply_central_impulse(impulse * IMPACT_DIRECT_SHARE)
+	_note_push(hit, impulse * IMPACT_DIRECT_SHARE)
 	for pb in neighbours:
 		pb.apply_central_impulse(impulse * (1.0 - IMPACT_DIRECT_SHARE) * pb.mass / neighbour_mass)
+		_note_push(pb, impulse * (1.0 - IMPACT_DIRECT_SHARE) * pb.mass / neighbour_mass)
 
 
 ## apply_impact() with the hit body's share landing at `world_point` rather
@@ -918,8 +976,10 @@ func apply_impact_at(bone: StringName, impulse: Vector3, world_point: Vector3) -
 			neighbour_mass += pb.mass
 	var direct := impulse if neighbours.is_empty() else impulse * IMPACT_DIRECT_SHARE
 	hit.apply_impulse(direct, world_point - hit.global_position)
+	_note_push(hit, direct)
 	for pb in neighbours:
 		pb.apply_central_impulse(impulse * (1.0 - IMPACT_DIRECT_SHARE) * pb.mass / neighbour_mass)
+		_note_push(pb, impulse * (1.0 - IMPACT_DIRECT_SHARE) * pb.mass / neighbour_mass)
 
 
 ## A tackle's push for one tick: `body_share` of it moves the whole body as
@@ -1131,7 +1191,8 @@ func build_debug_meshes() -> Array[MeshInstance3D]:
 func _apply_motors(delta: float) -> void:
 	var down := is_down()
 	var base := minf(strength, LYING_STRENGTH) if down else strength
-	var balancing := _apply_balance(base, delta)
+	var muscled := muscles != null and ground_balance
+	var balancing := _apply_ground_balance(delta) if muscled else _apply_balance(base, delta)
 	var hips: PhysicalBone3D = bodies["Hips"]
 	_falling = not down and (not balancing or hips.linear_velocity.y < -BRACE_FALL_SPEED)
 	var brace_dir := Vector3.ZERO
@@ -1139,6 +1200,17 @@ func _apply_motors(delta: float) -> void:
 		var flat := _topple()
 		if flat.length_squared() > 0.0001:
 			brace_dir = (flat.normalized() + Vector3.DOWN * BRACE_DOWN).normalized()
+	if muscled:
+		# What each group is asked for this tick: the strength, and the
+		# reflexes' floors (the neck's protect, the arms' brace or aim). The
+		# joints below then pull at what the groups have actually built up.
+		muscles.command_all(base)
+		muscles.command(&"neck", HEAD_PROTECT_STRENGTH)
+		if brace_dir != Vector3.ZERO:
+			muscles.command(&"arms", ARM_BRACE_STRENGTH)
+		if not aim_dirs.is_empty():
+			muscles.command(&"arms", aim_strength)
+		muscles.update(delta)
 	for j: Dictionary in _joints:
 		var bone: String = j.bone
 		var parent: PhysicalBone3D = j.get("parent")
@@ -1165,7 +1237,11 @@ func _apply_motors(delta: float) -> void:
 		else:
 			var goal := parent.global_basis.get_rotation_quaternion() * (_target_rel[bone] as Quaternion)
 			err = _rotation_vector(goal * child.global_basis.get_rotation_quaternion().inverse())
-		_drive_joint(child, parent, err, s, delta)
+		if muscled:
+			_drive_joint(child, parent, err, muscles.activation_of(StringName(bone)), delta,
+				muscles.cap(StringName(bone)))
+		else:
+			_drive_joint(child, parent, err, s, delta)
 
 
 ## A partial ragdoll's tick (see "Upper-body reactions"): the joint motors
@@ -1183,6 +1259,12 @@ func _step_partial(delta: float) -> void:
 	# jumps back). The rendered copy of the simulated bodies is
 	# sync_partial_nodes()'s job.
 	var ahead := carry_velocity * delta
+	if muscles != null:
+		_account_overload(delta)
+		muscles.command_all(muscle_tone)
+		muscles.command(&"neck", maxf(muscle_tone, HEAD_PROTECT_STRENGTH))
+		muscles.command(&"arms", maxf(muscle_tone, arm_motor_floor))
+		muscles.update(delta)
 	for bone: String in bodies:
 		if _partial.has(StringName(bone)):
 			continue
@@ -1210,7 +1292,12 @@ func _step_partial(delta: float) -> void:
 				s = maxf(s, arm_motor_floor)
 			var goal := parent.global_basis.get_rotation_quaternion() * (_target_rel[bone] as Quaternion)
 			_drive_joint(child, parent, _rotation_vector(goal * child.global_basis.get_rotation_quaternion().inverse()),
-				s, delta)
+				s, delta, muscles.cap(StringName(bone)) if muscles != null else -1.0)
+	# The trunk's momentum before the follow: the follow stands in for the legs
+	# carrying the trunk, so next tick's bookkeeping counts what it gives as
+	# the legs' (_account_overload).
+	if muscles != null:
+		_trunk_ref = _trunk_momentum()
 	for bone: StringName in _partial:
 		var pb := body(bone)
 		var arm := not TRUNK.has(bone)
@@ -1224,7 +1311,16 @@ func _step_partial(delta: float) -> void:
 			var k := 1.0 - exp(-rate * delta)
 			var v_goal := (target.origin + ahead - pb.global_position) / delta
 			pb.linear_velocity += (v_goal - pb.linear_velocity) * k
-			pb.angular_velocity += (turn / delta - pb.angular_velocity) * k
+			var dw := (turn / delta - pb.angular_velocity) * k
+			if muscles != null:
+				# The follow turning the trunk back is the core's (the head's,
+				# the neck's) work: no more than its muscles' torque this tick.
+				var size := dw.length()
+				if size > 1e-6:
+					var most: float = muscles.cap(bone) * delta / maxf(_inertia_along(pb, dw / size), 1e-4)
+					if size > most:
+						dw *= most / size
+			pb.angular_velocity += dw
 		if arm and arm_follow > 0.0:
 			# The arm's animated pose relative to the animated chest, put on
 			# the chest as it really is: a target the joints can always
@@ -1247,7 +1343,7 @@ func _step_partial(delta: float) -> void:
 ## impulse on child and parent, sized by their reduced inertia about the
 ## correction axis.
 func _drive_joint(child: PhysicalBone3D, parent: PhysicalBone3D, err: Vector3, s: float,
-		delta: float) -> void:
+		delta: float, cap_nm := -1.0) -> void:
 	var goal := err * MOTOR_RATE
 	if goal.length() > MOTOR_MAX_RATE:
 		goal = goal.normalized() * MOTOR_MAX_RATE
@@ -1259,7 +1355,8 @@ func _drive_joint(child: PhysicalBone3D, parent: PhysicalBone3D, err: Vector3, s
 	var ic := _inertia_along(child, axis)
 	var ip := _inertia_along(parent, axis)
 	var impulse := dw * (ic * ip / (ic + ip))
-	var cap := MOTOR_MAX_TORQUE * s * delta
+	# A muscle model's cap is its group's torque now (MuscleModel.cap).
+	var cap := (cap_nm if cap_nm >= 0.0 else MOTOR_MAX_TORQUE * s) * delta
 	if impulse.length() > cap:
 		impulse = impulse.normalized() * cap
 	PhysicsServer3D.body_apply_torque_impulse(child.get_rid(), impulse)
@@ -1314,6 +1411,345 @@ func _apply_balance(s: float, delta: float) -> bool:
 			PhysicsServer3D.body_apply_torque_impulse(pb.get_rid(), dw * _inertia_along(pb, axis_dw))
 		pb.apply_central_impulse(impulse)
 	return true
+
+
+## ── Muscles and the bounded balance (2026-12-17, Phase 2) ─────────────
+## On a model whose BodyProfile has muscles (Tuning.MUSCLE_MODEL; Build 9),
+## the balance assist above is replaced by one bounded by what a standing
+## body can really do, and a partial ragdoll keeps a ledger of what its trunk
+## passed to the animated legs.
+##
+## The balance. The ground is the only thing that can hold a body up or turn
+## it upright, so every correction is a ground reaction, and a ground
+## reaction has limits:
+##   * it acts only through a foot on the turf (UPRIGHT_FOOT_CONTACT);
+##   * the ankle strategy: the centre of pressure can move at most to the
+##     edge of the feet's footprints on the side the body leans (the lever),
+##     so the feet turn the body back with at most weight x lever, and no
+##     more than the ankles' muscles give;
+##   * the hip strategy: bending at the hips adds the hips' torque, but only
+##     as far as friction lets the feet push sideways (mu x weight x height);
+##   * the horizontal push that turning the body back gives it is the
+##     ground's, so at most mu x weight a second;
+##   * the weight the legs carry (the old SUPPORT_SHARE) ramps with the
+##     knees' and hips' activation, not the strength dial.
+## The correction is the old assist's (lean -> tilt rate, its gain) cut to
+## those limits, with no give-up angle: gravity's toppling torque (weight x
+## how far the centre of mass is off the feet) passes what the feet and hips
+## can hold, and the body goes over on its own, the muscles still resisting.
+## It reports not balancing (so the arms brace) from that point.
+##
+## The ledger. A partial ragdoll's legs are animation: kinematic, infinitely
+## strong. Whatever the trunk's momentum change the joints and the follow
+## don't explain by the pushes is what those legs gave it, and real legs
+## could only give it through the ground, within the same limits. The part
+## past them is `overload`: momentum the body should still have. Draining at
+## those limits once the push is over, it measures how far the knock has
+## carried the body; PlayerRagdoll turns it into a stagger past
+## MUSCLE_STEP_ALLOWANCE (partial_overload) and hands it back to the whole
+## body when it does (promote).
+
+## Bounded balance (see above). Returns whether the body can still hold
+## itself: false off its feet, past 60 degrees, or once gravity's toppling
+## torque is more than the feet and hips can give back.
+func _apply_ground_balance(delta: float) -> bool:
+	balance_report = {}
+	var contact := UPRIGHT_FOOT_CONTACT * _scale
+	var feet: Array[String] = []
+	for foot: String in ["LeftFoot", "RightFoot"]:
+		if lowest_point_of(foot) <= contact:
+			feet.append(foot)
+	if feet.is_empty():
+		return false
+	var pivot := Vector3.ZERO
+	for foot: String in feet:
+		pivot += (bodies[foot] as PhysicalBone3D).global_position
+	pivot /= feet.size()
+	var com := centre_of_mass()
+	var r := com - pivot
+	var height := r.length()
+	if height < 0.3 * _scale:
+		return false
+	var lean := r / height
+	var angle := lean.angle_to(Vector3.UP)
+	if angle > deg_to_rad(60.0):
+		return false
+	var mass := total_mass()
+	var g := _gravity()
+	var weight := mass * g
+	var flat := Vector3(r.x, 0.0, r.z)
+	var lever := _support_reach(feet, Vector3(com.x, 0.0, com.z), flat)
+	var ankles: float = minf(weight * lever, muscles.group_torque(&"ankles") * feet.size())
+	var hips: float = minf(muscles.group_torque(&"hips") * 2.0,
+		Tuning.MUSCLE_GROUND_FRICTION * weight * maxf(r.y, 0.3 * _scale))
+	var hold := ankles + hips
+	var topple := weight * flat.length()
+	balance_report = {"topple": topple, "hold": hold, "lever": lever, "feet": feet.size()}
+
+	var legs := minf(float(muscles.activation[&"knees"]), float(muscles.activation[&"hips"]))
+	var support := Vector3.UP * g * delta * support_share * smoothstep(SUPPORT_RAMP.x, SUPPORT_RAMP.y, legs)
+	var axis := lean.cross(Vector3.UP)
+	var err := axis.normalized() * angle if axis.length_squared() > 1e-10 else Vector3.ZERO
+	var carried := Vector3.ZERO
+	if tilt_from_feet:
+		for foot: String in feet:
+			carried += (bodies[foot] as PhysicalBone3D).linear_velocity / feet.size()
+	var spin := r.cross(linear_momentum() / mass - carried) / (height * height)
+	var dw := (err * UPRIGHT_RATE - spin) * UPRIGHT_GAIN
+	dw.y = 0.0
+	var size := dw.length()
+	if size > 1e-6:
+		# The torque about the feet this tick's turn takes, cut to what the
+		# feet and hips can give...
+		var inertia := 0.0
+		var unit := dw / size
+		for pb: PhysicalBone3D in bodies.values():
+			var arm := pb.global_position - pivot
+			inertia += pb.mass * (arm - unit * arm.dot(unit)).length_squared() + _inertia_along(pb, unit)
+		var torque := size * inertia / delta
+		if torque > hold:
+			dw *= hold / torque
+		# ...and the push it gives the body to what friction allows.
+		var push := mass * dw.cross(com - pivot)
+		push.y = 0.0
+		var most := Tuning.MUSCLE_GROUND_FRICTION * weight * delta
+		if push.length() > most:
+			dw *= most / push.length()
+	var turning := dw.length_squared() > 1e-10
+	var axis_dw := dw.normalized() if turning else Vector3.ZERO
+	for pb: PhysicalBone3D in bodies.values():
+		var impulse := support * pb.mass
+		if turning:
+			impulse += pb.mass * dw.cross(pb.global_position - pivot)
+			PhysicsServer3D.body_apply_torque_impulse(pb.get_rid(), dw * _inertia_along(pb, axis_dw))
+		pb.apply_central_impulse(impulse)
+	return topple <= hold
+
+
+## How far the feet's footprints reach from `from` (flat, world) along `dir`
+## (flat; any length), metres, never negative: the lever the centre of
+## pressure has on that side. Each footprint is its body's heel-to-toe
+## segment, FOOT_HALF_WIDTH either side.
+func _support_reach(feet: Array[String], from: Vector3, dir: Vector3) -> float:
+	dir.y = 0.0
+	if dir.length_squared() < 1e-10:
+		return 0.0
+	dir = dir.normalized()
+	var reach := 0.0
+	for foot: String in feet:
+		var heel := segment_root(StringName(foot))
+		var toe := segment_tip(StringName(foot))
+		var along := toe - heel
+		along.y = 0.0
+		var side := along.cross(Vector3.UP).normalized() * FOOT_HALF_WIDTH * _scale \
+			if along.length_squared() > 1e-10 else Vector3.ZERO
+		for p: Vector3 in [heel + side, heel - side, toe + side, toe - side]:
+			reach = maxf(reach, Vector3(p.x - from.x, 0.0, p.z - from.z).dot(dir))
+	return reach
+
+
+## Records a push on a partial ragdoll's simulated body for the ledger.
+func _note_push(pb: PhysicalBone3D, impulse: Vector3) -> void:
+	if is_partial() and _partial.has(StringName(pb.bone_name)):
+		_pushed += impulse
+
+
+## The simulated bodies' momentum, from the physics server (a node is a
+## tick behind it; see sync_partial_nodes).
+func _trunk_momentum() -> Vector3:
+	var sum := Vector3.ZERO
+	for bone: StringName in _partial:
+		var pb := body(bone)
+		var v: Vector3 = PhysicsServer3D.body_get_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+		sum += v * pb.mass
+	return sum
+
+
+## The ledger's tick (see above): what the legs gave the trunk since the last
+## one, the part past what the ground and muscles allow added to `overload`,
+## and the rest of the allowance spent draining it.
+func _account_overload(delta: float) -> void:
+	var now := _trunk_momentum()
+	if _trunk_ref == Vector3.INF:
+		_pushed = Vector3.ZERO
+		return
+	# What the legs did to the trunk; the knock's push the other way is what
+	# they had to hold. Horizontal only: gravity and the bob are the
+	# animation's.
+	var legs := now - _trunk_ref - _pushed
+	_pushed = Vector3.ZERO
+	legs.y = 0.0
+	var asked := overload - legs
+	var limit := _leg_hold(-asked) * delta
+	overload = asked - asked.limit_length(limit)
+
+
+## Most horizontal force (N) the animated legs could have put through the
+## ground along `dir` (flat): friction, and the ankles' and hips' torque over
+## the height of the centre of mass, the ankles no more than the weight on
+## the edge of the footprints that way. Nothing with no foot on the turf.
+func _leg_hold(dir: Vector3) -> float:
+	var contact := UPRIGHT_FOOT_CONTACT * _scale
+	var feet: Array[String] = []
+	for foot: String in ["LeftFoot", "RightFoot"]:
+		if lowest_point_of(foot) <= contact:
+			feet.append(foot)
+	if feet.is_empty():
+		return 0.0
+	var com := centre_of_mass()
+	var ground := INF
+	for foot: String in feet:
+		ground = minf(ground, lowest_point_of(foot))
+	var h := maxf(com.y - ground, 0.3 * _scale)
+	var weight := total_mass() * _gravity()
+	var lever := _support_reach(feet, Vector3(com.x, 0.0, com.z), -dir)
+	var ankles: float = minf(weight * lever, muscles.group_torque(&"ankles") * feet.size())
+	var hips: float = muscles.group_torque(&"hips") * 2.0
+	return minf(Tuning.MUSCLE_GROUND_FRICTION * weight, (ankles + hips) / h)
+
+
+## How far the knock has carried a partial ragdoll past what its legs could
+## hold, as a capture-point excursion (m): overload / (mass x w0), w0 the
+## pendulum's sqrt(g / height of the centre of mass). `limit` is how much the
+## locomotion's own steps take up (Tuning.MUSCLE_STEP_ALLOWANCE, half of it
+## with the hips switched off). Empty on a body without muscles.
+##
+## With recovery steps on (Tuning.MUSCLE_STEPS) `stance` is what the feet
+## hold without a step, `reach` what one step takes up, and `limit` (the
+## stagger's) one step past the stance; `w0` and `mass` turn an excursion
+## back into momentum (take_step()).
+func partial_overload() -> Dictionary:
+	if muscles == null or not is_partial():
+		return {}
+	var com := centre_of_mass()
+	var ground := minf(lowest_point_of("LeftFoot"), lowest_point_of("RightFoot"))
+	var w0 := sqrt(_gravity() / maxf(com.y - ground, 0.3 * _scale))
+	var mass := total_mass()
+	var excursion := overload.length() / (mass * w0)
+	var legs := _scale * (0.5 + 0.5 * float(muscles.activation[&"hips"]))
+	var stance := Tuning.MUSCLE_STANCE_LIMIT * legs
+	var reach := Tuning.MUSCLE_STEP_REACH * legs
+	var limit := stance + reach if Tuning.MUSCLE_STEPS else Tuning.MUSCLE_STEP_ALLOWANCE * legs
+	return {"excursion": excursion, "limit": limit, "stance": stance, "reach": reach,
+		"momentum": overload, "w0": w0, "mass": mass}
+
+
+## A recovery step (PlayerRagdoll's): `momentum` (N·s, flat) of the overload
+## is no longer the animated legs' to hold, the step carries it. It comes off
+## the ledger, and the simulated trunk gets its share of the body's change of
+## velocity (`momentum` over the whole mass) so it moves with the stepping
+## capsule rather than being dragged after it. Returns that change of
+## velocity, for the capsule.
+func take_step(momentum: Vector3) -> Vector3:
+	momentum.y = 0.0
+	overload -= momentum
+	var dv := momentum / total_mass()
+	for bone: StringName in _partial:
+		var pb := body(bone)
+		var rid := pb.get_rid()
+		var v: Vector3 = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+		PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v + dv)
+		# Not the legs' doing: keep it out of next tick's ledger.
+		_pushed += dv * pb.mass
+	return dv
+
+
+## A partial ragdoll becomes a whole one where it is (a knock turned into a
+## stagger): the trunk keeps simulating as it was, and the hips and legs join
+## it from the animated pose, moving at `initial_velocity` plus, from
+## `motion` (PlayerAnimation.limb_motion, when given), the swing their clip
+## had relative to the hips (capped as Tuning.RAGDOLL_LIMB_HANDOFF_* caps
+## it). Then `extra` (m/s): the momentum the animated legs held that real
+## ones couldn't, over the whole mass, as a turn about the planted feet.
+##
+## Not stop() and start(): a restart snaps every body to the clip, and
+## putting the trunk back where the knock had it then tears the joints
+## between it and the legs (243 rad/s, measured). The muscles carry on as
+## they were. Motors need capture_target_pose() and `strength` first; call
+## the hinge fit before it (PlayerRagdoll._stagger) so the knees and ankles
+## join on their hinges.
+func promote(initial_velocity: Vector3, extra: Vector3, motion := {}) -> void:
+	var was := _partial.duplicate()
+	# `extra` goes in as a turn about the feet on the turf, not a slide: a body
+	# its legs can't hold pivots over them. Spread evenly, every body moving at
+	# it, the planted feet were dragged across the turf and the ankle joints
+	# whipped them round at 40-49 rad/s on the first tick (measured, once
+	# recovery steps had more momentum to hand over). The turn is the one that
+	# gives the centre of mass `extra` across the line to the feet; with no
+	# foot down it is a slide after all.
+	var pivot := Vector3.INF
+	var down := 0
+	for foot: String in ["LeftFoot", "RightFoot"]:
+		if lowest_point_of(foot) <= UPRIGHT_FOOT_CONTACT * _scale:
+			pivot = (bodies[foot] as PhysicalBone3D).global_position if down == 0 \
+				else (pivot + (bodies[foot] as PhysicalBone3D).global_position) * 0.5
+			down += 1
+	var turn := Vector3.ZERO
+	if down > 0:
+		pivot.y = minf(lowest_point_of("LeftFoot"), lowest_point_of("RightFoot"))
+		var r := centre_of_mass() - pivot
+		if r.length_squared() > 0.01:
+			turn = r.cross(extra) / r.length_squared()
+	_partial.clear()
+	simulator.physical_bones_start_simulation()
+	# The legs onto the pose as it is now, AFTER they turn dynamic. Through a
+	# knock they were kinematic bodies the server hadn't moved since it began
+	# (the hips aside, _step_partial), and a kinematic body given a transform
+	# (Godot's start does, reset_to_rest_position) is MOVED there over the
+	# next step by Jolt, keeping that velocity once dynamic: a stepping body's
+	# feet, a step and a turn from where they stood, went round 38 degrees in
+	# a tick (40-49 rad/s, measured). Given to a dynamic body it's a teleport.
+	var skeleton_xform := _skeleton.global_transform
+	for bone: String in bodies:
+		if was.has(StringName(bone)):
+			continue
+		var pb: PhysicalBone3D = bodies[bone]
+		var xf := skeleton_xform * _skeleton.get_bone_global_pose(_skeleton.find_bone(bone)) * pb.body_offset
+		PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, xf)
+		pb.global_transform = xf
+
+	var hips_v: Vector3 = (motion["Hips"] as Dictionary)["v"] if motion.has("Hips") else Vector3.ZERO
+	for bone: String in bodies:
+		var pb: PhysicalBone3D = bodies[bone]
+		var rid := pb.get_rid()
+		# A partial ragdoll's server-side layers (start_partial) back to the
+		# node's own: a body already simulating isn't re-set by Godot.
+		PhysicsServer3D.body_set_collision_layer(rid, pb.collision_layer)
+		PhysicsServer3D.body_set_collision_mask(rid, pb.collision_mask)
+		var v: Vector3
+		var w: Vector3
+		if was.has(StringName(bone)):
+			v = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+			w = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY)
+		else:
+			_inertia[bone] = _floored_inertia(bone)
+			PhysicsServer3D.body_set_param(rid, PhysicsServer3D.BODY_PARAM_INERTIA, _inertia[bone])
+			v = initial_velocity
+			w = Vector3.ZERO
+			if motion.has(StringName(bone)):
+				var m: Dictionary = motion[StringName(bone)]
+				v += ((m["v"] as Vector3) - hips_v).limit_length(Tuning.RAGDOLL_LIMB_HANDOFF_MAX_SPEED)
+				w = (m["w"] as Vector3).limit_length(Tuning.RAGDOLL_LIMB_HANDOFF_MAX_SPIN)
+		if down > 0:
+			v += turn.cross(pb.global_position - pivot)
+			w += turn
+		else:
+			v += extra
+		pb.linear_velocity = v
+		pb.angular_velocity = w
+		PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, v)
+		PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, w)
+	_sim_time = 0.0
+	_quiet_time = 0.0
+	_smoothed_speed = 0.0
+	_smoothed_spin = 0.0
+	_falling = false
+	aim_dirs.clear()
+	_sleep_snapshot.clear()
+	_set_settle_blend(0.0, true)
+	balance_report = {}
+	overload = Vector3.ZERO
+	ground_balance = true
 
 
 ## Which way the body is going over, flat (not normalised): how far the

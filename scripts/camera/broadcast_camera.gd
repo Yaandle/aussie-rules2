@@ -31,6 +31,20 @@ extends Node3D
 ## move stick is held steady, the stick keeps the direction it had
 ## (steer_forward), so a run doesn't curl as the camera comes round.
 
+## 2026-12-17, "the camera does the work" (Tuning.CAM_AUTO_TARGET, the
+## playtest: "in 3rd person I'm always turning the camera with the right
+## stick"): the automatic view now aims at something, with the player in line
+## between the lens and it. With the ball: the goal mouth he attacks, so the
+## view drifts round to the goals. Otherwise (defence, a loose ball, a
+## teammate's ball): the ball, or where it comes down while it's in the air,
+## so the play stays in view. Standing or walking too, back 0.5 s after a
+## look, a 90 degree change settled in under a second (_auto_view_target). The
+## run heading is only the fallback when the ball is right on top of him, where
+## its bearing jumps about. A "leash" adds yaw from the run across the view
+## (the orbit-camera trick), but only ever toward the target, so it helps the
+## swing and never fights it. Kick aim, the set shot, the ruck, the switch
+## swing and dialogue framing are untouched: they return before this runs.
+
 ## CHASE is the rig described above — this is Full Game's "3rd Person"
 ## option. FULL_SIDE is a real broadcast full-ground rig: mounted outside
 ## the boundary and elevated, panning to track play rather than orbiting
@@ -108,6 +122,13 @@ var _yaw_vel := 0.0
 var _toward_time := 0.0
 ## True on a frame the automatic swing turned the view (steer_forward).
 var _auto_driving := false
+## The target-seeking view (_auto_view_target): the aim, eased onto the
+## target's bearing; whether it's aiming at the goals (the player has the
+## ball), and how long the carry state has disagreed with that (the hold that
+## stops a contest's back-and-forth swinging the view to and fro).
+var _aim_yaw := 0.0
+var _aim_goals := false
+var _aim_flip := 0.0
 ## The target's ground velocity, low-passed: what the look-ahead, the swing
 ## and the sprint FOV read, so a stutter step doesn't move the camera.
 var _vel_smooth := Vector3.ZERO
@@ -426,6 +447,7 @@ func _update_rotation(delta: float) -> void:
 	# keep running unaffected, so the rig still tracks position and speed,
 	# it just stops re-orienting from stick/mouse until aiming ends.
 	if _is_target_aiming():
+		_auto_idle()
 		return
 
 	# Ruck contest: the right stick aims the tap, so ease to the side-on
@@ -433,6 +455,7 @@ func _update_rotation(delta: float) -> void:
 	# is drained so it doesn't bank up and jump the view afterwards.
 	if _is_target_ruck_contesting():
 		InputManager.take_mouse_look()
+		_auto_idle()
 		_ease_toward_ruck_side(delta)
 		_was_ruck_framing = true
 		return
@@ -450,6 +473,11 @@ func _update_rotation(delta: float) -> void:
 		return
 
 	var stick := InputManager.get_look_vector()
+	# LB held with the ball: the right stick is the juke and spin, not the
+	# view (Tuning.JUKE_NEEDS_LB), so a flick doesn't swing the camera too.
+	if Tuning.JUKE_NEEDS_LB and target is PlayerController and (target as PlayerController).is_carrying() \
+			and Input.is_action_pressed(&"bump_stance"):
+		stick = Vector2.ZERO
 	var mouse := InputManager.take_mouse_look()
 	var looking := stick.length() > 0.05 or mouse.length_squared() > 0.25
 
@@ -457,6 +485,7 @@ func _update_rotation(delta: float) -> void:
 	# 2026-11-26: "it locks a bit too much, sometimes I cannot move the
 	# camera"; with auto-switching the swing came often).
 	if _switch_timer > 0.0 and not looking:
+		_auto_idle()
 		_ease_toward_switch_target(delta)
 		return
 	if looking:
@@ -467,13 +496,21 @@ func _update_rotation(delta: float) -> void:
 		_look_idle = 0.0
 		_auto = 0.0
 		_yaw_vel = 0.0
+		_aim_yaw = _yaw
 		_yaw -= stick.x * deg_to_rad(Tuning.CAM_YAW_SPEED) * delta + deg_to_rad(mouse.x)
 		_pitch += stick.y * deg_to_rad(Tuning.CAM_PITCH_SPEED) * delta - deg_to_rad(mouse.y)
 	else:
 		_look_idle += delta
-		if _look_idle >= Tuning.CAM_AUTO_RETURN_DELAY:
-			_auto = minf(1.0, _auto + delta / Tuning.CAM_AUTO_BLEND_TIME)
-		_auto_view(delta)
+		var return_delay := Tuning.CAM_AUTO_TARGET_RETURN_DELAY if Tuning.CAM_AUTO_TARGET \
+			else Tuning.CAM_AUTO_RETURN_DELAY
+		var blend_time := Tuning.CAM_AUTO_TARGET_BLEND_TIME if Tuning.CAM_AUTO_TARGET \
+			else Tuning.CAM_AUTO_BLEND_TIME
+		if _look_idle >= return_delay:
+			_auto = minf(1.0, _auto + delta / blend_time)
+		if Tuning.CAM_AUTO_TARGET:
+			_auto_view_target(delta)
+		else:
+			_auto_view(delta)
 	_pitch = clampf(_pitch,
 		deg_to_rad(Tuning.CAM_PITCH_MIN), deg_to_rad(Tuning.CAM_PITCH_MAX))
 
@@ -538,6 +575,104 @@ func _auto_view(delta: float) -> void:
 	_pitch = lerpf(_pitch, deg_to_rad(Tuning.CAM_PITCH_DEFAULT),
 		(1.0 - exp(-Tuning.CAM_AUTO_PITCH_RATE * delta)) * weight)
 	_auto_driving = weight > 0.0 and absf(_yaw_vel) > 0.01
+
+
+## The target-seeking automatic view (Tuning.CAM_AUTO_TARGET; the header's
+## 2026-12-17 note). Where it looks:
+## - the goal mouth the player attacks while he has had the ball for
+##   CAM_AUTO_TARGET_HOLD (and until he's been without it that long: a
+##   contest's spills don't swing the view to and fro);
+## - otherwise the ball, or where it comes down while it's in the air;
+## - the bearing counts in full from CAM_AUTO_TARGET_NEAR.y away and not at
+##   all inside .x, where it jumps about (the ball at his feet); there the
+##   view holds, or follows the run heading if he's running (not back at the
+##   lens, as the old view: CAM_AUTO_BACKPEDAL_ANGLE, CAM_AUTO_TURN_AROUND_TIME).
+## The aim eases onto that bearing (CAM_AUTO_TARGET_AIM_TIME) and the yaw
+## follows the aim on a critically damped spring, capped: a turnover that puts
+## the target behind him comes round in about a second, smoothly. The leash
+## (CAM_AUTO_LEASH): the run across the view, (view x velocity).y, turns the
+## yaw at once, as an orbit camera follows a runner, but only while it turns
+## the same way the spring is pulling, so it never drags the view off target.
+func _auto_view_target(delta: float) -> void:
+	var weight := smoothstep(0.0, 1.0, _auto)
+	var player := target as PlayerController
+	var carrying := player != null and player.is_carrying()
+	if carrying != _aim_goals:
+		_aim_flip += delta
+		if _aim_flip >= Tuning.CAM_AUTO_TARGET_HOLD:
+			_aim_goals = carrying
+			_aim_flip = 0.0
+	else:
+		_aim_flip = 0.0
+	var point := Vector3.INF
+	if _aim_goals and player != null:
+		point = Vector3(_attack_direction(player) * (Tuning.FIELD_HALF_LENGTH - Field.GOAL_LINE_INSET), 0.0, 0.0)
+	elif is_instance_valid(ball):
+		point = ball.predicted_landing_position(Tuning.CAM_FOCUS_HEIGHT) if ball.is_airborne() \
+			else ball.global_position
+	var desired := _yaw
+	var strength := 0.0
+	var speed := Vector2(_vel_smooth.x, _vel_smooth.z).length()
+	var near_share := 1.0
+	if point != Vector3.INF:
+		var to := point - target.global_position
+		to.y = 0.0
+		near_share = 1.0 - smoothstep(Tuning.CAM_AUTO_TARGET_NEAR.x, Tuning.CAM_AUTO_TARGET_NEAR.y, to.length())
+		if near_share < 1.0:
+			desired = atan2(-to.x, -to.z)
+			strength = 1.0 - near_share
+	if near_share > 0.0 and speed > Tuning.CAM_AUTO_MIN_SPEED:
+		var heading := atan2(-_vel_smooth.x, -_vel_smooth.z)
+		var toward := absf(angle_difference(_yaw, heading)) >= deg_to_rad(Tuning.CAM_AUTO_BACKPEDAL_ANGLE)
+		_toward_time = _toward_time + delta if toward else 0.0
+		if not toward or _toward_time >= Tuning.CAM_AUTO_TURN_AROUND_TIME:
+			desired = heading if strength <= 0.0 else lerp_angle(desired, heading, near_share)
+			strength = maxf(strength, near_share)
+	else:
+		_toward_time = 0.0
+	if weight <= 0.0:
+		_aim_yaw = _yaw
+	# The aim eases onto the target, then the spring follows the aim.
+	if strength > 0.0:
+		_aim_yaw = lerp_angle(_aim_yaw, desired, 1.0 - exp(-delta / Tuning.CAM_AUTO_TARGET_AIM_TIME))
+	var diff := angle_difference(_yaw, _aim_yaw)
+	var dead := deg_to_rad(Tuning.CAM_AUTO_TARGET_DEAD_ZONE)
+	diff = signf(diff) * maxf(0.0, absf(diff) - dead)
+	var omega := Tuning.CAM_AUTO_TARGET_OMEGA * strength * weight
+	var damping := maxf(omega, Tuning.CAM_AUTO_YAW_MIN_DAMPING)
+	var accel_cap := deg_to_rad(Tuning.CAM_AUTO_TARGET_MAX_ACCEL)
+	_yaw_vel += clampf(omega * omega * diff - 2.0 * damping * _yaw_vel, -accel_cap, accel_cap) * delta
+	var cap := deg_to_rad(Tuning.CAM_AUTO_TARGET_MAX_SPEED)
+	_yaw_vel = clampf(_yaw_vel, -cap, cap)
+	_yaw += _yaw_vel * delta
+	# The leash: only toward the target, and never past it.
+	var view := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
+	var leash := Tuning.CAM_AUTO_LEASH * view.cross(_vel_smooth).y * weight
+	var leash_step := 0.0
+	var left := angle_difference(_yaw, _aim_yaw)
+	left = signf(left) * maxf(0.0, absf(left) - dead)
+	if strength > 0.0 and left != 0.0 and signf(leash) == signf(left):
+		leash_step = signf(leash) * minf(absf(leash) * delta, absf(left))
+		_yaw += leash_step
+	_pitch = lerpf(_pitch, deg_to_rad(Tuning.CAM_PITCH_DEFAULT),
+		(1.0 - exp(-Tuning.CAM_AUTO_PITCH_RATE * delta)) * weight)
+	_auto_driving = weight > 0.0 and (absf(_yaw_vel) > 0.01 or absf(leash_step) > 0.0002)
+
+
+## Which way `player`'s team attacks along x: HOME +1, AWAY -1, as
+## FullGame._spawn_team sets them (the ends don't change in a match).
+static func _attack_direction(player: PlayerController) -> float:
+	return 1.0 if player.team == Tuning.Team.HOME else -1.0
+
+
+## A frame something else turns the view (kick aim, the ruck framing, a
+## switch swing): the automatic swing's speed and aim mustn't carry over and
+## kick in where that leaves off (a ruck's start left 2 rad/s banked).
+## Target view only; the old view keeps exactly what it did.
+func _auto_idle() -> void:
+	if Tuning.CAM_AUTO_TARGET:
+		_yaw_vel = 0.0
+		_aim_yaw = _yaw
 
 
 ## The forward the move stick is read against (HumanBrain). Normally the

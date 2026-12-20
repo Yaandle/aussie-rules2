@@ -141,8 +141,14 @@ There are three ways to take a mark. Each trades reach against commitment.
 | **Bump (off the ball)** | `E` (tap) | B (tap) | With nobody's ball to tackle and the ball loose or in the air within 5 m: alongside an opponent it's a shoulder nudge off their line; closing on one head-on it's a hip-and-shoulder that knocks them back, or down on the ragdoll if they run onto it. Legal, so never a free kick. |
 | **Fend off** | `J` (tap, carrying) | RB (tap, carrying) | The "don't argue": a straight arm for 0.45 s. A tackle that lands in that time from inside 100° of where you're facing has its balance loss `b` cut by 35%, so more tackles break, and a tackler who is broken is shoved back. A soft or glancing tackle breaks; a hard square one still holds; from behind it does nothing. |
 | **Hit stick (Bump)** | `L` + arrow tap | LB + right-stick flick | Dashes in the flick's direction, with a little homing. A clean hit on a carrier running onto it spills the ball, throws the carrier and sends the bumper diving after them. A whiff sends the bumper stumbling. |
-| **Juke** | arrow tap sideways (carrying, running) | right-stick flick sideways (carrying, running) | A hard 60° cut off the run for 0.3 s at 85% pace. A tackle that lands from 0.04 s to 0.26 s into the cut, from in front or the side and not from the side you cut into, whiffs, and a tackler who whiffs is stunned. Too early or too late it's just a turn; a tackler behind you still gets there. 1 s cooldown. |
-| **Spin** | arrow tap back (carrying, running) | right-stick flick back (carrying, running) | The body turns a full circle while the run curves 35° away from the nearest defender, at 70% pace, for 0.5 s. A tackle landing from 0.08 s to 0.40 s in has its balance loss cut by 55% from any direction and is judged as a strip, so it breaks. A mistimed spin is half a second of lost pace. 2.5 s cooldown. |
+| **Juke** | `L` + arrow tap sideways (carrying, running) | LB + right-stick flick sideways (carrying, running) | A hard 60° cut off the run for 0.3 s at 85% pace. A tackle that lands from 0.04 s to 0.26 s into the cut, from in front or the side and not from the side you cut into, whiffs, and a tackler who whiffs is stunned. Too early or too late it's just a turn; a tackler behind you still gets there. 1 s cooldown. |
+| **Spin** | `L` + arrow tap back (carrying, running) | LB + right-stick flick back (carrying, running) | The body turns a full circle while the run curves 35° away from the nearest defender, at 70% pace, for 0.5 s. A tackle landing from 0.08 s to 0.40 s in has its balance loss cut by 55% from any direction and is judged as a strip, so it breaks. A mistimed spin is half a second of lost pace. 2.5 s cooldown. |
+
+The juke and spin need LB held (`L` on the keyboard), the same button as the
+hit stick: LB + flick is a bump without the ball and a juke or spin with it. A
+bare right-stick flick only moves the camera, and while LB is held with the
+ball the right stick doesn't move the camera at all. (Before 2026-12-17 a bare
+flick juked; `Tuning.JUKE_NEEDS_LB := false` brings that back.)
 
 How a tackle is decided:
 
@@ -539,7 +545,7 @@ Most buttons do different things depending on whether you have the ball.
 | Wrap tackle (tap, not carrying) | `Q` | X |
 | Sling tackle (hold, not carrying) | `E` | B |
 | Hit stick / bump (hold, then flick) | `L` + arrow tap | LB + right-stick flick |
-| Juke (carrying: flick sideways) · spin (flick back) | arrow tap | right-stick flick |
+| Juke (carrying: flick sideways) · spin (flick back) | `L` + arrow tap | LB + right-stick flick |
 | Mark: Safe (hold) · Running (tap) · Aggressive (tap, leaps) | `G` · `Q` · `H` | A · X · Y |
 | Spoil (not carrying, near a contest) | `P` | LT (tap) |
 | Snap / banana (hold while kicking) | `L` | LB |
@@ -552,6 +558,13 @@ Most buttons do different things depending on whether you have the ball.
 | Pause | `Esc` | Start |
 | Camera zoom (Full Game pause menu) | `←` / `→` on CAMERA ZOOM | D-pad ↔ on CAMERA ZOOM |
 | Reset ball · debug HUD | `R` · `F3` | Back · D-pad up |
+
+**3rd-person camera.** It turns itself, so the right stick is only for a
+look round: with the ball it drifts round to the goals you're attacking, and
+otherwise (defence, a loose ball, a teammate's ball) it looks at the ball, or
+where it comes down, with your player in line between the lens and it. Half a
+second after you let go of the right stick or the mouse it takes over again.
+Kick aim, the set shot, ruck contests and switches frame themselves as before.
 
 **Auto switch** (Settings > AUTO SWITCH, Full Team control; the settings
 screen spells these out too). **OFF**: control never moves by itself, only the
