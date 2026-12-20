@@ -36,9 +36,8 @@ extends CanvasLayer
 ## CONTROLS row convention (one extra index past the real rows), just on a
 ## horizontal cursor, so it costs no new input binding.
 ##
-## Locked cards: DIFFICULTY / QUARTER LENGTH / VENUE / WEATHER are inert
-## placeholders (the settings_screen.gd SCREEN SHAKE pattern): a fixed value with
-## no on_change, and none has a Settings field, since inventing persisted state
+## Locked cards: WEATHER is the last inert placeholder (the settings_screen.gd
+## SCREEN SHAKE pattern): a fixed value with no on_change, and no Settings field, since inventing persisted state
 ## nothing consumes is what settings_screen.gd's own header argues against.
 ##
 ## Camera preview: the CAMERA card's preview is a live CameraModePreview render
@@ -320,9 +319,17 @@ func _ready() -> void:
 		# names as Settings' FIELD row; it applies on the match load.
 		Card.new(SettingsScreen.Row.new("FIELD",
 			["FIELD 1 · PARK", "FIELD 2 · BUSH"], Settings.field_style, _set_field_style)),
-		# Inert placeholders from here down — see this file's header.
-		Card.new(SettingsScreen.Row.new("DIFFICULTY", ["NORMAL"]), true),
-		Card.new(SettingsScreen.Row.new("QUARTER LENGTH", ["20 MIN"]), true),
+		# DIFFICULTY and QUARTER LENGTH were inert placeholders until
+		# 2026-12-20. DIFFICULTY only sets the opposition's attributes for
+		# now (Settings.quick_difficulty, RosterGenerator.difficulty_squad());
+		# QUARTER LENGTH is Tuning.QUARTER_LENGTH_OPTIONS. Both apply on the
+		# match load.
+		Card.new(SettingsScreen.Row.new("DIFFICULTY",
+			Settings.DIFFICULTY_NAMES, Settings.quick_difficulty, _set_difficulty)),
+		Card.new(SettingsScreen.Row.new("QUARTER LENGTH",
+			Settings.quarter_length_names(), Settings.quarter_length_index,
+			_set_quarter_length)),
+		# Still an inert placeholder — see this file's header.
 		Card.new(SettingsScreen.Row.new("WEATHER", ["CLEAR"]), true),
 	]
 
@@ -567,6 +574,16 @@ func _set_ball_movement(index: int) -> void:
 
 func _set_field_style(index: int) -> void:
 	Settings.field_style = index as Settings.FieldStyle
+	Settings.save()
+
+
+func _set_difficulty(index: int) -> void:
+	Settings.quick_difficulty = index as Settings.Difficulty
+	Settings.save()
+
+
+func _set_quarter_length(index: int) -> void:
+	Settings.quarter_length_index = index
 	Settings.save()
 
 

@@ -2596,6 +2596,34 @@ const CAREER_AI_PRESS_HARD := 1.15
 const CAREER_AI_REACTION_EASY := 1.3
 const CAREER_AI_REACTION_HARD := 0.75
 
+## Quick-play difficulty (Settings.quick_difficulty, the FULL GAME pregame
+## DIFFICULTY card). For now it only moves the opposition's attributes: every
+## AWAY player gets his own random draw (RosterGenerator.difficulty_squad())
+## of speed, agility, jump, kick power, kick accuracy and height, each as the
+## Tuning default plus an offset drawn between the two fractions below of
+## that stat's MIN..MAX span, clamped to the range. NORMAL straddles the
+## defaults, so on average it is the old even match (everyone on defaults);
+## EASY sits below, HARD above. Offsets from the default rather than Career's
+## level bands because the defaults sit at different points of their ranges
+## (KICK_ACCURACY 0.8 is near the top, JUMP 1.0 near the bottom): a band of
+## levels would make a NORMAL side kick worse than yours. The AI's decisions
+## and tactics don't change; that's the later Deep-Q stage. Unplaytested
+## feel guess.
+const QUICK_DIFFICULTY_OFFSETS: Array[Vector2] = [
+	Vector2(-0.30, -0.05),   # EASY
+	Vector2(-0.10, 0.10),    # NORMAL
+	Vector2(0.05, 0.30),     # HARD
+	Vector2(0.20, 0.45),     # ELITE
+]
+## Height's offset is this share of the others': height also scales the rig,
+## so a HARD side shouldn't be a team of giants. Unplaytested feel guess.
+const QUICK_DIFFICULTY_HEIGHT_SHARE := 0.5
+
+## FULL GAME pregame QUARTER LENGTH options (Settings.quarter_length_index),
+## in seconds. 2 MIN is the old fixed QUARTER_LENGTH and stays the default;
+## 20 MIN is a real AFL quarter without time-on. Career keeps QUARTER_LENGTH.
+const QUARTER_LENGTH_OPTIONS: Array[float] = [120.0, 300.0, 600.0, 1200.0]
+
 ## TeamKit.contrast() score an AWAY preset's jersey must reach against
 ## HOME's before it's used (see team_kit.gd). Default gold vs the red away
 ## preset scores ~0.77; crimson vs that red ~0.1. Unplaytested feel guess.

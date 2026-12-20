@@ -15,8 +15,9 @@ extends VBoxContainer
 ##     on the start slot (Settings.home_human_slot) only and Tuning
 ##     defaults elsewhere — the exact rule FullGame._apply_character_
 ##     profile() applies at kickoff. The start slot reads "YOU".
-##   - AWAY: Tuning defaults on all 18 — quick play never applies a profile
-##     to the opposition.
+##   - AWAY: RosterGenerator.difficulty_squad() at Settings.quick_difficulty,
+##     the same random-but-seeded attributes FullGame._apply_quick_opposition()
+##     gives the opposition at kickoff, so the table is who you'll play.
 ## Names and numbers are display-only: quick play has no named roster, so
 ## they come from RosterGenerator seeded off the club name (stable between
 ## visits, different per club, never persisted). When clubs get real
@@ -35,6 +36,7 @@ const COLUMNS := [
 	{"label": "AGI", "width": 56.0, "align": HORIZONTAL_ALIGNMENT_RIGHT},
 	{"label": "KICK", "width": 56.0, "align": HORIZONTAL_ALIGNMENT_RIGHT},
 	{"label": "ACC", "width": 56.0, "align": HORIZONTAL_ALIGNMENT_RIGHT},
+	{"label": "JMP", "width": 52.0, "align": HORIZONTAL_ALIGNMENT_RIGHT},
 	{"label": "OVR", "width": 48.0, "align": HORIZONTAL_ALIGNMENT_RIGHT},
 ]
 ## Faint zebra stripe and the YOU row's tint on the parchment card.
@@ -71,7 +73,7 @@ func show_team(club: String, home: bool) -> void:
 	title_row.add_child(summary)
 
 	add_child(SoftBrutalist.label(
-		"HT cm  ·  SPD m/s  ·  AGI / KICK multiplier  ·  ACC %  ·  " + _scope_text(home),
+		"HT cm  ·  SPD m/s  ·  AGI / KICK / JMP multiplier  ·  ACC %  ·  " + _scope_text(home),
 		SoftBrutalist.SIZE_CAPTION, SoftBrutalist.MUTED, SoftBrutalist.WEIGHT_REGULAR,
 		SoftBrutalist.TRACK_LABEL))
 
@@ -168,10 +170,11 @@ func _rule(colour: Color, thickness: float) -> Control:
 
 
 ## The 18 players as {pos, number, name, line, you, height, speed, agility,
-## kick_power, kick_accuracy, overall}, in TeamFormation.SLOTS order (which
-## already runs back line → followers, left → right).
+## kick_power, kick_accuracy, jump, overall}, in TeamFormation.SLOTS order
+## (which already runs back line → followers, left → right).
 func _entries(club: String, home: bool) -> Array[Dictionary]:
-	var generated := RosterGenerator.generate_team(club)
+	var generated := RosterGenerator.generate_team(club) if home \
+		else RosterGenerator.difficulty_squad(club, Settings.quick_difficulty)
 	var start_idx := clampi(Settings.home_human_slot, 0, generated.size() - 1) if home else -1
 	var entries: Array[Dictionary] = []
 	for slot_index in TeamFormation.SLOTS.size():
@@ -186,14 +189,21 @@ func _entries(club: String, home: bool) -> Array[Dictionary]:
 			"name": "YOU" if you else String(base["name"]),
 			"line": int(slot["line"]),
 			"you": you,
-			"height": CharacterProfile.height if profiled else Tuning.CHARACTER_HEIGHT_DEFAULT,
-			"speed": CharacterProfile.speed if profiled else Tuning.CHARACTER_SPEED_DEFAULT,
-			"agility": CharacterProfile.agility if profiled else Tuning.CHARACTER_AGILITY_DEFAULT,
-			"kick_power": CharacterProfile.kick_power if profiled \
-				else Tuning.CHARACTER_KICK_POWER_DEFAULT,
-			"kick_accuracy": CharacterProfile.kick_accuracy if profiled \
-				else Tuning.CHARACTER_KICK_ACCURACY_DEFAULT,
 		}
+		if not home:
+			# The opposition's difficulty draw, exactly as kickoff applies it.
+			for key: String in ["height", "speed", "agility", "kick_power", "kick_accuracy", "jump"]:
+				entry[key] = float(base[key])
+		else:
+			entry["height"] = CharacterProfile.height if profiled else Tuning.CHARACTER_HEIGHT_DEFAULT
+			entry["speed"] = CharacterProfile.speed if profiled else Tuning.CHARACTER_SPEED_DEFAULT
+			entry["agility"] = CharacterProfile.agility if profiled \
+				else Tuning.CHARACTER_AGILITY_DEFAULT
+			entry["kick_power"] = CharacterProfile.kick_power if profiled \
+				else Tuning.CHARACTER_KICK_POWER_DEFAULT
+			entry["kick_accuracy"] = CharacterProfile.kick_accuracy if profiled \
+				else Tuning.CHARACTER_KICK_ACCURACY_DEFAULT
+			entry["jump"] = CharacterProfile.jump if profiled else Tuning.CHARACTER_JUMP_DEFAULT
 		entry["overall"] = RosterGenerator.overall(entry)
 		entries.append(entry)
 	return entries
@@ -209,6 +219,7 @@ func _cells(entry: Dictionary) -> Array:
 		"%.2f" % entry["agility"],
 		"%.2f" % entry["kick_power"],
 		"%.0f" % (float(entry["kick_accuracy"]) * 100.0),
+		"%.2f" % entry["jump"],
 		"%d" % entry["overall"],
 	]
 
@@ -226,6 +237,6 @@ func _summary(squad: Array[Dictionary]) -> String:
 
 func _scope_text(home: bool) -> String:
 	if not home:
-		return "DEFAULT STATS"
+		return "%s DIFFICULTY" % Settings.DIFFICULTY_NAMES[Settings.quick_difficulty]
 	return "PROFILE STATS ON ALL 18" if CharacterProfile.apply_all \
 		else "PROFILE STATS ON YOU, DEFAULTS ELSEWHERE"

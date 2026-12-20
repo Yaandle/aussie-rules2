@@ -221,3 +221,8 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 
 ## Contact momentum (2026-12-19, Build 9 only, `Tuning.CONTACT_MOMENTUM`; false gives the old dead stop back)
 - [ ] Run into players on Build 9: chase a carrier and run into his back, run square into a standing player, brush past someone in a pack. Pass = you carry on at about his pace when you catch him from behind (no dead stop and slow re-acceleration), a hard hit at pace rocks a standing player back half a step or so while a soft one barely moves him, and nobody slides or skates. Too much shove: raise `CONTACT_MOMENTUM_BRACE`.
+
+## Difficulty and quarter length (2026-12-20, FULL GAME pregame cards; `Tuning.QUICK_DIFFICULTY_OFFSETS`, `Tuning.QUARTER_LENGTH_OPTIONS`)
+- [ ] Side select, SHOW SQUAD on the OPPOSITION row: the stats now vary player to player (with a JMP column) and the caption names the difficulty. Change DIFFICULTY on the next page, go back: EASY's side is clearly slower and weaker, ELITE's clearly better (average OVR about 35 / 52 / 69 / 81; yours on defaults is 52).
+- [ ] Play a quarter on EASY and one on HARD or ELITE. Pass = you can feel it: HARD runners pull away and out-mark you, EASY ones get run down. Too big or too small a step is `QUICK_DIFFICULTY_OFFSETS`. Only the opposition's stats change; the AI's decisions are the same at every level.
+- [ ] QUARTER LENGTH: pick 5 MIN and start: the clock starts at 5:00, and the next quarter starts at 5:00 again. Highlights from that match show the right game clock.

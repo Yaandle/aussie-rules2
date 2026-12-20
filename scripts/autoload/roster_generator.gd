@@ -91,6 +91,43 @@ static func generate_team(team_name: String, salt := 0, band := FULL_BAND) -> Ar
 	return roster
 
 
+## Quick play's opposition at a difficulty (Settings.Difficulty): the club's
+## generate_team() names and numbers, with every attribute redrawn as the
+## Tuning default plus a random offset from Tuning.QUICK_DIFFICULTY_OFFSETS
+## (see there for why offsets from the default and not Career's level bands).
+## Seeded off the club and the difficulty, so a club's side at one difficulty
+## is the same every match and the SIDE SELECT squad table can show exactly
+## who you'll play; another club, or another difficulty, rolls a new side.
+## Weight stays generate_team()'s but nothing reads it in quick play.
+static func difficulty_squad(club: String, difficulty: int) -> Array[Dictionary]:
+	var roster := generate_team(club)
+	var offsets: Vector2 = Tuning.QUICK_DIFFICULTY_OFFSETS[clampi(difficulty, 0,
+		Tuning.QUICK_DIFFICULTY_OFFSETS.size() - 1)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed(club, hash("difficulty%d" % difficulty))
+	for entry: Dictionary in roster:
+		entry["speed"] = _offset(rng, Tuning.CHARACTER_SPEED_DEFAULT,
+			Tuning.CHARACTER_SPEED_MIN, Tuning.CHARACTER_SPEED_MAX, offsets)
+		entry["agility"] = _offset(rng, Tuning.CHARACTER_AGILITY_DEFAULT,
+			Tuning.CHARACTER_AGILITY_MIN, Tuning.CHARACTER_AGILITY_MAX, offsets)
+		entry["jump"] = _offset(rng, Tuning.CHARACTER_JUMP_DEFAULT,
+			Tuning.CHARACTER_JUMP_MIN, Tuning.CHARACTER_JUMP_MAX, offsets)
+		entry["kick_power"] = _offset(rng, Tuning.CHARACTER_KICK_POWER_DEFAULT,
+			Tuning.CHARACTER_KICK_POWER_MIN, Tuning.CHARACTER_KICK_POWER_MAX, offsets)
+		entry["kick_accuracy"] = _offset(rng, Tuning.CHARACTER_KICK_ACCURACY_DEFAULT,
+			Tuning.CHARACTER_KICK_ACCURACY_MIN, Tuning.CHARACTER_KICK_ACCURACY_MAX, offsets)
+		entry["height"] = _offset(rng, Tuning.CHARACTER_HEIGHT_DEFAULT,
+			Tuning.CHARACTER_HEIGHT_MIN, Tuning.CHARACTER_HEIGHT_MAX,
+			offsets * Tuning.QUICK_DIFFICULTY_HEIGHT_SHARE)
+	return roster
+
+
+## `base` plus a draw between `offsets` (fractions of vmin..vmax), clamped.
+static func _offset(rng: RandomNumberGenerator, base: float, vmin: float, vmax: float,
+		offsets: Vector2) -> float:
+	return clampf(base + rng.randf_range(offsets.x, offsets.y) * (vmax - vmin), vmin, vmax)
+
+
 ## One random draw between `band`'s two levels, as a value in vmin..vmax.
 ## With FULL_BAND this is the same single draw randf_range(vmin, vmax) was.
 static func _banded(rng: RandomNumberGenerator, vmin: float, vmax: float, band: Vector2i) -> float:

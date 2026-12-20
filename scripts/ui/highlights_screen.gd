@@ -125,6 +125,9 @@ var _measured_framing := ""
 # (~100 MB) and kept while the screen is open.
 var _match_mode := false
 var _full: ReplayClip
+## The recorded match's quarter length (its full_time.quarter_length_s), for
+## the clock readout: the pregame QUARTER LENGTH card makes it vary.
+var _quarter_length := Tuning.QUARTER_LENGTH
 var _cut: FullMatchCut
 var _match_t := 0.0                 ## seconds into the full-match video
 var _plan: MatchCameraPlan
@@ -253,6 +256,9 @@ func _load_full() -> bool:
 	if not (doc is Dictionary) or _full == null or _full.frame_count() == 0:
 		_full = null
 		return false
+	var full_time: Variant = (doc as Dictionary).get("full_time", {})
+	_quarter_length = float((full_time as Dictionary).get("quarter_length_s", Tuning.QUARTER_LENGTH)) \
+		if full_time is Dictionary else Tuning.QUARTER_LENGTH
 	# The same protected stretches the export uses, so the timeline and
 	# the exported video agree frame for frame.
 	_cut = FullMatchCut.build(_full, doc,
@@ -302,7 +308,7 @@ func _show_match(snap: bool, delta := 1.0 / 60.0) -> void:
 	_timeline.set_playhead(int(video_f))
 	var head := _full.frames[int(source)]
 	var clock := head.decode_float(0)
-	var elapsed := maxf(0.0, Tuning.QUARTER_LENGTH - clock)
+	var elapsed := maxf(0.0, _quarter_length - clock)
 	_time_label.text = "Q%d %d:%02d   %d:%02d / %d:%02d" % [head.decode_u8(4), int(elapsed) / 60, int(elapsed) % 60,
 		int(_match_t) / 60, int(_match_t) % 60, int(_match_duration()) / 60, int(_match_duration()) % 60]
 

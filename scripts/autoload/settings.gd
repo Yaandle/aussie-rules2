@@ -305,6 +305,34 @@ var quick_home_team := ""
 var quick_away_team := ""
 const QUICK_TEAM_COUNT := 12
 
+## Quick-play difficulty (the FULL GAME pregame DIFFICULTY card). For now it
+## only sets how good the opposition's players are: FullGame gives every AWAY
+## player RosterGenerator.difficulty_squad()'s random attributes in place of
+## the Tuning defaults (see Tuning.QUICK_DIFFICULTY_OFFSETS). It is the base
+## the Deep-Q stage builds on, when difficulty will also mean how the AI moves
+## the ball and decides. Career has its own (CareerProfile.difficulty).
+## Ordinal order is the save format: append, never reorder.
+enum Difficulty { EASY, NORMAL, HARD, ELITE }
+const DIFFICULTY_NAMES: Array[String] = ["EASY", "NORMAL", "HARD", "ELITE"]
+var quick_difficulty: Difficulty = Difficulty.NORMAL
+
+## Index into Tuning.QUARTER_LENGTH_OPTIONS (the FULL GAME pregame QUARTER
+## LENGTH card). Quick play only; Career keeps Tuning.QUARTER_LENGTH.
+var quarter_length_index := 0
+
+
+func quarter_length_seconds() -> float:
+	return Tuning.QUARTER_LENGTH_OPTIONS[clampi(quarter_length_index, 0,
+		Tuning.QUARTER_LENGTH_OPTIONS.size() - 1)]
+
+
+## "2 MIN", "5 MIN", ... for the card, from the Tuning table.
+static func quarter_length_names() -> Array[String]:
+	var names: Array[String] = []
+	for seconds: float in Tuning.QUARTER_LENGTH_OPTIONS:
+		names.append("%d MIN" % int(round(seconds / 60.0)))
+	return names
+
 ## Controller remaps (6AB: the Remap screen's CONTROLLER tab), the gamepad
 ## twin of keybind_overrides: action name -> pad input code, only for
 ## actions a player has changed. Code 0-20 is a JoyButton index; 100 + n is
@@ -450,6 +478,10 @@ func _load() -> void:
 	joybind_overrides = config.get_value(SECTION, "joybind_overrides", {}) as Dictionary
 	quick_home_team = config.get_value(SECTION, "quick_home_team", "") as String
 	quick_away_team = config.get_value(SECTION, "quick_away_team", "") as String
+	quick_difficulty = clampi(int(config.get_value(SECTION, "quick_difficulty", quick_difficulty)),
+		0, Difficulty.size() - 1) as Difficulty
+	quarter_length_index = clampi(int(config.get_value(SECTION, "quarter_length_index",
+		quarter_length_index)), 0, Tuning.QUARTER_LENGTH_OPTIONS.size() - 1)
 	if config.has_section(HUD_SECTION):
 		for key: StringName in HUD_OPTIONS:
 			if config.has_section_key(HUD_SECTION, key):
@@ -479,6 +511,8 @@ func save() -> void:
 	config.set_value(SECTION, "joybind_overrides", joybind_overrides)
 	config.set_value(SECTION, "quick_home_team", quick_home_team)
 	config.set_value(SECTION, "quick_away_team", quick_away_team)
+	config.set_value(SECTION, "quick_difficulty", quick_difficulty)
+	config.set_value(SECTION, "quarter_length_index", quarter_length_index)
 	for key: StringName in HUD_OPTIONS:
 		config.set_value(HUD_SECTION, key, hud_index(key))
 	config.save(SAVE_PATH)
