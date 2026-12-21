@@ -1029,6 +1029,12 @@ func _apply_catch_reach(controller: PlayerController, delta: float) -> void:
 			_catch_securing = true
 			target_w = 1.0
 			aim = hold
+			if _catch_flight and _catch_from.is_finite():
+				# The ball is still flying in to the hold (Catch flight): the
+				# hands go with it, not to where it is going. Aimed at the
+				# hold from the catch on, an overhead take had the hands at the
+				# chest while the ball was still beside the head.
+				aim = to_skeleton * (controller.global_transform * _catch_pos)
 	_catch_target_w = target_w
 	var rate := Tuning.CATCH_REACH_RISE if target_w > _catch_w else Tuning.CATCH_REACH_FALL
 	_catch_w = lerpf(_catch_w, target_w, 1.0 - exp(-rate * delta))
@@ -1040,7 +1046,8 @@ func _apply_catch_reach(controller: PlayerController, delta: float) -> void:
 		return
 	# Eased, so the aim moving from the flight's meeting point to the carry's
 	# hold (or a prediction shifting a little) never jumps the hands.
-	var follow := Tuning.CATCH_REACH_SECURE_FOLLOW if _catch_securing else Tuning.CATCH_REACH_AIM_FOLLOW
+	var follow := Tuning.CATCH_REACH_SECURE_FOLLOW if _catch_securing and not (_catch_flight and _catch_from.is_finite()) \
+			else Tuning.CATCH_REACH_AIM_FOLLOW
 	_catch_aim = aim if not _catch_aim.is_finite() \
 		else _catch_aim.lerp(aim, 1.0 - exp(-follow * delta))
 	var basis_in := skeleton.global_basis.orthonormalized().inverse()

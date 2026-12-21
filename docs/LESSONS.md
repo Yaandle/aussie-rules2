@@ -323,8 +323,10 @@ change should fit them.
   placed on render frames, so the ball showed in the hands for a tick and
   jumped back 0.6 m (place `BallHold` at the ball first, `note_catch`); and
   the mark clips' cradle crosses the forearms with the ball beside the head,
-  so the take needs a "secure" phase that aims the hands at the carry hold on
-  the chest.
+  so the take needs a "secure" phase that draws the hands down to the carry hold
+  on the chest. Aim it at the ball while the catch is still gliding in, not at
+  the hold from the first frame, or the hands are at the chest while the ball is
+  still beside the head.
 
 ## Verification that works here
 
