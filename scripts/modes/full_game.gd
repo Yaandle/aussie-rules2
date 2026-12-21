@@ -130,6 +130,13 @@ var _manual_switch_age := 99.0
 ## &"flick", &"carrier", &"mark", &"own_kick", &"teammate_kick", &"opposition_kick",
 ## &"defence", &"ruck"). A scratch check counts them per reason (switch_check).
 signal human_switched(reason: StringName, previous: PlayerController, next: PlayerController)
+## What FullGame has just decided, for MatchRecorder (the AR Analytics export):
+## &"quarter_end" {quarter, final}, &"full_time", &"stoppage" {kind: centre_bounce |
+## ball_up | out_of_bounds | throw_in}, &"restart" {source: free_kick | kick_in}
+## (sent just before the receiver is handed the ball) and &"score" {team, goal}.
+## Nothing here listens for it but observers; it changes no play.
+signal match_event(kind: StringName, info: Dictionary)
+var _match_recorder: MatchRecorder
 ## The small ring under the player a switch press would pick.
 var _switch_marker: SwitchTargetMarker
 
@@ -412,6 +419,9 @@ func _spawn_teams() -> void:
 		_away_roster = CareerProfile.opponent_roster()
 	_home_players = _spawn_team(Tuning.Team.HOME, 1.0)
 	_away_players = _spawn_team(Tuning.Team.AWAY, -1.0)
+	# Before the signal wiring below, so the recorder sees a tackle or a gather
+	# before this script's own handlers change the phase (null when headless).
+	_match_recorder = MatchRecorder.attach(self, _field, _ball, _home_players, _away_players)
 
 	# ControlMode (control-mode pass) is the single source of truth for
 	# "who's driving" from here on — this mode script still builds the
@@ -788,6 +798,7 @@ func _rest_ball_at(spot: Vector3) -> void:
 
 
 func _prepare_centre_bounce(delay := Tuning.CENTRE_BOUNCE_DELAY) -> void:
+	match_event.emit(&"stoppage", {"kind": &"centre_bounce"})
 	GameState.phase = GameState.Phase.CENTRE_BOUNCE
 	MatchState.clock_running = false
 	_drop_all_balls()
@@ -1116,6 +1127,7 @@ func _on_field_ball_up(tackler: PlayerController, tackled: PlayerController) -> 
 	if _after_siren_active():
 		return   # only the kick after the siren matters now
 	MatchState.record_tackle(tackler.team)
+	match_event.emit(&"stoppage", {"kind": &"ball_up"})
 	var spot := tackled.global_position
 	MatchState.clock_running = false
 	GameState.phase = GameState.Phase.STOPPAGE
@@ -1261,7 +1273,8 @@ func _fifty_metre_spot(from: Vector3, team: Tuning.Team) -> Vector3:
 ## does (_finish_mark_catch chains the same call) — a free kick reads like
 ## a mark and should back away for its run-up the same way. The goal-square
 ## kick-in is the one caller that passes false: it's already on the line.
-func _award_possession_at(spot: Vector3, receiver: PlayerController, retreat := true) -> void:
+func _award_possession_at(spot: Vector3, receiver: PlayerController, retreat := true,
+		source: StringName = &"free_kick") -> void:
 	_drop_all_balls()
 	_ball.reset_at(spot + Vector3.UP * 0.3)
 	if retreat:
@@ -1275,6 +1288,7 @@ func _award_possession_at(spot: Vector3, receiver: PlayerController, retreat := 
 		# off the same line. _award_infringement and out on the full
 		# already placed theirs; this covers every free kick in one place.
 		receiver.global_position = Vector3(spot.x, receiver.global_position.y, spot.z)
+	match_event.emit(&"restart", {"source": source})
 	receiver.give_possession(_ball)
 	receiver.grant_protection(Tuning.MARK_HOLD_DURATION)
 	if retreat:
@@ -1311,6 +1325,7 @@ func _on_scored(team: Tuning.Team, is_goal: bool) -> void:
 		return   # the ball can clip the trigger again while it settles
 	MatchState.clock_running = false
 	MatchState.score(team, is_goal)
+	match_event.emit(&"score", {"team": team, "goal": is_goal})
 	# Goals and behinds go to the scoring team's last kicker. Field's
 	# `scored` doesn't say who touched it last, so a rushed behind is
 	# credited to that kicker too — an AFL box score credits it to nobody.
@@ -1367,11 +1382,13 @@ func _prepare_kick_in(scoring_team: Tuning.Team) -> void:
 	var kicker := _nearest_player(defenders, square_centre)
 	kicker.global_position = square_centre
 	# No walk-back: a kick-in is already on the goal line.
-	_award_possession_at(square_centre, kicker, false)
+	_award_possession_at(square_centre, kicker, false, &"kick_in")
 
 
 func _end_quarter() -> void:
 	MatchState.clock_running = false
+	match_event.emit(&"quarter_end", {"quarter": MatchState.quarter,
+		"final": MatchState.quarter >= Tuning.QUARTERS_PER_MATCH})
 	if MatchState.quarter >= Tuning.QUARTERS_PER_MATCH:
 		_finish_match()
 		return
@@ -1394,6 +1411,7 @@ func _next_quarter() -> void:
 ## starts.
 func _finish_match() -> void:
 	GameState.phase = GameState.Phase.FINISHED
+	match_event.emit(&"full_time", {})
 	_scoreboard.flash("FULL TIME   %s - %s" % [
 		MatchState.scoreline(Tuning.Team.HOME), MatchState.scoreline(Tuning.Team.AWAY)],
 		Tuning.MATCH_END_FLASH_DURATION)
@@ -1580,6 +1598,7 @@ func _trigger_out_on_the_full(pos: Vector3, kicking_team: Tuning.Team) -> void:
 	var defenders := _home_players if receiving_team == Tuning.Team.HOME else _away_players
 	var spot := _throw_in_point(pos)
 
+	match_event.emit(&"stoppage", {"kind": &"out_of_bounds"})
 	MatchState.clock_running = false
 	GameState.phase = GameState.Phase.STOPPAGE
 	_scoreboard.flash("OUT ON THE FULL", Tuning.OUT_OF_BOUNDS_PAUSE_DURATION)
@@ -1622,6 +1641,7 @@ func _trigger_out_of_bounds(pos: Vector3) -> void:
 	# collecting it out of bounds while play is dead. Rests on the turf
 	# rather than hovering just inside the line.
 	_rest_ball_at(throw_in_point)
+	match_event.emit(&"stoppage", {"kind": &"out_of_bounds"})
 	MatchState.clock_running = false
 	GameState.phase = GameState.Phase.STOPPAGE
 	_scoreboard.flash("OUT OF BOUNDS", Tuning.OUT_OF_BOUNDS_PAUSE_DURATION)
@@ -1636,6 +1656,7 @@ func _trigger_out_of_bounds(pos: Vector3) -> void:
 ## side" for who contests it, per Prototype 1's own throw-in/ball-up model
 ## (see this project's memory of P1's contest_minigame.py approach).
 func _resume_after_out_of_bounds(throw_in_point: Vector3) -> void:
+	match_event.emit(&"stoppage", {"kind": &"throw_in"})
 	_drop_all_balls()
 	_begin_ruck_contest(throw_in_point, _home_players[0], _away_players[0])
 

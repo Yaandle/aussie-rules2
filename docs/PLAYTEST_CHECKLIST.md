@@ -239,3 +239,8 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 
 ## Gather scoop (2026-12-22, Build 9 only, `Tuning.GATHER_SCOOP`; false gives the snap back)
 - [ ] Run over a loose ball on Build 9 at a walk, a jog and a sprint, and from the side. Pass = he dips (knees bend, trunk tips forward), both hands reach the ball where it lies and it comes up with them to the carry, no jump of the ball into the hands. Fail = the dip is too deep or slow, or he genuflects at a walk. A kick or handball straight after should let the dip go at once. The take is instant either way (it costs nothing in play). Tune `GATHER_SCOOP_TIME`, `GATHER_SCOOP_DROP`, `GATHER_SCOOP_LEAN_DEG`.
+
+## Match export (2026-12-22, `MatchRecorder`; Full Game only, not recorded headless)
+- [ ] Play a 2 MIN match through. After each quarter a file `match_YYYY-MM-DD_HH-MM-SS.json` appears under `user://match_exports/` (the project's `userdata/match_exports/`) and grows; no hitch at the quarter break. Open the pause menu mid-quarter for ten seconds and resume: the quarter's clock in the file must not include it.
+- [ ] Full-time screen, quick play: three rows, RETURN TO MENU selected. Up / D-pad up reaches EXPORT MATCH DATA and OPEN FOLDER; A or Enter on EXPORT shows `SAVED: <full path>`; OPEN FOLDER opens that folder in Explorer. Mouse hover and click do the same. B / Esc still leaves. Same in Career, straight after a match (not from LAST MATCH on the stats page, where there are no export rows).
+- [ ] Drop the file into the AR Analytics dashboard: players, quarters and events load; the home side attacks +x all match.
