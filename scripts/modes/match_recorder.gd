@@ -503,6 +503,12 @@ static func absolute_path() -> String:
 	return ProjectSettings.globalize_path(last_path) if last_path != "" else ""
 
 
+## The last file as "match_exports/match_<stamp>.json": what the screens show, so
+## no drive letter or user name is ever on screen.
+static func relative_path() -> String:
+	return export_dir.get_file().path_join(last_path.get_file()) if last_path != "" else ""
+
+
 ## True when a finished match is in memory for the full-time screen to export.
 static func has_match() -> bool:
 	return not last_data.is_empty()
@@ -533,7 +539,7 @@ static func status_line() -> String:
 		return "SAVE FAILED: %s" % error_string(last_error)
 	if last_path == "":
 		return ""
-	return ("SAVED: " if user_exported else "AUTO-SAVED: ") + absolute_path()
+	return ("SAVED: " if user_exported else "AUTO-SAVED: ") + relative_path()
 
 
 static func is_busy() -> bool:

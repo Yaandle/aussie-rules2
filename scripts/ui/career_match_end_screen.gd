@@ -50,6 +50,7 @@ var _result: Dictionary = {}
 var _buttons: Array[Dictionary] = []
 var _selected := 0
 var _status_label: Label
+var _awaiting_export := false
 
 
 func _ready() -> void:
@@ -122,14 +123,15 @@ func _ready() -> void:
 	# The default label colour is for cream panels; this screen's ground is dark.
 	hints.label_colour = CareerTheme.TEXT_MUTED
 	column.add_child(hints)
-	var choose: Array = [{"keys": "Up / Down", "label": "Choose"}] if offer_export else []
-	var choose_pad: Array = [{"keys": "D-pad", "label": "Choose"}] if offer_export else []
+	var choose: Array = [{"keys": "Up / Down", "label": "Move"}] if offer_export else []
+	var choose_pad: Array = [{"keys": "D-pad", "label": "Move"}] if offer_export else []
+	hints.add_theme_constant_override(&"separation", 14)
 	hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: choose + [{"keys": "Enter", "label": "Select"},
-			{"keys": "Esc", "label": "Return to menu"}]
+			{"keys": "Esc", "label": "Menu"}]
 			+ HighlightsScreen.offer_hints(InputManager.Device.KEYBOARD),
 		InputManager.Device.GAMEPAD: choose_pad + [{"keys": "A", "label": "Select"},
-			{"keys": "B", "label": "Return to menu"}]
+			{"keys": "B", "label": "Menu"}]
 			+ HighlightsScreen.offer_hints(InputManager.Device.GAMEPAD),
 	})
 
@@ -254,12 +256,17 @@ func _press() -> void:
 
 func _export() -> void:
 	MatchRecorder.export_last()
+	_awaiting_export = true
 	_update_status()
 
 
 func _update_status() -> void:
 	if _status_label != null:
 		_status_label.text = MatchRecorder.status_line()
+	if _awaiting_export and not MatchRecorder.is_busy():
+		_awaiting_export = false
+		ExportToast.show_on(self, "MATCH DATA EXPORTED" if MatchRecorder.last_error == OK
+			else "EXPORT FAILED")
 
 
 func _process(delta: float) -> void:

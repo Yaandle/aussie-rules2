@@ -69,6 +69,7 @@ var _elapsed := 0.0
 var _rows: Array[Dictionary] = []
 var _selected := 0
 var _status_label: Label
+var _awaiting_export := false
 
 
 func _ready() -> void:
@@ -86,7 +87,7 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	root.add_child(SoftBrutalist.backdrop())
+	root.add_child(_build_broll())
 
 	# RetroWindow shell — this screen was the one sibling left on a plain
 	# SoftBrutalist card instead of the "windowed retro console" shell
@@ -150,16 +151,37 @@ func _ready() -> void:
 	var hints := DeviceHintBar.new()
 	hints.position = Vector2(32.0, hint_top)
 	card.add_child(hints)
-	var choose: Array = [{"keys": "Up / Down", "label": "Choose"}] if export_rows > 0 else []
-	var choose_pad: Array = [{"keys": "D-pad", "label": "Choose"}] if export_rows > 0 else []
+	var choose: Array = [{"keys": "Up / Down", "label": "Move"}] if export_rows > 0 else []
+	var choose_pad: Array = [{"keys": "D-pad", "label": "Move"}] if export_rows > 0 else []
+	hints.add_theme_constant_override(&"separation", 14)
 	hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: choose + [{"keys": "Enter", "label": "Select"},
-			{"keys": "Esc", "label": "Return to menu"}]
+			{"keys": "Esc", "label": "Menu"}]
 			+ HighlightsScreen.offer_hints(InputManager.Device.KEYBOARD),
 		InputManager.Device.GAMEPAD: choose_pad + [{"keys": "A", "label": "Select"},
-			{"keys": "B", "label": "Return to menu"}]
+			{"keys": "B", "label": "Menu"}]
 			+ HighlightsScreen.offer_hints(InputManager.Device.GAMEPAD),
 	})
+
+
+## The oval montage the main menu runs (menu_backdrop.tscn: slow camera moves
+## round the ground), under a dark grade so the card reads.
+func _build_broll() -> Control:
+	var container := SubViewportContainer.new()
+	container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	container.stretch = true
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.handle_input_locally = false
+	container.add_child(viewport)
+	viewport.add_child((load("res://scenes/ui/menu_backdrop.tscn") as PackedScene).instantiate())
+	var grade := ColorRect.new()
+	grade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grade.color = Color(0.0, 0.0, 0.0, 0.35)
+	container.add_child(grade)
+	return container
 
 
 func _build_row(card: Panel, spec: Dictionary, top: float, height: float, index: int) -> Dictionary:
@@ -202,6 +224,7 @@ func _refresh_rows() -> void:
 
 func _export() -> void:
 	MatchRecorder.export_last()
+	_awaiting_export = true
 	_update_status()
 
 
@@ -212,6 +235,10 @@ func _open_folder() -> void:
 func _update_status() -> void:
 	if _status_label != null:
 		_status_label.text = MatchRecorder.status_line()
+	if _awaiting_export and not MatchRecorder.is_busy():
+		_awaiting_export = false
+		ExportToast.show_on(self, "MATCH DATA EXPORTED" if MatchRecorder.last_error == OK
+			else "EXPORT FAILED")
 
 
 ## HOME/AWAY column headers over four right-aligned value rows — the same
