@@ -229,3 +229,6 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 
 ## Catch reach (2026-12-22, Build 9 only, `Tuning.CATCH_REACH`; false gives the old hands back)
 - [ ] Mark on Build 9 with A, X and Y: balls at the chest, over the head, to either side and low. Pass = the hands go out to where the ball is going, palms to its two sides, the ball arrives between them with no pop or jump at the catch, and it is drawn down to the chest carry without the forearms crossing at the face. Fail = the hands are a hand's width off the ball, rest on the crown on an overhead, or the ball snaps. Y on a low ball (the leap goes over it) is the known awkward case. Tune `CATCH_REACH_LEAD`, `CATCH_REACH_FULL` and `CATCH_REACH_SECURE_FOLLOW`.
+
+## Gather scoop (2026-12-22, Build 9 only, `Tuning.GATHER_SCOOP`; false gives the snap back)
+- [ ] Run over a loose ball on Build 9 at a walk, a jog and a sprint, and from the side. Pass = he dips (knees bend, trunk tips forward), both hands reach the ball where it lies and it comes up with them to the carry, no jump of the ball into the hands. Fail = the dip is too deep or slow, or he genuflects at a walk. A kick or handball straight after should let the dip go at once. The take is instant either way (it costs nothing in play). Tune `GATHER_SCOOP_TIME`, `GATHER_SCOOP_DROP`, `GATHER_SCOOP_LEAN_DEG`.

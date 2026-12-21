@@ -45,12 +45,16 @@ const FINGERS_FORWARD := 0.45
 ## Sets both hands on `target` (skeleton space). `grip` is PlayerAnimation's
 ## measured grip ({hand name: {"bone", "centre"}}), `right` and `forward` the
 ## body's right and forward in skeleton space, `weight` 0-1 from the pose they
-## have. Returns false when the rig has no arm bones to work on.
+## have. `scoop` (0-1) turns the catching pose into a scooping one for a ball on
+## the turf: palms up under it, fingers forward, elbows out and back (arms hung
+## from a stooped trunk), instead of palms to its sides and fingers up. Returns
+## false when the rig has no arm bones to work on.
 static func apply(skeleton: Skeleton3D, grip: Dictionary, target: Vector3,
-		right: Vector3, forward: Vector3, weight: float) -> bool:
+		right: Vector3, forward: Vector3, weight: float, scoop := 0.0) -> bool:
 	if weight <= 0.001:
 		return false
 	var fingers := (Vector3.UP + forward * FINGERS_FORWARD).normalized()
+	fingers = fingers.lerp((forward + Vector3.DOWN * 0.1).normalized(), scoop).normalized()
 	for side: StringName in [&"Left", &"Right"]:
 		var hand_name := StringName(String(side) + "Hand")
 		var upper := skeleton.find_bone(StringName(String(side) + "UpperArm"))
@@ -60,9 +64,11 @@ static func apply(skeleton: Skeleton3D, grip: Dictionary, target: Vector3,
 			return false
 		var sign_out := -1.0 if side == &"Left" else 1.0   # the side this arm is on
 		var centre: Vector3 = (grip[hand_name] as Dictionary).centre
-		var turned := _hand_basis(centre, -right * sign_out, fingers)
+		var inward := (-right * sign_out).lerp((Vector3.UP - right * sign_out * 0.35).normalized(), scoop).normalized()
+		var turned := _hand_basis(centre, inward, fingers)
 		var wrist := target - turned * centre
 		var pole := (right * sign_out * 0.6 + Vector3.DOWN).normalized()
+		pole = pole.lerp((right * sign_out * 0.7 - forward * 0.3 + Vector3.UP * 0.2).normalized(), scoop).normalized()
 		ArmIK.solve(skeleton, upper, lower, hand, wrist, pole, weight)
 		var now := skeleton.get_bone_global_pose(hand).basis.get_rotation_quaternion()
 		var want := turned.get_rotation_quaternion()

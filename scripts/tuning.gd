@@ -3300,6 +3300,34 @@ const CATCH_REACH_AIM_FOLLOW := 30.0
 ## overhead take comes down to the chest over about a quarter of a second.
 const CATCH_REACH_SECURE_FOLLOW := 9.0
 
+# ── Gather scoop (2026-12-22, the Build 9 brief: "no snapping") ───────────
+# A ball lying on the turf is taken the tick it is inside the gather reach
+# (PlayerController._try_gather / _update_ground_pickup), which puts it on the
+# hold at the chest: 1.1-1.7 m of snap on every pick-up
+# (scenes/dev/gather_shots.tscn). The take itself stays that instant (a
+# contest for a loose ball is decided by the same tests as before); what the
+# body shows changes. For GATHER_SCOOP_TIME the trunk tips forward and the
+# hips drop with the ankles left where they are (the brake posture's own
+# solve, the other way), both hands reach the ball where it lies (CatchReach
+# in its scoop pose, palms up, fingers forward) and it comes up with them to
+# the carry. How far it all goes scales with how low the ball was: a ball
+# taken at the chest does none of it. Visual only; Build 9. Unplaytested feel
+# guesses; false is the old snap.
+const GATHER_SCOOP := true
+const GATHER_SCOOP_MODELS: Array[String] = ["9thbuild"]
+const GATHER_SCOOP_TIME := 0.38      # s, down, hands on it, up
+const GATHER_SCOOP_DOWN := 0.35      # share of the time spent going down
+const GATHER_SCOOP_DROP := 0.30      # m the hips drop at full depth
+const GATHER_SCOOP_BACK := 0.08      # m the hips sit back with it
+const GATHER_SCOOP_LEAN_DEG := 50.0  # trunk forward at full depth
+const GATHER_SCOOP_HEAD_LEVEL := 0.8 # the head takes this share of it back out
+## A ball at or above this height (m, its centre) is taken with no stoop; one
+## on the turf, with all of it.
+const GATHER_SCOOP_FROM := 1.0
+## The ball comes in at no less than this relative to the body (m/s), so a
+## walk-over still takes a quick scoop and not a drift.
+const GATHER_SCOOP_MIN_SPEED := 6.0
+
 # ── Braking posture (2026-12-15, MOTOR_CONTROL_AUDIT section 11) ─────
 # A runner pulling up sits back against the deceleration: trunk tipped back,
 # hips down and behind the feet (the last steps land ahead of the body), arms

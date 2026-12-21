@@ -1963,8 +1963,17 @@ func _try_gather() -> void:
 			continue
 		if _carry_point.global_position.distance_to(ball.global_position) > reach:
 			continue
+		_note_gather(ball)
 		_complete_gather(ball)
 		return
+
+
+## A ball taken off the turf, for PlayerAnimation's "Gather scoop" (Build 9):
+## the hands reach it where it lies and it comes up with them. Called just
+## before the take, which is still the same tick.
+func _note_gather(ball: Ball) -> void:
+	if _animation != null:
+		_animation.note_gather(ball)
 
 
 ## Shared attach/possession/signal path for every way of gaining the ball —
@@ -4188,6 +4197,7 @@ func _update_ground_pickup(ball: Ball, _delta: float) -> void:
 	var to_ball := ball.global_position - _carry_point.global_position
 	to_ball.y = 0.0
 	if to_ball.length() <= reach:
+		_note_gather(ball)
 		_complete_gather(ball)
 
 

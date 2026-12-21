@@ -527,6 +527,7 @@ var _catch_pos := Vector3.ZERO
 var _catch_basis := Basis.IDENTITY
 var _catch_speed := 0.0
 var _catch_dist0 := -1.0
+var _catch_max_time := CATCH_FLIGHT_MAX_TIME   ## s; a gather's scoop takes longer
 
 ## Snapshot from note_mark_ball() (ball relative to the player, its flight,
 ## the nearest opponent's side), consumed by the next play_action().
@@ -1023,7 +1024,7 @@ func _apply_catch_reach(controller: PlayerController, delta: float) -> void:
 			if target_w > 0.0:
 				_catch_rel = meeting.rel
 				aim = to_skeleton * (controller.global_position + _catch_rel)
-	elif controller.is_carrying() and _is_mark_action(controller.current_action()):
+	elif controller.is_carrying() and (_is_mark_action(controller.current_action()) or _scoop_t >= 0.0):
 		var hold := _carry_hold_point(skeleton)
 		if hold.is_finite():
 			_catch_securing = true
@@ -1054,7 +1055,7 @@ func _apply_catch_reach(controller: PlayerController, delta: float) -> void:
 	var body := controller as Node3D
 	var right := (basis_in * body.global_basis.x).normalized()
 	var forward := (basis_in * -body.global_basis.z).normalized()
-	CatchReach.apply(skeleton, _grip, _catch_aim, right, forward, _catch_w)
+	CatchReach.apply(skeleton, _grip, _catch_aim, right, forward, _catch_w, _scoop_arms)
 
 
 static func _is_mark_action(action: Tuning.Action) -> bool:
@@ -1210,6 +1211,7 @@ func _process(delta: float) -> void:
 	_apply_stance_pose(delta)
 	_plant_feet(controller, delta)
 	_apply_brake_pose()
+	_apply_gather_scoop(controller, delta)
 	_apply_arm_guard(controller, delta)
 	_clamp_feet_to_ground()
 	_apply_catch_reach(controller, delta)
@@ -2040,7 +2042,7 @@ func _update_ball_hold() -> void:
 		var progress := 1.0 - clampf(_catch_pos.distance_to(at) / _catch_dist0, 0.0, 1.0)
 		hold_basis = _catch_basis.slerp(hold_basis, smoothstep(0.0, 1.0, progress))
 		_last_hold = at
-		var arrived := _catch_pos.distance_to(at) < 0.005 or _catch_glide >= CATCH_FLIGHT_MAX_TIME
+		var arrived := _catch_pos.distance_to(at) < 0.005 or _catch_glide >= _catch_max_time
 		at = _catch_pos
 		if arrived:
 			_catch_from = Vector3.INF
@@ -2094,6 +2096,105 @@ func note_catch(world_position: Vector3, ball_velocity := Vector3.ZERO, ball_bas
 	var relative := ball_velocity - Vector3(controller.velocity.x, 0.0, controller.velocity.z)
 	_catch_speed = clampf(relative.length(), CATCH_FLIGHT_MIN_SPEED, CATCH_FLIGHT_MAX_SPEED)
 	_catch_dist0 = -1.0
+	_catch_max_time = CATCH_FLIGHT_MAX_TIME
+
+
+## ── Gather scoop ────────────────────────────────────────────────────
+## A ball taken off the turf (PlayerController._try_gather and
+## _update_ground_pickup call note_gather just before the take). The take is
+## still the same tick; what shows changes: the ball flies in to the hands at
+## the pace the body is closing on it, the hands reach it where it lies
+## (CatchReach with its scoop pose), and for GATHER_SCOOP_TIME the trunk tips
+## forward and the hips drop with the ankles left where they are, then it all
+## comes back up with the ball in the hands. Scaled by how low the ball was.
+## Tuning's "Gather scoop".
+var _scoop_t := -1.0       ## seconds into the scoop; < 0 when none
+var _scoop_depth := 0.0    ## 0-1, how low the ball was
+var _scoop_w := 0.0        ## the stoop's weight now (for checks and the arms)
+var _scoop_fade := 0.0     ## 0-1, an action cut it short: the stoop is let go
+var _scoop_arms := 0.0     ## 0-1, how much of CatchReach's scoop pose the hands have
+
+
+func note_gather(ball: Ball) -> void:
+	var controller := get_parent() as PlayerController
+	if not Tuning.GATHER_SCOOP or controller == null or not Tuning.CATCH_REACH \
+			or not Tuning.GATHER_SCOOP_MODELS.has(_model_key()) or not Tuning.CATCH_REACH_MODELS.has(_model_key()):
+		return
+	var height := ball.global_position.y - controller.global_position.y
+	_scoop_depth = clampf((Tuning.GATHER_SCOOP_FROM - height) / (Tuning.GATHER_SCOOP_FROM - 0.12), 0.0, 1.0)
+	# A ball at rest has no velocity to fly in on; give it the body's closing
+	# on it, and a nudge so the flight engages.
+	var v := ball.linear_velocity
+	if v.length_squared() < 0.0025:
+		v = Vector3(0.0, 0.001, 0.0)
+	note_catch(ball.global_position, v, ball.global_basis)
+	if not _catch_flight:
+		return
+	_catch_speed = maxf(_catch_speed, Tuning.GATHER_SCOOP_MIN_SPEED)
+	_catch_max_time = Tuning.GATHER_SCOOP_TIME
+	_scoop_t = 0.0 if _scoop_depth > 0.05 else -1.0
+	_scoop_fade = 0.0
+
+
+func _apply_gather_scoop(controller: PlayerController, delta: float) -> void:
+	_scoop_w = 0.0
+	_scoop_arms = 0.0
+	if _scoop_t < 0.0:
+		return
+	if _rig == null or ragdoll_active or controller == null or not controller.is_carrying() \
+			or _lean_bone < 0:
+		_scoop_t = -1.0
+		return
+	_scoop_t += delta
+	# An action (a kick, a handball, a bump) takes over the body: let the stoop go.
+	if controller.current_action() != Tuning.Action.NONE:
+		_scoop_fade = minf(_scoop_fade + delta * 9.0, 1.0)
+	var p := _scoop_t / Tuning.GATHER_SCOOP_TIME
+	if p >= 1.0 or _scoop_fade >= 1.0:
+		_scoop_t = -1.0
+		return
+	# Quickly down, slowly up: a bell with its peak at GATHER_SCOOP_DOWN.
+	var bell := smoothstep(0.0, Tuning.GATHER_SCOOP_DOWN, p) * (1.0 - smoothstep(Tuning.GATHER_SCOOP_DOWN, 1.0, p))
+	bell = pow(bell, 0.75)
+	_scoop_w = bell * _scoop_depth * (1.0 - _scoop_fade)
+	# The hands are palms up while the ball is low, and carry-shaped by the time
+	# it is at the chest.
+	_scoop_arms = _scoop_depth * (1.0 - smoothstep(Tuning.GATHER_SCOOP_DOWN, 0.9, p))
+	if _scoop_w < 0.005:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or body == null:
+		return
+	if _hips_position_animated < 0:
+		_hips_position_animated = 1 if _position_animated(&"Hips") else 0
+	var hips := skeleton.find_bone(&"Hips")
+	if _hips_position_animated != 1 or hips < 0 or skeleton.get_bone_parent(hips) >= 0:
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	var right := (to_skeleton * body.global_basis.x).normalized()
+	var forward := (to_skeleton * -body.global_basis.z).normalized()
+	var up := (to_skeleton * body.global_basis.y).normalized()
+	var ankles: Array[Vector3] = []
+	for foot: StringName in [&"LeftFoot", &"RightFoot"]:
+		var idx := skeleton.find_bone(foot)
+		if idx < 0:
+			return
+		ankles.append(skeleton.global_transform * skeleton.get_bone_global_pose(idx).origin)
+	var w := _scoop_w
+	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips)
+		- up * Tuning.GATHER_SCOOP_DROP * w - forward * Tuning.GATHER_SCOOP_BACK * w)
+	if _planter == null:
+		_planter = FootPlanter.new()
+	for leg in 2:
+		_planter.place_ankle(skeleton, leg, ankles[leg])
+	# The brake's lean the other way: a negative turn about `right` tips an
+	# upward bone forward.
+	_turn_bone(skeleton, _lean_bone, Quaternion(right, -deg_to_rad(Tuning.GATHER_SCOOP_LEAN_DEG * w)))
+	var head := skeleton.find_bone(&"head")
+	if head >= 0:
+		_turn_bone(skeleton, head, Quaternion(right,
+			deg_to_rad(Tuning.GATHER_SCOOP_LEAN_DEG * Tuning.GATHER_SCOOP_HEAD_LEVEL * w)))
 
 
 func _skeleton_or_null() -> Skeleton3D:

@@ -327,6 +327,17 @@ change should fit them.
   on the chest. Aim it at the ball while the catch is still gliding in, not at
   the hold from the first frame, or the hands are at the chest while the ball is
   still beside the head.
+- **A loose ball was taken 1.1-1.7 m from the hands, in one tick (2026-12-22).**
+  `_try_gather` and `_update_ground_pickup` call `_complete_gather` the moment
+  the ball is in reach, which puts it on the hold at the chest with no clip and
+  no glide (`gather_shots`: the ball moved 1.1-1.7 m in the body's frame on the
+  take frame). The take stays instant, it decides who has the ball; Build 9
+  shows it (`Tuning.GATHER_SCOOP`): `note_gather` starts the catch flight, the
+  trunk tips forward and the hips drop with the ankles left where they are (the
+  brake posture's solve the other way round), and CatchReach's scoop pose (palms
+  up, fingers forward) puts the hands on the ball where it lies. The hands and
+  the gliding ball chase each other, so aim the hands at the ball's own glide
+  position (`_catch_pos`), never straight at the hold.
 
 ## Verification that works here
 
