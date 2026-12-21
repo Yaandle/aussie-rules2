@@ -3264,6 +3264,42 @@ const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 const ARM_GUARD := true
 const ARM_GUARD_MODELS: Array[String] = ["9thbuild"]
 
+# ── Catch reach (2026-12-22, the Build 9 brief: "the ball must actually meet
+# the player's hands") ───────────────────────────────────────────────────
+# A catch is decided when the ball comes inside a tier's reach of the
+# CatchPoint, and the mark clip that starts then raises the hands from wherever
+# they were: the ball was 1.0 m (up to 1.7 m on a leap) from the hands it was
+# about to be in, and covered it at 15-24 m/s relative to the body
+# (scenes/dev/mark_hands_check.tscn). While a player is going for a ball in the
+# air (A held, X's hands-out window, Y's leap) CatchReach now aims both arms at
+# the point where the ball's own flight passes the hands, palms turned to the
+# ball's two sides, over the last CATCH_REACH_LEAD seconds before it gets there
+# and fully from CATCH_REACH_FULL; a ball that will pass further than the arms'
+# straight reach plus CATCH_REACH_EXTRA from the shoulders isn't reached for.
+# The weight follows at CATCH_REACH_RISE and lets go at CATCH_REACH_FALL after
+# the take (the hands first draw the ball in to the chest hold,
+# CATCH_REACH_SECURE_FOLLOW), so the cradle clip and the carry layer take the
+# arms back. Visual only: the catch
+# is still decided by the reach tests and MarkContest, so catch rates don't
+# move. Unplaytested feel guesses; false is the old hands.
+const CATCH_REACH := true
+const CATCH_REACH_MODELS: Array[String] = ["9thbuild"]
+const CATCH_REACH_LEAD := 0.5        # s before the ball meets the hands
+const CATCH_REACH_FULL := 0.12       # s before: all the way
+## The hands wait where the ball first comes inside this share of the arms'
+## length (plus a hand) of the shoulders, so the arms are bent a little for it;
+## a ball that never does is reached for up to CATCH_REACH_EXTRA further out
+## (the arms straight) and not beyond.
+const CATCH_REACH_COMFORT := 0.92
+const CATCH_REACH_EXTRA := 0.6       # m
+const CATCH_REACH_RISE := 16.0       # 1/s, exponential
+const CATCH_REACH_FALL := 7.0        # 1/s
+## How fast the aim point follows where it is moving to (1/s): ~two frames.
+const CATCH_REACH_AIM_FOLLOW := 30.0
+## Drawing the ball in to the carry hold once it is caught: slower, so an
+## overhead take comes down to the chest over about a quarter of a second.
+const CATCH_REACH_SECURE_FOLLOW := 9.0
+
 # ── Braking posture (2026-12-15, MOTOR_CONTROL_AUDIT section 11) ─────
 # A runner pulling up sits back against the deceleration: trunk tipped back,
 # hips down and behind the feet (the last steps land ahead of the body), arms

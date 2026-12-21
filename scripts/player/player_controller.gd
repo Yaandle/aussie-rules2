@@ -4227,7 +4227,7 @@ func _finish_mark_catch(ball: Ball, tier: Tuning.Action) -> void:
 	last_play_on_reason = ball.mark_ineligible_reason()
 	# Cosmetic: the ball eases into the hands from here (PlayerAnimation's
 	# "Catch glide") instead of appearing in them.
-	_animation.note_catch(ball.global_position)
+	_animation.note_catch(ball.global_position, ball.linear_velocity, ball.global_basis)
 	_complete_gather(ball)
 	if legal_mark:
 		_legal_mark_set_shot = true
@@ -5017,6 +5017,24 @@ func _hit_out_aim() -> Vector3:
 	if aim.length_squared() > 0.0001:
 		return aim
 	return _wish_dir if _wish_dir.length_squared() > 0.0001 else -global_transform.basis.z
+
+
+## The ball this player's hands are going for right now, or null: an A hold
+## (`_mark_readying`), X's hands-out window or Y's leap, with the ball in the
+## air and not yet caught. PlayerAnimation reads it every frame to reach the
+## arms for the ball (CatchReach); gameplay never does, the tests that decide
+## the catch are the ones above. Not while carrying, stunned or on the ragdoll.
+func catch_reach_ball() -> Ball:
+	if is_ragdolled() or _stun_timer > 0.0 or is_carrying():
+		return null
+	var going := _mark_readying or _running_mark_window > 0.0 \
+		or _action == Tuning.Action.MARK_AGGRESSIVE
+	if not going:
+		return null
+	var ball := _live_ball()
+	if not is_instance_valid(ball) or ball.is_held or not ball.is_airborne():
+		return null
+	return ball
 
 
 ## The one ball in the scene, found by group rather than a wired reference —

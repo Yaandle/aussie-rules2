@@ -309,6 +309,22 @@ change should fit them.
   putting it back tears its joints, 243-323 rad/s). The joints themselves are
   built once, at rest, in `build()`: never rebuild one at a pose, its limits
   would move with it.
+- **A catch is decided long before the hands are there (2026-12-22).**
+  `_finish_mark_catch` fires when the ball is inside a tier's reach of
+  `CatchPoint` (1.1-1.2 m); the mark clip then raises the hands from wherever
+  they were, so the ball arrived 0.8 m off the line the hands were on and
+  covered 15-42 m/s relative to the body (`mark_hands_check`). `CatchReach`
+  (Build 9, visual only) reaches both arms for the *flight* in the last half
+  second, so who wins the mark never moves. Aim at the first point the ball
+  is inside the arms' comfortable reach of the shoulders, not at its closest
+  approach to the `CatchPoint` (that put the hands on the face for a steep
+  drop). Two traps: `Ball.attach_to` copies `BallHold`'s transform, but the
+  ball only follows `BallHold` in its own physics tick while `BallHold` is
+  placed on render frames, so the ball showed in the hands for a tick and
+  jumped back 0.6 m (place `BallHold` at the ball first, `note_catch`); and
+  the mark clips' cradle crosses the forearms with the ball beside the head,
+  so the take needs a "secure" phase that aims the hands at the carry hold on
+  the chest.
 
 ## Verification that works here
 
