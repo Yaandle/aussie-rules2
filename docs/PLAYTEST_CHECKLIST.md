@@ -222,6 +222,13 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 ## Contact momentum (2026-12-19, Build 9 only, `Tuning.CONTACT_MOMENTUM`; false gives the old dead stop back)
 - [ ] Run into players on Build 9: chase a carrier and run into his back, run square into a standing player, brush past someone in a pack. Pass = you carry on at about his pace when you catch him from behind (no dead stop and slow re-acceleration), a hard hit at pace rocks a standing player back half a step or so while a soft one barely moves him, and nobody slides or skates. Too much shove: raise `CONTACT_MOMENTUM_BRACE`.
 
+## Walk-back off the mark (2026-12-19, every model, `Tuning.MARK_RETREAT_BRAKE_OUT`; false gives the old instant walk-back)
+- [ ] Take a mark at a sprint (A and Y), then a standing one. Pass = at pace he runs on a few steps facing the way he ran, slows, then turns to goal and backs away to about 7.5 m behind the mark; a standing mark walks straight back as before; no snap from a sprint to walking backwards.
+
+## B hip-and-shoulder and X commitment (2026-12-19, Build 9 only, `Tuning.B_BUTTON_BUMP` / `Tuning.LUNGE_COMMIT`; false gives the Slide on B / the old 0.4 s miss on X)
+- [ ] Press B on a carrier within a few metres, from the front, side and behind, at a jog and a sprint. Pass = a short burst and a shoulder (not a dive): side-on at pace he goes down and the ball spills while you run on; head-on you both rock and stumble; a sprinter coming straight at you can run you over; from behind it only moves him. A miss costs about half a second, never a dive to the ground.
+- [ ] Press X on the same runs, and on a carrier pulling away just out of reach. Pass = X holds or drags down where B only rattles; a miss carries you on past him and leaves you without control for about a second, and a broken tackle about 0.7 s, without you snapping to a stop or flailing. Neither button wins everywhere.
+
 ## Difficulty and quarter length (2026-12-20, FULL GAME pregame cards; `Tuning.QUICK_DIFFICULTY_OFFSETS`, `Tuning.QUARTER_LENGTH_OPTIONS`)
 - [ ] Side select, SHOW SQUAD on the OPPOSITION row: the stats now vary player to player (with a JMP column) and the caption names the difficulty. Change DIFFICULTY on the next page, go back: EASY's side is clearly slower and weaker, ELITE's clearly better (average OVR about 35 / 52 / 69 / 81; yours on defaults is 52).
 - [ ] Play a quarter on EASY and one on HARD or ELITE. Pass = you can feel it: HARD runners pull away and out-mark you, EASY ones get run down. Too big or too small a step is `QUICK_DIFFICULTY_OFFSETS`. Only the opposition's stats change; the AI's decisions are the same at every level.

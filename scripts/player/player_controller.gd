@@ -313,6 +313,10 @@ var _bump_close_in_time := 0.0
 ## (Tuning's "B off the ball: the contest bump"), else null. The hit-stick
 ## dash only ever looks for carriers; this one has a man to hit.
 var _contest_bump_target: PlayerController = null
+## True while the bump dash is B's hip-and-shoulder on a carrier (Tuning's
+## "B on a carrier: the hip-and-shoulder"), and who it's going at.
+var _shoulder_bump := false
+var _shoulder_bump_target: PlayerController = null
 
 ## Seconds left before another Smother attempt can launch — see
 ## _update_smother.
@@ -437,6 +441,17 @@ var _tackle_wrap: TackleWrap = null
 ## TackleBalance.resolve's read of it (empty when it never landed) plus
 ## "slide", "held" and, for a whiff, "missed".
 var last_tackle := {}
+## The last hip-and-shoulder this player threw on a carrier, for headless
+## checks: "carrier" (floored / rattled / moved), "bumper" (ran / stumbled /
+## fell), the contact's b, b_bumper, drive and closing; or "missed".
+var last_bump := {}
+## This tick's velocity before move_and_slide took the contacts out of it.
+var _pre_slide := Vector3.ZERO
+## How hard locomotion brakes while this stun lasts (m/s^2), for a stun
+## that's a body carried on by its own momentum (a Lunge's whiff or break,
+## a burst that met nobody: Tuning.COMMITTED_STUN_BRAKE) rather than a
+## player pulling up; 0 = BRAKING. Cleared when the stun ends.
+var _stun_brake := 0.0
 
 ## The last contested mark this player's hands reached the ball in, for
 ## headless checks and the maths display: MarkContest's inputs and rating
@@ -681,6 +696,8 @@ func _physics_process(delta: float) -> void:
 
 	_gather_cooldown = _tick_down(_gather_cooldown, delta)
 	_stun_timer = _tick_down(_stun_timer, delta)
+	if _stun_timer <= 0.0:
+		_stun_brake = 0.0
 	_protected_timer = _tick_down(_protected_timer, delta)
 	_frozen_timer = _tick_down(_frozen_timer, delta)
 	if _frozen_timer <= 0.0 and _frozen_anchor.is_finite():
@@ -763,6 +780,7 @@ func _physics_process(delta: float) -> void:
 
 	var before := global_position
 	var pre_slide := velocity
+	_pre_slide = pre_slide
 	move_and_slide()
 	if _ragdoll != null and _ragdoll.is_reacting():
 		# An upper-body knock (take_knock): physics has the trunk, the
@@ -951,6 +969,9 @@ func _update_locomotion(delta: float) -> void:
 	# just above — a committed lunge toward _bump_dash_direction, not the
 	# stick. See _update_bump/_try_bump_contact.
 	if _bump_dash_timer > 0.0:
+		if _shoulder_bump:
+			_shoulder_bump_run(delta)
+			return
 		_heading = _bump_dash_direction
 		_speed = Tuning.BUMP_DASH_SPEED
 		velocity.x = _heading.x * _speed
@@ -1196,7 +1217,8 @@ func _update_locomotion(delta: float) -> void:
 	elif not is_on_floor():
 		accel = Tuning.AIR_ACCELERATION
 	else:
-		accel = Tuning.ACCELERATION if target_speed > _speed else Tuning.BRAKING
+		accel = Tuning.ACCELERATION if target_speed > _speed \
+			else (_stun_brake if _stun_timer > 0.0 and _stun_brake > 0.0 else Tuning.BRAKING)
 	if _turn_burst_timer > 0.0 and target_speed > _speed:
 		accel *= Tuning.TURN_BURST_ACCEL_MULT
 	# Speeding up used to hold full ACCELERATION to the target and then drop to
@@ -1393,53 +1415,89 @@ func _react_to_body_contact(pre_slide: Vector3, delta: float) -> void:
 		return
 
 
+## Whether capsule contacts trade momentum for this player (Tuning's
+## CONTACT_MOMENTUM, on a model in CONTACT_MOMENTUM_MODELS).
+func _has_contact_momentum() -> bool:
+	return Tuning.CONTACT_MOMENTUM and _animation != null \
+		and Tuning.CONTACT_MOMENTUM_MODELS.has(_animation.model_key())
+
+
 ## Two capsules meeting hard trade momentum (Tuning's "Contact momentum"):
 ## move_and_slide has just taken all of `pre_slide` that went into the other
 ## player out of this one, as if they were a wall. Along the line between
 ## them the contact is perfectly inelastic: the pair leaves at
 ## u = (m1·v1n + m2·v2n) / (m1 + m2). This body gets u back along that line
-## (the slide's sideways part stands), so locomotion reads its speed on from
-## there instead of from zero; the other takes the change (absorb_contact).
-## A touch under CONTACT_MOMENTUM_MIN_CLOSING moves nobody: this body just
+## (the sideways part as the slide left it, or as the run had it if the
+## slide stopped the body dead), so locomotion reads its speed on from there
+## instead of from zero; the other takes the change (absorb_contact). A
+## touch under CONTACT_MOMENTUM_MIN_CLOSING moves nobody: this body just
 ## keeps pace with one going away. The first player contact only, as the
 ## reaction above.
 func _exchange_contact_momentum(pre_slide: Vector3) -> void:
-	if not Tuning.CONTACT_MOMENTUM or _animation == null or not _contact_movable() \
-			or not Tuning.CONTACT_MOMENTUM_MODELS.has(_animation.model_key()):
+	if not _has_contact_momentum() or not _contact_movable():
 		return
+	var other: PlayerController = null
+	var normal := Vector3.ZERO   # from them to me
 	for i in get_slide_collision_count():
 		var collision := get_slide_collision(i)
-		var other := collision.get_collider() as PlayerController
-		if other == null or other == _ragdoll_partner:
-			continue
-		if not other._contact_movable():
-			return
-		var normal := collision.get_normal()   # from them to me
-		normal.y = 0.0
-		if normal.length_squared() < 0.0001:
-			return
-		normal = normal.normalized()
-		var mine := Vector3(pre_slide.x, 0.0, pre_slide.z).dot(normal)
-		var theirs := Vector3(other.velocity.x, 0.0, other.velocity.z).dot(normal)
-		if theirs - mine <= 0.0:
-			return
-		var flat := Vector3(velocity.x, 0.0, velocity.z)
-		var now := flat.dot(normal)
-		if theirs - mine < Tuning.CONTACT_MOMENTUM_MIN_CLOSING:
-			# A touch, not a hit: slide off them as off a moving body,
-			# keeping up with them as far as they're going away (the slide
-			# took everything, as if they stood still: a chaser who
-			# brushed a carrier's back stopped dead the tick after).
-			if theirs < now:
-				flat += normal * (theirs - now)
-		else:
-			var u := (body_mass * mine + other.body_mass * theirs) \
-				/ maxf(body_mass + other.body_mass, 1.0)
-			flat += normal * (u - now)
-			other.absorb_contact(normal * (u - theirs))
-		velocity.x = flat.x
-		velocity.z = flat.z
+		var touched := collision.get_collider() as PlayerController
+		if touched != null and touched != _ragdoll_partner:
+			other = touched
+			normal = collision.get_normal()
+			break
+	if other == null and is_on_wall():
+		# move_and_slide's square-on wall stop (wall_min_slide_angle) leaves
+		# whoever it met out of the slide list, with only is_on_wall() and
+		# the normal to say so: the player straight through that normal.
+		var wall := get_wall_normal()
+		wall.y = 0.0
+		if wall.length_squared() > 0.0001:
+			wall = wall.normalized()
+			normal = wall
+			other = _nearest_player(Tuning.CONTACT_MOMENTUM_WALL_REACH,
+				func(o: PlayerController) -> bool:
+					var to := o.global_position - global_position
+					to.y = 0.0
+					return o != _ragdoll_partner and to.length_squared() > 0.0001 \
+						and to.normalized().dot(-wall) >= 0.8)
+	if other == null or not other._contact_movable():
 		return
+	normal.y = 0.0
+	if normal.length_squared() < 0.0001:
+		return
+	normal = normal.normalized()
+	var pre_flat := Vector3(pre_slide.x, 0.0, pre_slide.z)
+	var mine := pre_flat.dot(normal)
+	var theirs := Vector3(other.velocity.x, 0.0, other.velocity.z).dot(normal)
+	if theirs - mine <= 0.0:
+		return
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var now := flat.dot(normal)
+	var keep := 0.0
+	if theirs - mine < Tuning.CONTACT_MOMENTUM_MIN_CLOSING:
+		# A touch, not a hit: slide off them as off a moving body,
+		# keeping up with them as far as they're going away (the slide
+		# took everything, as if they stood still: a chaser who
+		# brushed a carrier's back stopped dead the tick after).
+		keep = theirs
+		if keep >= now:
+			return
+	else:
+		keep = (body_mass * mine + other.body_mass * theirs) \
+			/ maxf(body_mass + other.body_mass, 1.0)
+		other.absorb_contact(normal * (keep - theirs))
+	# Along them `keep`; across, what the slide left, or the run's own if
+	# it took that too: move_and_slide stops a body dead against a
+	# "wall" it meets within wall_min_slide_angle of square, and another
+	# player's back straight ahead is one (a bumper running on behind
+	# the man he'd moved went 7.4 -> 0 m/s, sideways and all).
+	var side := flat - normal * now
+	var pre_side := pre_flat - normal * mine
+	if side.length_squared() < pre_side.length_squared():
+		side = pre_side
+	flat = side + normal * keep
+	velocity.x = flat.x
+	velocity.z = flat.z
 
 
 ## Whether a capsule contact can move this body (_exchange_contact_momentum):
@@ -2138,6 +2196,9 @@ func _update_slide_dive(delta: float) -> void:
 			if pad != null and _contest_bump_target == null:
 				pad.spend_tackle_press(&"tackle")
 		return
+	if _b_is_bump():
+		_try_shoulder_bump(carrier, pad)
+		return
 	var to_carrier := carrier.global_position - global_position
 	to_carrier.y = 0.0
 	var dist := to_carrier.length()
@@ -2176,7 +2237,7 @@ func _tackle_press_blocked() -> bool:
 ## running.
 func _try_tackle() -> void:
 	if is_carrying() or _stun_timer > 0.0 or _action != Tuning.Action.NONE or _mark_readying \
-			or _lunge_dash_timer > 0.0:
+			or _lunge_dash_timer > 0.0 or _b_is_bump():
 		return
 	# A dive in progress is a commitment — it still has to land the same
 	# proximity test below, but it doesn't need the button held throughout,
@@ -2579,6 +2640,7 @@ func _step_lunge_dash() -> void:
 	elif _lunge_dash_timer <= 0.0:
 		last_tackle = {"slide": false, "held": false, "missed": true}
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		_lunge_whiff()
 
 
 ## A Lunge reaching its carrier: the gate, then hold or break, then the fall.
@@ -2591,10 +2653,12 @@ func _land_lunge(target: PlayerController) -> void:
 	if target.evade_slips(self):
 		last_tackle = {"slide": false, "held": false, "missed": true, "slipped": true}
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		_lunge_whiff()
 		return
 	if not point_blank and not _resolve_tackle_contact(self, target, false, hit_velocity):
 		last_tackle = {"slide": false, "held": false, "missed": true}
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		_lunge_whiff()
 		return
 	# Worked out once, before either body changes, so both players react
 	# to the same hit — and whether it holds at all comes off the same read
@@ -2608,8 +2672,34 @@ func _land_lunge(target: PlayerController) -> void:
 		target._break_tackle(self, impact)
 		_fended_off(impact)
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		if _lunge_commits():
+			_stun_timer = maxf(_stun_timer, Tuning.TACKLE_LUNGE_BROKEN_STUN)
+			_stun_brake = Tuning.COMMITTED_STUN_BRAKE
 		return
 	_lunge_connect(target, impact, true)
+
+
+## Whether this player's Lunge carries its commitment (Tuning's LUNGE_COMMIT).
+func _lunge_commits() -> bool:
+	return Tuning.LUNGE_COMMIT and _animation != null \
+		and Tuning.LUNGE_COMMIT_MODELS.has(_animation.model_key())
+
+
+## A Lunge that met nobody (Tuning's LUNGE_COMMIT): the body carries on past
+## where the carrier was, on the bump miss's standing stumble, at
+## TACKLE_LUNGE_WHIFF_CARRY of its speed, and there's no control for
+## TACKLE_LUNGE_WHIFF_STUN. A rig that can't ragdoll just gets the stun.
+func _lunge_whiff() -> void:
+	_lunge_dash_timer = 0.0
+	if not _lunge_commits() or is_ragdolled():
+		return
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var direction := flat.normalized() if flat.length() > Tuning.PIVOT_SPEED_THRESHOLD \
+		else -global_transform.basis.z
+	_standing_stumble(direction, direction * maxf(flat.length(), Tuning.TACKLE_LUNGE_SPEED)
+		* Tuning.TACKLE_LUNGE_WHIFF_CARRY)
+	_stun_timer = maxf(_stun_timer, Tuning.TACKLE_LUNGE_WHIFF_STUN)
+	_stun_brake = Tuning.COMMITTED_STUN_BRAKE
 
 
 ## Called on the tackled player, by the tackler. `is_slide` picks which
@@ -3275,7 +3365,10 @@ func _get_smothered(by: PlayerController) -> void:
 func _update_bump(delta: float) -> void:
 	if _bump_dash_timer > 0.0:
 		_bump_dash_timer = _tick_down(_bump_dash_timer, delta)
-		_apply_bump_assist(delta)
+		if _shoulder_bump:
+			_steer_shoulder_bump(delta)
+		else:
+			_apply_bump_assist(delta)
 		return
 	if is_carrying() or _stun_timer > 0.0 or _action != Tuning.Action.NONE or _bump_cooldown > 0.0:
 		return
@@ -3360,6 +3453,9 @@ func _try_bump_contact() -> void:
 	if _contest_bump_target != null:
 		_step_contest_bump()
 		return
+	if _shoulder_bump:
+		_step_shoulder_bump()
+		return
 	var carrier := _nearest_opposing_carrier()
 	if carrier != null and _bump_reaches(carrier):
 		# A carrier under protection (mark/free kick) can't be bumped off it —
@@ -3436,6 +3532,9 @@ func _bump_reaches(other: PlayerController) -> bool:
 ## carrier running onto the bump, so a hit on someone standing off the ball
 ## came out glancing and nothing played — a foul is a full hit regardless.
 func _resolve_bump_contact(carrier: PlayerController, always_clean := false) -> void:
+	if _shoulder_bump:
+		_resolve_shoulder_bump(carrier)
+		return
 	var to_carrier := carrier.global_position - global_position
 	to_carrier.y = 0.0
 	var carrier_velocity := Vector3(carrier.velocity.x, 0.0, carrier.velocity.z)
@@ -3661,7 +3760,21 @@ func _resolve_bump_miss() -> void:
 ## Returns false when this rig can't ragdoll.
 func _bump_miss_stumble() -> bool:
 	var direction := _bump_dash_direction
-	if not _begin_ragdoll({
+	if not _standing_stumble(direction,
+			direction * Tuning.BUMP_DASH_SPEED * Tuning.BUMP_MISS_STUMBLE_CARRY):
+		return false
+	_stun_timer = maxf(_stun_timer, Tuning.BUMP_MISS_STUMBLE_STUN)
+	return true
+
+
+## The standing stumble (Tuning's "Bump miss"): the body on the ragdoll at
+## `moving` (world, m/s), pitched along `direction` at the chest, strong
+## motors and the balance assist keeping it on its feet, handed back to
+## locomotion still standing after BUMP_MISS_STUMBLE_TIME. The bump's miss,
+## a Lunge's whiff, a hip-and-shoulder that rocks the bumper. False when
+## this rig can't ragdoll.
+func _standing_stumble(direction: Vector3, moving: Vector3) -> bool:
+	return _begin_ragdoll({
 		"strength": Tuning.BUMP_MISS_STUMBLE_STRENGTH,
 		"support": Tuning.BUMP_MISS_STUMBLE_SUPPORT,
 		"tilt_from_feet": true,
@@ -3670,16 +3783,246 @@ func _bump_miss_stumble() -> bool:
 		"bone": &"Chest",
 		"contact_offset": Vector3.ZERO,
 		"body_share": Tuning.BUMP_MISS_STUMBLE_BODY_SHARE,
-		"velocity": direction * Tuning.BUMP_DASH_SPEED * Tuning.BUMP_MISS_STUMBLE_CARRY,
+		"velocity": moving,
 		"mass_kg": body_mass,
 		"max_time": Tuning.BUMP_MISS_STUMBLE_TIME,
 		# Muscles chase the live animation, not the pose at contact
 		# (PhysicsRagdoll.track_pose).
 		"track": Tuning.STANDING_RAGDOLL_TRACKS,
-	}):
-		return false
-	_stun_timer = maxf(_stun_timer, Tuning.BUMP_MISS_STUMBLE_STUN)
-	return true
+	})
+
+
+# ── B on a carrier: the hip-and-shoulder (Tuning's section of that name) ──
+
+## Whether B is this player's hip-and-shoulder rather than the Slide: the
+## brain says so (a human's, Tuning.B_BUTTON_BUMP) on a model in
+## B_BUTTON_BUMP_MODELS.
+func _b_is_bump() -> bool:
+	return _brain.tackle_button_bumps() and _animation != null \
+		and Tuning.B_BUTTON_BUMP_MODELS.has(_animation.model_key())
+
+
+## B with a carrier about (from _update_slide_dive, past its press and
+## block gates): a burst at him if he's within SHOULDER_BUMP_RANGE and not
+## behind. Otherwise the press is left to wait for him.
+func _try_shoulder_bump(carrier: PlayerController, pad: HumanBrain) -> void:
+	if _bump_cooldown > 0.0 or _bump_dash_timer > 0.0 or is_ragdolled():
+		return
+	var to_carrier := carrier.global_position - global_position
+	to_carrier.y = 0.0
+	var dist := to_carrier.length()
+	if dist > Tuning.SHOULDER_BUMP_RANGE or dist < 0.0001 \
+			or (-global_transform.basis.z).dot(to_carrier / dist) < Tuning.SHOULDER_BUMP_MIN_DOT:
+		return
+	_shoulder_bump = true
+	_shoulder_bump_target = carrier
+	_bump_dash_direction = _shoulder_bump_line(carrier)
+	_bump_dash_timer = Tuning.SHOULDER_BUMP_DURATION
+	_bump_dash_active = true
+	_bump_close_in_time = 0.0
+	_bump_cooldown = Tuning.SHOULDER_BUMP_COOLDOWN
+	_slide_dive_cooldown = maxf(_slide_dive_cooldown, Tuning.SHOULDER_BUMP_COOLDOWN)
+	last_bump = {}
+	if pad != null:
+		pad.spend_tackle_press(&"tackle")
+
+
+## Which way to burst to meet `carrier`: SHOULDER_BUMP_LEAD of the way from
+## him to where the two meet, this body at its pace or the burst's, he on
+## his run (the first time |d + v t| = s t; straight at him if they never
+## would, and never further ahead than the burst lasts). Led by distance
+## over pace instead, a carrier running at the bumper put the point behind
+## him and the burst went backwards; led all the way, the bumper crossed a
+## sprinter's path and was run into side-on.
+func _shoulder_bump_line(carrier: PlayerController) -> Vector3:
+	var d := carrier.global_position - global_position
+	d.y = 0.0
+	var v := Vector3(carrier.velocity.x, 0.0, carrier.velocity.z)
+	var pace := maxf(Vector2(velocity.x, velocity.z).length(), Tuning.SHOULDER_BUMP_SPEED)
+	var a := v.length_squared() - pace * pace
+	var b := 2.0 * d.dot(v)
+	var c := d.length_squared()
+	var t := 0.0
+	if absf(a) < 0.0001:
+		t = -c / b if b < 0.0 else 0.0
+	else:
+		var disc := b * b - 4.0 * a * c
+		if disc >= 0.0:
+			var root := sqrt(disc)
+			var t1 := (-b - root) / (2.0 * a)
+			var t2 := (-b + root) / (2.0 * a)
+			t = minf(t1, t2) if minf(t1, t2) > 0.0 else maxf(maxf(t1, t2), 0.0)
+	var meet := d + v * clampf(t, 0.0, Tuning.SHOULDER_BUMP_DURATION) * Tuning.SHOULDER_BUMP_LEAD
+	if meet.length_squared() < 0.0001 or meet.dot(d) <= 0.0:
+		meet = d
+	return meet.normalized() if meet.length_squared() > 0.0001 else -global_transform.basis.z
+
+
+## The burst turns with its man at SHOULDER_BUMP_TURN_RATE (it bends, it
+## doesn't lock on).
+func _steer_shoulder_bump(delta: float) -> void:
+	var target := _shoulder_bump_target
+	if not is_instance_valid(target) or not target.is_carrying():
+		return
+	var want := _shoulder_bump_line(target)
+	var step := deg_to_rad(Tuning.SHOULDER_BUMP_TURN_RATE) * delta
+	var angle := _bump_dash_direction.signed_angle_to(want, Vector3.UP)
+	_bump_dash_direction = _bump_dash_direction.rotated(Vector3.UP,
+		clampf(angle, -step, step)).normalized()
+
+
+## The burst's locomotion: the run's velocity built toward the burst line at
+## SHOULDER_BUMP_ACCEL, up to SHOULDER_BUMP_SPEED or the run's own pace if
+## faster. Speed and heading are read off the result, as locomotion does.
+func _shoulder_bump_run(delta: float) -> void:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var top := maxf(Tuning.SHOULDER_BUMP_SPEED, minf(flat.length(), Tuning.SPRINT_SPEED))
+	flat = flat.move_toward(_bump_dash_direction * top, Tuning.SHOULDER_BUMP_ACCEL * delta)
+	velocity.x = flat.x
+	velocity.z = flat.z
+	_speed = flat.length()
+	if _speed > Tuning.PIVOT_SPEED_THRESHOLD:
+		_heading = flat / _speed
+
+
+## One frame of the burst, after this frame's move: the hit once its man is
+## within SHOULDER_BUMP_REACH (unless his juke has cleared the line), a foul
+## on a protected carrier or on one who's just got rid of it (the hit
+## stick's rules), the miss when the clock runs out.
+func _step_shoulder_bump() -> void:
+	if is_ragdolled() or _stun_timer > 0.0 or is_carrying():
+		_end_shoulder_bump()
+		return
+	var target := _shoulder_bump_target
+	if is_instance_valid(target) and target.is_carrying() and not target.is_ragdolled() \
+			and _flat_distance_to(target) <= Tuning.SHOULDER_BUMP_REACH \
+			and not target.evade_slips(self):
+		if target.is_protected():
+			_commit_foul(target, &"bump")
+		else:
+			_resolve_shoulder_bump(target)
+		_end_shoulder_bump()
+		return
+	var fouled := _foul_target(Tuning.SHOULDER_BUMP_REACH)
+	if fouled != null and not fouled.is_carrying():
+		_commit_foul(fouled, &"bump")
+		_end_shoulder_bump()
+		return
+	if _bump_dash_timer <= 0.0:
+		last_bump = {"missed": true}
+		_stun_timer = maxf(_stun_timer, Tuning.SHOULDER_BUMP_MISS_STUN)
+		_stun_brake = Tuning.COMMITTED_STUN_BRAKE
+		_end_shoulder_bump()
+
+
+func _end_shoulder_bump() -> void:
+	_shoulder_bump = false
+	_shoulder_bump_target = null
+	_bump_dash_active = false
+	_bump_dash_timer = 0.0
+
+
+## The hip-and-shoulder landing on `target` (Tuning's "B on a carrier"):
+## momentum traded along the line between them with
+## SHOULDER_BUMP_RESTITUTION, then each body's outcome off the contact's
+## numbers. Hits with this tick's velocity before the slide (_pre_slide):
+## the capsules may already have touched.
+func _resolve_shoulder_bump(target: PlayerController) -> void:
+	var mine := Vector3(_pre_slide.x, 0.0, _pre_slide.z)
+	var theirs := Vector3(target.velocity.x, 0.0, target.velocity.z)
+	var hit := TackleBalance.resolve(global_position, mine, body_mass,
+		target.global_position, theirs, target.body_mass, 0.0, -target.global_transform.basis.z)
+	var line: Vector3 = hit.direction
+	var closing := maxf((mine - theirs).dot(line), 0.0)
+	var impulse := (1.0 + Tuning.SHOULDER_BUMP_RESTITUTION) * closing \
+		* body_mass * target.body_mass / maxf(body_mass + target.body_mass, 1.0)
+	var mine_after := mine - line * impulse / maxf(body_mass, 1.0)
+	var their_change := line * impulse / maxf(target.body_mass, 1.0)
+	var b := float(hit.b)
+	var drive := float(hit.drive)
+	var won := drive >= 0.0
+	var b_bumper := TackleBalance.balance_loss(closing, float(hit.approach_angle),
+		target.body_mass / maxf(body_mass, 1.0)) * (Tuning.SHOULDER_BUMP_BRACE if won else 1.0)
+
+	var carrier_outcome := &"moved"
+	if target.is_carrying() and b >= Tuning.SHOULDER_BUMP_FLOOR_B \
+			and drive >= Tuning.SHOULDER_BUMP_FLOOR_DRIVE:
+		carrier_outcome = &"floored"
+		var ball := target.carried_ball()
+		target.drop_ball()
+		if not target._shoulder_bump_fall(self, line, theirs + their_change):
+			target._knockdown(line, Tuning.BUMP_KNOCKDOWN_STUN_DURATION,
+				Tuning.Action.KNOCKED_BACK, false)
+			target._apply_knockdown_hop()
+		if is_instance_valid(ball):
+			ball.apply_central_impulse(line * Tuning.BUMP_SPILL_SPEED * ball.mass)
+	else:
+		target.absorb_contact(their_change)
+		target.take_knock(their_change, b,
+			(-target.global_transform.basis.z).dot(-line) >= Tuning.BODY_CONTACT_HANDS_DOT,
+			theirs, -line, self)
+		if b >= Tuning.SHOULDER_BUMP_RATTLE_B:
+			carrier_outcome = &"rattled"
+			target._stun_timer = maxf(target._stun_timer, Tuning.SHOULDER_BUMP_RATTLE_STUN * b)
+
+	var bumper_outcome := &"ran"
+	var falling := mine_after.normalized() if mine_after.length() > Tuning.PIVOT_SPEED_THRESHOLD \
+		else line
+	# Down only off a collision he clearly lost, as the carrier's only off
+	# one the bumper clearly won; about even, a hard one rocks them both.
+	if b_bumper >= Tuning.SHOULDER_BUMP_BUMPER_FALL_B \
+			and drive <= -Tuning.SHOULDER_BUMP_FLOOR_DRIVE:
+		bumper_outcome = &"fell"
+		if not _begin_ragdoll({
+			"strength": Tuning.BUMP_DIVE_STRENGTH,
+			"impulse": falling * body_mass * Tuning.SHOULDER_BUMP_FALL_PUSH,
+			"bone": &"Chest",
+			"contact_offset": Vector3.ZERO,
+			"body_share": Tuning.BUMP_DIVE_BODY_SHARE,
+			"partner": target,
+			"velocity": mine_after,
+			"mass_kg": body_mass,
+		}):
+			_knockdown(falling, Tuning.BUMP_KNOCKDOWN_STUN_DURATION)
+	elif b_bumper >= Tuning.SHOULDER_BUMP_BUMPER_STUMBLE_B \
+			and _standing_stumble(falling, mine_after):
+		bumper_outcome = &"stumbled"
+		_stun_timer = maxf(_stun_timer, Tuning.SHOULDER_BUMP_STUMBLE_STUN)
+	else:
+		# On his feet and running: along the line he keeps what's still
+		# going forward, and a bounce back off the man is a step (as his run
+		# it would turn him round).
+		var along := mine_after.dot(line)
+		var run := mine_after - line * along + line * maxf(along, 0.0)
+		velocity.x = run.x
+		velocity.z = run.z
+		if along < 0.0:
+			on_recovery_step(line * along)
+		take_knock(mine_after - mine, b_bumper, true, mine, line, target, false)
+		_lunge_tap_cooldown = maxf(_lunge_tap_cooldown, Tuning.SHOULDER_BUMP_RECOVER)
+		_slide_dive_cooldown = maxf(_slide_dive_cooldown, Tuning.SHOULDER_BUMP_RECOVER)
+	last_bump = {"carrier": carrier_outcome, "bumper": bumper_outcome, "b": b,
+		"b_bumper": b_bumper, "drive": drive, "closing": closing,
+		"into": mine.dot(line), "theirs_into": -theirs.dot(line), "speed": mine.length()}
+	bump_landed.emit(self, target, carrier_outcome == &"floored")
+
+
+## The carrier's half of a hip-and-shoulder that floors him: on the ragdoll
+## at `moving` (his velocity after the hit), thrown along `direction` at the
+## chest by SHOULDER_BUMP_FALL_PUSH and lifted off the turf, the hit stick's
+## throw at a bump's size. False when this rig can't ragdoll.
+func _shoulder_bump_fall(by: PlayerController, direction: Vector3, moving: Vector3) -> bool:
+	return _begin_ragdoll({
+		"strength": Tuning.BUMP_RAGDOLL_STRENGTH,
+		"impulse": (direction + Vector3.UP * Tuning.BUMP_RAGDOLL_LIFT).normalized()
+			* body_mass * Tuning.SHOULDER_BUMP_FALL_PUSH,
+		"bone": &"Chest",
+		"contact_offset": -direction * Tuning.TACKLE_RAGDOLL_CONTACT_SIDE_OFFSET,
+		"body_share": Tuning.BUMP_RAGDOLL_BODY_SHARE,
+		"partner": by,
+		"velocity": moving,
+		"mass_kg": body_mass,
+	})
 
 
 ## The vertical half of "add a bit of gravity" (playtest feedback on the

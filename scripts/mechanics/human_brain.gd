@@ -83,6 +83,10 @@ func wants_tackle() -> bool:
 	return Input.is_action_pressed(&"tackle")
 
 
+func tackle_button_bumps() -> bool:
+	return Tuning.B_BUTTON_BUMP
+
+
 func wants_lunge_tackle() -> bool:
 	return InputManager.consume_buffered_press(&"lunge_tackle")
 

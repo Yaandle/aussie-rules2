@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/tackle_style_check.gd" id="1_check"]
+
+; Dev-only headless check: X (lunge and wrap) and B against a carrier, through the press. See the script header.
+
+[node name="TackleStyleCheck" type="Node3D"]
+script = ExtResource("1_check")

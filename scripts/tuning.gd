@@ -967,6 +967,29 @@ const TACKLE_LUNGE_DASH_DURATION := 0.25     # s, unplaytested feel guess
 # decides whether it holds (TACKLE_LUNGE_BREAK_P), so a chase from behind
 # still mostly breaks. Outside it, the dash and the gate are unchanged.
 const TACKLE_LUNGE_SURE_RANGE := 1.4         # m (= TACKLE_RADIUS), unplaytested feel guess
+# The Lunge's commitment (2026-12-19, the Build 9 brief: "a missed tackle
+# should not result in instant control"). A whiff (the dash ran out, the
+# gate failed, a juke cleared the line) only set the 0.4 s tap cooldown, and
+# a broken tackle left the tackler free 0.02 s after the carrier ran off
+# (tackle_style_check): the cheapest miss in the kit. With LUNGE_COMMIT (on
+# a model in LUNGE_COMMIT_MODELS) a whiff throws him on past it, the bump
+# miss's standing stumble on the ragdoll carrying WHIFF_CARRY of his speed,
+# and he has no control for WHIFF_STUN; a broken one is stood up by the
+# carrier's break (its own knock) and has no control for BROKEN_STUN. Both
+# well over B's (SHOULDER_BUMP_MISS_STUN). A committed stun like these
+# carries the body on, braking at COMMITTED_STUN_BRAKE (m/s^2, a stumbling
+# run's friction) rather than BRAKING's pull-up: at 14 the legs stopped
+# under a trunk still reacting to the break and threw it, 105 rad/s on the
+# arms and down. Measured (tackle_style_check, Build 9): a whiff now leaves
+# him 1.0 s without control (was 0.02), a broken one 0.7 s at 35 rad/s
+# (was 0.02, 52 and down). Unplaytested feel guesses; false = the old
+# cooldown only.
+const LUNGE_COMMIT := true
+const LUNGE_COMMIT_MODELS: Array[String] = ["9thbuild"]
+const TACKLE_LUNGE_WHIFF_CARRY := 0.6
+const TACKLE_LUNGE_WHIFF_STUN := 1.0         # s
+const TACKLE_LUNGE_BROKEN_STUN := 0.7        # s
+const COMMITTED_STUN_BRAKE := 5.0            # m/s^2
 
 # The human's tackle press (2026-12-17, playtest: "the player I control just
 # doesn't tackle when I press"; scenes/dev/tackle_press_check.tscn). A B tap
@@ -1015,6 +1038,78 @@ const CONTEST_BUMP_NUDGE_STUN := 0.3         # s, unplaytested feel guess
 const CONTEST_BUMP_NUDGE_RECOIL := 0.35      # share of the push the bumper takes back
 const CONTEST_BUMP_DASH_DURATION := 0.3      # s, unplaytested feel guess
 const CONTEST_BUMP_COOLDOWN := 0.8           # s, unplaytested feel guess
+
+# ── B on a carrier: the hip-and-shoulder (2026-12-19) ──────────────────
+# The Build 9 brief: X is the tackle (a lunge and a wrap, a big commitment, a
+# long recovery) and B the bump (a hip-and-shoulder off a burst, quicker to
+# recover from, a cheaper miss), and neither better everywhere. With
+# B_BUTTON_BUMP a human's B on a carrier (on a model in B_BUTTON_BUMP_MODELS)
+# is this bump instead of the Slide; off the ball it is still the contest
+# bump above, and the AI's tackle is still its Slide.
+# - The burst: a carrier within SHOULDER_BUMP_RANGE and not behind you
+#   (facing . to-carrier >= SHOULDER_BUMP_MIN_DOT) gets a burst at where
+#   he'll be. The run bends onto that line and builds at SHOULDER_BUMP_ACCEL
+#   toward SHOULDER_BUMP_SPEED (or the run's own pace if faster), turning
+#   with him at SHOULDER_BUMP_TURN_RATE, for SHOULDER_BUMP_DURATION: an
+#   acceleration, not a set speed, so from a standstill it's a lunge of a
+#   few metres and at a sprint a lean onto the line. With nobody in range
+#   the press waits (TACKLE_PRESS_*).
+# - The hit, when the centres come within SHOULDER_BUMP_REACH: the bodies
+#   trade momentum along the line between them with
+#   SHOULDER_BUMP_RESTITUTION (a shoulder bounces off; 0 is the wrap's
+#   inelastic hold). What it does to the carrier is TackleBalance's b on the
+#   contact (closing speed, how square, mass) and who won it the common
+#   velocity (drive, the tackle's "who wins the collision"):
+#     b >= FLOOR_B and drive >= FLOOR_DRIVE: down on the ragdoll, the ball
+#       knocked loose along the hit (play on: a bump is not a tackle);
+#     b >= RATTLE_B: off balance, no control for RATTLE_STUN x b, ball kept;
+#     less: moved, his run changed by the hit plus a recovery step.
+#   The bumper's own is the same formula with the masses the other way,
+#   times BRACE when he won the collision (he picked the moment and set the
+#   shoulder) and in full when he lost it (a heavier or faster man ran
+#   through him): >= BUMPER_FALL_B and the collision clearly lost (drive
+#   <= -FLOOR_DRIVE) he goes down too; >= BUMPER_STUMBLE_B he stumbles on
+#   (the bump miss's standing ragdoll, STUMBLE_STUN), so a hard one about
+#   even rocks them both; less, he runs on, only SHOULDER_BUMP_RECOVER
+#   before he can bump or tackle again. From behind it's weak (b reads the
+#   hit as glancing): that's X's chase.
+# - A burst that meets nobody: SHOULDER_BUMP_MISS_STUN and no fall, carried
+#   on at COMMITTED_STUN_BRAKE (a Slide's whiff is 1.3 s down, X's
+#   TACKLE_LUNGE_WHIFF_*).
+# Decided by the contact's own numbers, never a roll (RULES_REFERENCE §3).
+# Measured (tackle_style_check, Build 9), X then B on the same run-in:
+# head-on jog, a fall / rattled and both stumble; head-on sprint, stood up /
+# the 8.4 m/s carrier runs the bumper over; side jog, a wrap / floored and
+# the bumper runs on; side sprint, a fall / rattled and both stumble; chase,
+# broken / moved and runs on; pulling away, both whiff, X 1.0 s without
+# control, B 0.47 (the Slide was 1.3). Every B arm spin <= 44 rad/s.
+# Unplaytested feel guesses; B_BUTTON_BUMP false = B is the Slide again.
+const B_BUTTON_BUMP := true
+const B_BUTTON_BUMP_MODELS: Array[String] = ["9thbuild"]
+const SHOULDER_BUMP_RANGE := 3.5         # m
+const SHOULDER_BUMP_MIN_DOT := -0.2
+const SHOULDER_BUMP_ACCEL := 14.0        # m/s^2
+const SHOULDER_BUMP_SPEED := 7.0         # m/s
+const SHOULDER_BUMP_TURN_RATE := 240.0   # deg/s
+## How far ahead of the carrier the burst aims, as a share of the way to
+## where they'd meet: all the way, a bumper on a sprinter crossed his path
+## and was run into side-on (1.7 of 7 m/s into the hit); none, a chase.
+const SHOULDER_BUMP_LEAD := 0.4
+const SHOULDER_BUMP_DURATION := 0.5      # s
+const SHOULDER_BUMP_REACH := 1.0         # m, centre to centre
+const SHOULDER_BUMP_RESTITUTION := 0.3
+const SHOULDER_BUMP_FLOOR_B := 0.8
+const SHOULDER_BUMP_FLOOR_DRIVE := 1.0   # m/s
+const SHOULDER_BUMP_FALL_PUSH := 1.5     # m/s, the throw on top of the hit
+const SHOULDER_BUMP_RATTLE_B := 0.45
+const SHOULDER_BUMP_RATTLE_STUN := 0.6   # s at b = 1
+const SHOULDER_BUMP_BRACE := 0.6
+const SHOULDER_BUMP_BUMPER_FALL_B := 0.8
+const SHOULDER_BUMP_BUMPER_STUMBLE_B := 0.55
+const SHOULDER_BUMP_STUMBLE_STUN := 0.8  # s
+const SHOULDER_BUMP_RECOVER := 0.3       # s
+const SHOULDER_BUMP_MISS_STUN := 0.45    # s
+const SHOULDER_BUMP_COOLDOWN := 0.8      # s
 # A standing Slide counts its tackler as stepping in at least this fast, for
 # the same reason: pressed against a carrier who'd stopped, it used to read
 # 0 m/s closing and whiff, at the full 1.3 s miss stun. A step, not a dive,
@@ -1396,6 +1491,18 @@ const BODY_CONTACT_HANDS_DOT := 0.6
 # committed dash or dive is still a wall. Below MIN_CLOSING it's a touch:
 # the toucher slides off as off a moving body, keeping pace with one going
 # away (before, any touch took all the speed into them, as into a wall).
+# A body met square on (inside move_and_slide's wall_min_slide_angle) was
+# stopped dead, sideways and all, with the player not in the slide list:
+# WALL_REACH finds him along the wall normal and the run's sideways speed
+# comes back (the B bump's bumper, running on behind the man he'd moved:
+# 7.4 -> 0 m/s and 94 rad/s on the arms, now 29). Build 9 AI v AI, 12
+# seeds x 150 s: 74 tackles in 305 kicks (0.24 a kick); before it, seeds
+# 1-6 gave 42 in 142 and now 36 in 155, inside what one seed moves on a
+# rerun. Separating contacts are left as the slide has them: giving a
+# body its own pace back there, or a faster one's, moved Build 9 AI
+# tackles between 0.22 and 0.30 a kick, because the Slide reads a tackler
+# touching a carrier from straight behind as a miss (docs/
+# MOTOR_CONTROL_AUDIT.md §15d).
 # Models in MODELS only (Build 9; the tackle sweep's Build 6 baselines stay
 # as they were). Build 9 AI v AI, 6 seeds x 150 s (off_ball_check
 # --model=9thbuild), off -> on: tackles 50 -> 42 (0.37 -> 0.30 a kick; real
@@ -1406,6 +1513,10 @@ const CONTACT_MOMENTUM := true
 const CONTACT_MOMENTUM_MODELS: Array[String] = ["9thbuild"]
 const CONTACT_MOMENTUM_MIN_CLOSING := 1.0  # m/s
 const CONTACT_MOMENTUM_BRACE := 1.0        # m/s
+## How far to look for the player a square-on wall stop met (centre to
+## centre, m: two 0.35 m capsules touch at 0.7), since move_and_slide leaves
+## that one out of the slide list.
+const CONTACT_MOMENTUM_WALL_REACH := 0.9
 
 # Physical contact reactions (2026-11-09, docs/ANIMATION_RAGDOLL_AUDIT.md
 # "Contact on the motor ragdoll"). On a rig that can ragdoll, every knock
