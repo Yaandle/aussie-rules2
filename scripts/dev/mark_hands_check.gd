@@ -106,6 +106,14 @@ var trace := false
 var shots := ""
 var cam_name := "three"
 var cam_fov := 38.0
+## --look=<m>: the height the camera looks at (default 1.55 m, the chest; 0.9 for a landing).
+var cam_look := -1.0
+## --rival=<x>:<A|Y>: a second player standing x m to the right of where the ball arrives (his
+## brain holds A or leaps with Y on the cue), for a contest. The runner may then lose the
+## mark; the sheet follows the pair.
+var rival_x := 0.0
+var rival_style := ""
+var _rival: PlayerController = null
 var span := Vector2i(-12, 16)
 var span_step := 2
 var _camera: Camera3D
@@ -119,6 +127,13 @@ func _ready() -> void:
 			only = arg.substr(7)
 		elif arg.begins_with("--shots="):
 			shots = arg.substr(8)
+		elif arg.begins_with("--rival="):
+			var rp := arg.substr(8).split(":")
+			if rp.size() == 2:
+				rival_x = float(rp[0])
+				rival_style = rp[1]
+		elif arg.begins_with("--look="):
+			cam_look = float(arg.substr(7))
 		elif arg.begins_with("--fov="):
 			cam_fov = float(arg.substr(6))
 		elif arg.begins_with("--span="):
@@ -234,6 +249,16 @@ func _run(spec: Array, style: String, start: Vector3) -> Dictionary:
 	var v := _solve_launch(origin, arrival, flight)
 	ball.launch(v.normalized(), v.length(), Vector3.ZERO, null, true)
 
+	var rival_brain: RunBrain = null
+	if rival_style != "":
+		_rival = PlayerScene.instantiate()
+		_rival.team = Tuning.Team.AWAY
+		add_child(_rival)
+		_rival.global_position = Vector3(arrival.x + rival_x, 0.0, arrival.z)
+		rival_brain = RunBrain.new()
+		rival_brain.direction = Vector3.FORWARD
+		_rival.set_brain(rival_brain)
+		_rival.face_toward(origin)
 	var arrive_frame := int(round(flight * 60.0))
 	var hold_from := int(round((flight - HOLD_LEAD) * 60.0))
 	var press_frame := int(round((flight - (Tuning.action_contact_time(Tuning.Action.MARK_AGGRESSIVE) \
@@ -264,6 +289,11 @@ func _run(spec: Array, style: String, start: Vector3) -> Dictionary:
 				brain.press_aggressive = true
 			else:
 				brain.press_running = true
+		if rival_brain != null:
+			if rival_style == "A":
+				rival_brain.hold_safe = frame >= hold_from and frame <= arrive_frame + 40
+			elif frame == press_frame:
+				rival_brain.press_aggressive = true
 		await get_tree().physics_frame
 		var mid := _grip_mid(anim)
 		var lp := anim.hand_world_position(&"LeftHand")
@@ -312,7 +342,7 @@ func _run(spec: Array, style: String, start: Vector3) -> Dictionary:
 			var hd: Vector3 = inv * sk.get_bone_global_pose(sk.find_bone("head")).origin
 			tr.append("       wristL %5.2f %5.2f %5.2f  wristR %5.2f %5.2f %5.2f  head %5.2f %5.2f %5.2f" % [wl.x, wl.y, wl.z, wr.x, wr.y, wr.z, hd.x, hd.y, hd.z])
 			tr.append("  f%3d ball(body) %5.2f %5.2f %5.2f  grip %5.2f %5.2f %5.2f  d %.2f  w %.2f/%.2f  aim(body) %5.2f %5.2f %5.2f  y %.2f" % [frame, lb.x, lb.y, lb.z, lm.x, lm.y, lm.z, ball.global_position.distance_to(mid) if mid.is_finite() else -1.0, anim.catch_reach_blend(), anim.catch_reach_target(), anim._catch_rel.x, anim._catch_rel.y, anim._catch_rel.z, runner.global_position.y])
-		if catch_frame < 0 and outcome.v == "miss":
+		if catch_frame < 0 and outcome.v == "miss" and _rival == null:
 			break
 	var res: String = outcome.v if outcome.v != "" else "none"
 	print("%-28s %-3s | %-7s | %4.2f %4.2f %4.2f | %4.1f %5.1f %4d %5.1f | %4.2f" % [
@@ -323,6 +353,9 @@ func _run(spec: Array, style: String, start: Vector3) -> Dictionary:
 	if trace and catch_frame >= 0:
 		for line in tr.slice(maxi(catch_frame - 8, 0) * 2, (catch_frame + 6) * 2):
 			print(line)
+	if _rival != null:
+		_rival.queue_free()
+		_rival = null
 	runner.queue_free()
 	ball.queue_free()
 	for i in 4:
@@ -392,8 +425,14 @@ func _grab(runner: PlayerController, rel_frame: int, sheet: Array[Image]) -> voi
 			offset = Vector3(3.4, 1.7, -0.3)
 		"back":
 			offset = Vector3(-0.3, 1.9, 3.4)
-	var at := runner.global_position + Vector3(0.0, 1.55 + (0.35 if cam_fov < 30.0 else 0.0), -0.2)
-	_camera.global_position = runner.global_position + offset
+	var centre := runner.global_position
+	if is_instance_valid(_rival):
+		centre = (runner.global_position + _rival.global_position) * 0.5
+	var base := Vector3(centre.x, 0.0, centre.z) if cam_look > 0.0 else centre
+	var look := cam_look if cam_look > 0.0 else 1.55 + (0.35 if cam_fov < 30.0 else 0.0)
+	var at := Vector3(base.x, 0.0, base.z - 0.2) + Vector3(0.0, look, 0.0) if cam_look > 0.0 \
+		else centre + Vector3(0.0, look, -0.2)
+	_camera.global_position = base + offset
 	_camera.look_at(at, Vector3.UP)
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()

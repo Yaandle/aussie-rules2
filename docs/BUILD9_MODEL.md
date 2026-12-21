@@ -198,6 +198,31 @@ hand (the first cut read as an open claw), the eyes and brows are a size
 bigger, the hair's tufts lie swept back instead of standing like thorns, and
 the boots have a thicker sole edge and studs that show.
 
+## Hands and the ball (2026-12-22)
+
+The ball used to arrive at hands that were somewhere else: a catch is decided
+1.0-1.7 m from them, and a loose ball was put on the hold at the chest in one
+tick. Both are fixed on Build 9 only, as visual passes (who takes the ball is
+decided by the same tests as before):
+
+* **Catch reach** (`Tuning.CATCH_REACH`, `scripts/player/catch_reach.gd`, the
+  "Catch reach" block of `player_animation.gd`): over the last half second the
+  arms are aimed at where the ball's flight comes inside their reach, palms to
+  its two sides; after the take the hands draw it down to the chest carry.
+  `scenes/dev/mark_hands_check.tscn` measures it over 39 deliveries (mean gap
+  from the hands 1.12 -> 0.50 m, mean distance of the hands off the ball's line
+  0.78 -> 0.23 m, worst relative speed into the hands 42 -> 19 m/s) and
+  `--shots=<dir>` saves contact sheets (windowed; `--rival=0.8:Y` adds a second
+  leaper, `--look=` lowers the camera for landings).
+* **Gather scoop** (`Tuning.GATHER_SCOOP`): taking a ball off the turf tips the
+  trunk forward, drops the hips with the ankles planted and puts both hands on
+  it where it lies (`scenes/dev/gather_shots.tscn`: the snap on the take frame
+  1.1-1.7 m -> 0.07-0.28 m).
+
+The mark clips themselves are unchanged: their cradle still crosses the
+forearms over the chest, and the Y clip's take-off still swings the hands
+through the face; CatchReach covers both while a ball is in play.
+
 ## Not done, and known differences
 
 * Not the default model, and not seen in a match by the user yet
