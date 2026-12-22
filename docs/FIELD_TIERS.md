@@ -1,0 +1,131 @@
+# Field tiers (2026-12-22)
+
+The grounds climb in tiers, from a park to a 100,000-seat stadium. Every tier is
+**environment only**: the playing surface, boundary, lines, goal posts and collision are
+`Field`'s and `Tuning.FIELD_*`'s, identical on every ground. A ground is a scene of
+glbs that `Field._apply_environment` adds when `Settings.field_style` picks it.
+
+| Tier | `Settings.FieldStyle` | Name | Scene | Built by |
+|---|---|---|---|---|
+| 1 | `CLASSIC` | Field 1, the park | `park_environment.tscn` | `build_park_oval.py` |
+| 2 | `OVAL_1` | Field 2, the bush oval | `oval1_environment.tscn` | `build_oval1_layout.py` + hand-made grass/fence |
+| 3 | `REGIONAL` | Field 3, the regional oval | `regional_environment.tscn` | `build_regional_oval.py` (+ `stand_kit.py`) |
+| 4+ | to come | district / state-league, then 10k, 40k, 100k stadiums | | |
+
+The enum's ordinal is the save format: append only. The pickers (Settings and the
+pregame FIELD card) list "FIELD 3 · REGIONAL"; a stored 2 loads as Field 3, and
+`Settings.load` clamps to the enum's size.
+
+## What Field 3 has
+
+A regional ground: a 67 m, 4-row silver-bench stand (roofed in the middle) with the
+interchange shelters and gates in front of it, a two-storey brick clubhouse with a balcony
+(NW), a retro brick scoreboard (NE, `FieldScoreboard.Style.RETRO` on it, live score), a
+canteen and a toilet block, two small flank stands (NW and NE), four floodlight towers,
+four goal umpire stands, a boundary advertising run, an outer fence with three gates,
+three flagpoles, a car park and road west of the west gate, and a belt of oaks and gums.
+Striped turf (`turf_stripes = true` on the environment node).
+
+Where things are (Blender +Y is north = Godot -Z):
+
+- **Everything with height is on the north half.** The FULL_SIDE broadcast camera is
+  mounted at Godot +Z, 90 m off the centreline and 20 m up, so the south is the open
+  side: no stand, clubhouse, board or tower stands there. (`OvalEnvironment.
+  clear_broadcast_side` also drops anything over 3 m tall between the fence and that rail,
+  so south trees and towers vanish when the broadcast camera is on. That is existing
+  behaviour.) A first version had two small stands on the south flanks; a capture with
+  the ball on the south wing showed one filling the bottom corner of the frame, so they
+  moved to the north half. They are 2.75 m tall, so they would have survived the clear.
+- The stands start 9 m beyond the fence (18 m from the boundary line). Only the
+  interchange shelters (2.5 m tall, from 3.5 m past the fence) and the gate posts are
+  closer. The chase camera (4.5 m behind the player) did not clip anything in the captures,
+  but only the captures have checked it.
+
+## Files
+
+- `assets/blender/scripts/stand_kit.py`: the reusable parts (see below). Never run alone.
+- `assets/blender/scripts/build_regional_oval.py`: composes tier 3 and exports
+  `assets/imported/regional_{ground,fence,layout}.glb`.
+- `assets/blender/scripts/field_kit.py`: the shared helpers (unchanged).
+- `scenes/field/regional_environment.tscn`: the `OvalEnvironment` node and the three glbs.
+- `scripts/dev/field_capture.gd` / `scenes/dev/field_capture.tscn`: the real Full Game on
+  any ground, through the real FULL_SIDE or CHASE camera, with the frame cost printed.
+- The working `.blend` is written **outside the repo**, to `../ar2_blend/regional_oval.blend`
+  (or `$AR2_BLEND_OUT`). A `.blend` under `res://` breaks headless import, and the script is
+  the source of truth. It links `assets/blender/park_props.blend` for the trees, shelters
+  and bins, so run `build_park_props.py` first if that file is missing.
+
+```
+blender -b --python assets/blender/scripts/build_regional_oval.py
+godot --headless --path . --import
+```
+
+## Adding the next tier
+
+1. `Settings.FieldStyle`: append a name (never reorder), add its label to the two FIELD
+   rows (`settings_screen.gd`, `full_game_pregame_screen.gd`) and a `match` arm in
+   `Field._apply_environment`.
+2. Copy `regional_environment.tscn` (set `scoreboard_style`, `turf_stripes`, and any tree
+   ring arrays if wanted) and `build_regional_oval.py` to `build_<tier>.py`.
+3. Reuse `stand_kit`: `Ring(offset)` lays things along the fence ellipse by arc length
+   or parametric angle and turns them to face the pitch along the true normal;
+   `place_block` lays a row of `stand_bay`/`stand_stair` (+ `stand_roof`) with cheeks at
+   the ends. Make a taller stand by passing more `tiers`: `stand_bay(name, P, tiers=12,
+   deck=0.9, rise=0.4)`, and the same numbers to `stand_stair`, `stand_roof`,
+   `stand_cheek`. A bay is one mesh batched into one MultiMesh, so 200 bays cost the
+   same draw calls as 10.
+4. A prop's front faces -Y, its origin is on the ground; `Ring.at(...)` yaw turns it to
+   face the oval. Name a scoreboard object exactly `Scoreboard`. Name no-shadow things
+   `Far*`. Keep plant words (Oak, Bush, Gum, Tree, ...) out of non-plant mesh names
+   (`TINTED_MESH_WORDS`).
+5. Check it: `field_capture.tscn` with `--mode=side` and `--mode=chase`, windowed, and read
+   the frames (below). Run `scripts/dev/run_checks.ps1`.
+
+## What the next tiers will hit
+
+These are not environment changes, so they are notes for whoever owns the cameras:
+
+- **FULL_SIDE sits at Godot +Z, 90 m out and 20 m up.** A stand on that side is under or
+  in front of the lens. For a tier with stands all round, either the south stand has to be
+  low and set back past 100 m (a stand 20 m high and 30 m deep starts at about +Z 85 and
+  is higher than the lens's sight-line over the fence), or the camera mount has to move
+  (higher, or over a gap in the stand, or onto a gantry on the stand's roof, as real
+  broadcasts do). `clear_broadcast_side` (and the `FENCE_AXES` it hard-codes) would need
+  to know about it: it drops every prop above 3 m on that wing, which would delete a
+  stand. Today that is right for trees and wrong for a grandstand.
+- **The chase camera is 4.5 m behind the player.** It is safe while the nearest solid is
+  more than ~8 m past the boundary line. A tier with a stand close behind the goal needs
+  `CameraOccluders`-style avoidance on the chase rig too (it has `_safe_arm_length`).
+- `CameraOccluders` skips any box over 40 m across and bakes one box per MultiMesh instance:
+  build stands from 6 m bays (as here), not as one 300 m mesh, or replay cameras will fly
+  through them.
+- A 100,000-seat bowl is a different pipeline: the crowd should be a shader or a
+  procedural ring, not modelled seats; the 0.4 m-per-seat bays here are the right size for
+  a few thousand seats only.
+
+## Cost
+
+`field_capture.tscn`, windowed 1600x900 on a GTX 1660 SUPER, AI against AI, the same seed
+and length per ground, the mean over the second half of a 40 s run (34 s for chase). Draw
+calls and primitives are exact counters; the milliseconds move with where the ball is and
+what the lens sees, so read them as "about the same", not a benchmark.
+
+| Ground | FULL_SIDE draws | FULL_SIDE prims | CHASE draws | CHASE prims |
+|---|---|---|---|---|
+| Field 1, park | 428 | 584k | 387 | 546k |
+| Field 2, bush | 475 | 409k | 580 | 463k |
+| Field 3, regional | 431 | 282k | 621 | 359k |
+
+FULL_SIDE GPU was 6.9 ms (regional), 7.4 (park), 8.0 (bush); CHASE 5.9-15 ms on all
+three with no pattern, so no claim there. Field 3's data: 33 layout meshes / 141 surfaces
+(each a MultiMesh draw per pass, shadows included), 95k triangles instanced, the advertising
+run 15k (one mesh), the ground 2k; 520 layout objects, 254 of them perimeter-fence bays
+(`Far*`, no shadow) and 24 cars. Nothing was profiled on a GPU weaker than that one.
+
+## Captures
+
+`docs/media/field3/`: `full_side_*.jpg` are the real FULL_SIDE broadcast lens (centre,
+ball on the north wing, ball on the south wing, ball beside the scoreboard),
+`chase_third_person.jpg` the third-person lens, `overview_high.jpg` a fixed high lens.
+Regenerate: `field_capture.tscn -- --mode=side|chase --seed=N --shots=8,20 --nohud`
+(`--teleport=x,z` drops the ball; `--views=...` places a fixed lens).

@@ -258,3 +258,10 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] Pick Build 9 (Body Lab's BUILD 9, or the model setting) and look at a player from the chase camera and from the broadcast camera. Pass = the head reads as a face (brow, nose, jaw) not a box, the hair has a swept front and sideburns, the neck is thick enough for the shoulders, the knees show a kneecap in a jog, and the boots show a pale lace strip on the instep. Fail = any of that reads as a blemish at match distance (the lace strip too bright, the brow too heavy), or a player's head looks too large against 36 on the field. Tell me which.
 - [ ] Same player in a tackle, a mark with a dive, a kick and a get-up. Pass = no collapsed shoulder, no limb through the body, no knee bending backwards. Fail = note the clip and the moment.
 
+
+## Field 3, the regional oval (2026-12-22, environment only; docs/FIELD_TIERS.md)
+- [ ] Settings (or the pregame FIELD card) > FIELD 3 · REGIONAL, start a Full Game. Pass = the match loads on striped turf with an advertising run round the fence, a roofed silver-bench stand with the two interchange shelters in front of it, a brick clubhouse to one side and a brick scoreboard to the other that shows the live score. Fail = anything missing, floating or showing through the fence.
+- [ ] Play 5 minutes on the broadcast (FULL SIDE) camera with the ball on every wing, especially the north wing and both pockets. Pass = no stand, board, tower or tree ever covers a player or the ball, and nothing fills a corner of the frame. Fail = note where the ball was.
+- [ ] Same on the third-person camera, including a goal kick and a set shot at each end. Pass = the lens never ends up inside or behind a stand, fence or goal umpire stand. Fail = note which end.
+- [ ] Does it feel like a step up from Field 2 at a glance (stripes, ads, stands, clubhouse), and is anything too busy, too bright or too empty (the stands have no spectators)? Is the frame rate the same as Field 1 and 2 on your machine?
+- [ ] Switch between Field 1, 2 and 3 in Settings and start a match each time: all three load, and the saved choice survives a restart.

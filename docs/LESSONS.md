@@ -61,8 +61,10 @@ change should fit them.
   models are recoloured by Blender material name (`Shirt`/`Jersey`, `Short`,
   `Shoe`/`Boot`, `Sock`, `Skin`), so keep those words in new exports.
 - **Field dressing is a setting, not a scene edit.** `Settings.field_style`
-  picks Field 1, the park (`scenes/field/park_environment.tscn`), or Field 2,
-  the bush oval (`oval1_environment.tscn`), on Field instances with
+  picks Field 1, the park (`scenes/field/park_environment.tscn`), Field 2,
+  the bush oval (`oval1_environment.tscn`) or Field 3, the regional oval with
+  stands (`regional_environment.tscn`; `docs/FIELD_TIERS.md` has the tier plan,
+  the reusable `stand_kit.py` and how to add the next tier), on Field instances with
   `follow_field_style`. Lines, posts and collision never change with it.
   Menu backdrops still build `field.gd`'s generated field.
 - **Field props are generated in Blender and batched in Godot.** The scripts
