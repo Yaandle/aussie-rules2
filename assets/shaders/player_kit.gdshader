@@ -57,6 +57,9 @@ instance uniform int kit_number = 17;
 instance uniform vec4 kit_accent : source_color = vec4(0.78, 0.12, 0.12, 1.0);
 /// 1 draws the sash on a model that carries it (Build 8); 0 a plain guernsey.
 instance uniform int kit_sash = 1;
+/// Boot roughness. 0.45 (Builds 6-7) gave dark boots a blue-white sky sheen;
+/// HumanoidRig sets a matte value for Builds 8 and 9 (BOOT_ROUGHNESS_MATTE).
+instance uniform float kit_boot_rough = 0.45;
 
 /// The number box's width over its height: NUMBER_SIZE in the generator.
 const float NUMBER_BOX_ASPECT = 1.3846;
@@ -187,15 +190,18 @@ void fragment() {
 		rough = 0.9;
 	} else if (v_slot == SLOT_BOOT) {
 		c = kit_boot.rgb;
-		rough = 0.45;
+		rough = kit_boot_rough;
 	} else if (v_slot == SLOT_SOLE) {
 		// A sole a shade off the boot: dark under a dark boot, grey under a
 		// white one, never the bright fleck a fixed light sole was.
 		c = mix(kit_boot.rgb, vec3(0.02), 0.6);
 		rough = 0.7;
 	} else if (v_slot == SLOT_STUDS) {
-		c = vec3(0.32);
-		rough = 0.5;
+		// Studs and (Build 9) the boots' lace strip. 0.32 at 0.5 rough read as
+		// a bright blue-white patch across the instep from the front
+		// (2026-12-23); a dark grey, matte.
+		c = vec3(0.07);
+		rough = 0.85;
 	} else if (v_slot == SLOT_HAIR) {
 		c = kit_hair.rgb;
 		rough = 0.85;

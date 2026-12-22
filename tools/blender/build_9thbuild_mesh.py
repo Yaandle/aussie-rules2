@@ -279,9 +279,9 @@ HEAD = [
 	("jaw", (1.884, 1.928, 1.930), 0.070, 0.092, 0.087, -0.004, 2.5),
 	("chin", (1.912, 1.950, 1.960), 0.076, 0.100, 0.096, -0.002, 2.4),
 	("mouth", (1.940, 1.958, 1.990), 0.088, 0.100, 0.104, 0.0, 2.3),
-	("lip", (1.962, 1.974, 2.016), 0.093, 0.103, 0.111, 0.002, 2.3),
-	("nose_base", (1.978, 1.988, 2.034), 0.099, 0.104, 0.116, 0.004, 2.3),
-	("nose", (1.998, 2.006, 2.052), 0.104, 0.101, 0.119, 0.006, 2.3),
+	("lip", (1.962, 1.974, 2.016), 0.093, 0.102, 0.111, 0.002, 2.3),
+	("nose_base", (1.978, 1.988, 2.034), 0.099, 0.102, 0.116, 0.004, 2.3),
+	("nose", (1.998, 2.006, 2.052), 0.104, 0.100, 0.119, 0.006, 2.3),
 	("eye_low", (2.018, 2.024, 2.066), 0.109, 0.097, 0.123, 0.008, 2.3),
 	("eye", (2.032, 2.038, 2.078), 0.109, 0.094, 0.125, 0.008, 2.3),
 	("brow", (2.056, 2.062, 2.096), 0.108, 0.106, 0.125, 0.008, 2.3),
@@ -300,8 +300,8 @@ FACE_OUT = {
 	("eye", 1): -0.003, ("eye", 2): -0.011, ("eye", 3): -0.013, ("eye", 4): -0.009, ("eye", 5): -0.002,
 	("eye_low", 1): -0.001, ("eye_low", 2): -0.005, ("eye_low", 3): -0.005, ("eye_low", 4): 0.002,
 	("eye_low", 5): 0.008, ("eye_low", 6): 0.006,                          # cheekbones
-	("nose", 3): 0.002, ("nose", 4): 0.004, ("nose", 5): 0.008, ("nose", 6): 0.004,
-	("nose_base", 3): -0.003, ("nose_base", 4): -0.001, ("nose_base", 5): 0.003,
+	("nose", 2): 0.001, ("nose", 3): 0.003, ("nose", 4): 0.004, ("nose", 5): 0.008, ("nose", 6): 0.004,
+	("nose_base", 2): 0.002, ("nose_base", 3): 0.003,
 	# lips full, the groove under the lower lip, a cleft-less strong chin
 	("lip", 0): 0.0,
 	("mouth", 0): 0.0,
@@ -677,10 +677,10 @@ def stud(P, c):
 ## inner (medial) radius, squareness. The first two blend from the
 ## opening's own shape (ARM_BLEND).
 ARM = [
-	(-0.045, 0.066, 0.070, 0.080, 0.058, 2.2),
-	(0.000, 0.074, 0.078, 0.096, 0.060, 2.1),     # over the joint: the deltoid's dome
-	(0.050, 0.073, 0.075, 0.098, 0.062, 2.0),
-	(0.100, 0.070, 0.070, 0.090, 0.060, 2.0),
+	(-0.045, 0.066, 0.070, 0.080, 0.058, 1.9),
+	(0.000, 0.074, 0.078, 0.097, 0.060, 1.9),     # over the joint: the deltoid's dome
+	(0.050, 0.073, 0.075, 0.100, 0.062, 1.9),
+	(0.100, 0.070, 0.070, 0.092, 0.060, 1.95),
 	(0.150, 0.067, 0.065, 0.078, 0.058, 2.0),     # deltoid insertion
 	(0.200, 0.072, 0.064, 0.072, 0.060, 2.0),     # biceps
 	(0.255, 0.068, 0.062, 0.067, 0.058, 2.0),
@@ -777,19 +777,19 @@ def build_arm_and_hand(P, J, hole):
 ## The hand, in the hand bone's frame (front = thumb side, out = back of
 ## the hand). Palm rings: (distance from the wrist, half width front to
 ## back, half thickness).
-PALM = [(0.024, 0.044, 0.020), (0.060, 0.050, 0.019), (0.095, 0.050, 0.015)]
+PALM = [(0.026, 0.047, 0.021), (0.066, 0.055, 0.020), (0.104, 0.055, 0.016)]
 ## Fingers, index to little: (length of each phalanx, curl per joint in
 ## degrees, half width, half thickness). A relaxed hand's curl, more toward
 ## the little finger: there are no finger bones, so this is the hand in every
 ## clip. The first cut (10-28 degrees) read as an open claw beside the hip
 ## (2026-12-18 review).
 FINGERS = [
-	((0.042, 0.027, 0.023), (24, 38, 24), 0.0115, 0.0105),
-	((0.046, 0.030, 0.025), (28, 42, 26), 0.0120, 0.0105),
-	((0.043, 0.028, 0.024), (32, 46, 28), 0.0115, 0.0100),
-	((0.034, 0.022, 0.020), (36, 50, 30), 0.0100, 0.0090),
+	((0.046, 0.030, 0.025), (24, 38, 24), 0.0124, 0.0113),
+	((0.051, 0.033, 0.027), (28, 42, 26), 0.0130, 0.0113),
+	((0.047, 0.031, 0.026), (32, 46, 28), 0.0124, 0.0108),
+	((0.037, 0.024, 0.022), (36, 50, 30), 0.0108, 0.0097),
 ]
-THUMB = ((0.034, 0.030, 0.026), 0.0125, 0.0115)
+THUMB = ((0.037, 0.033, 0.028), 0.0135, 0.0124)
 
 
 def build_hand(P, J, wrist, wrist_phis):
@@ -889,19 +889,25 @@ def extrude_digit(P, loop, direction, lengths, curls, hw, ht, palm_dir, W):
 # ── face details, ears and hair (separate islands, rigid to the head) ──
 
 def head_surface_y(P, x, z, front=True):
-	"""The head's surface (front or back) at (x, z): from the nearest
-	head vertices, good enough to sit a detail on."""
-	best = None
+	"""The head's surface (front or back) at (x, z), to sit a detail on:
+	each ring's vertex nearest in x, then a straight line in z between the
+	two rings that bracket z (the face slopes 5 mm over a lip's height, so one
+	nearest vertex left lips buried at one end)."""
+	rows = {}
 	for i, t in enumerate(P.tag):
 		if not t.startswith("trunk:") or P.co[i].z < 1.88:
 			continue
 		p = P.co[i]
 		if (p.y < 0) != front:
 			continue
-		d = (p.x - x) ** 2 + (p.z - z) ** 2
-		if best is None or d < best[0]:
-			best = (d, p.y)
-	return best[1]
+		k = t
+		if k not in rows or abs(p.x - x) < abs(rows[k].x - x):
+			rows[k] = p
+	pts = sorted(((p.z, p.y) for p in rows.values()))
+	for (z0, y0), (z1, y1) in zip(pts, pts[1:]):
+		if z0 <= z <= z1 and z1 > z0:
+			return lerp(y0, y1, (z - z0) / (z1 - z0))
+	return min(pts, key=lambda q: abs(q[0] - z))[1]
 
 
 def add_patch(P, centre, half_w, half_h, slot, normal_y=-1.0, segments=8, bulge=0.0):
@@ -925,6 +931,8 @@ EYE_SIZE = (0.0170, 0.0072)
 IRIS_SIZE = (0.0074, 0.0064)
 BROW = (0.038, 2.055, 0.022, 0.0062)
 MOUTH = (0.0, 1.945, 0.022, 0.0030)
+## Where the nostrils sit (x, z).
+NOSTRIL = (0.0085, 1.9725)
 
 
 def build_face(P):
@@ -935,13 +943,34 @@ def build_face(P):
 	bx, bz, bw, bh = BROW
 	by = head_surface_y(P, bx, bz) - 0.002
 	add_patch(P, Vector((bx, by, bz)), bw, bh, "hair", segments=8, bulge=0.002)
+	# Lids: a skin-dark crescent over each eye (the upper lid covers the top
+	# of the white, so the eye isn't staring) and a thin lower lid line.
+	ex, ez = EYE
+	ey = head_surface_y(P, ex, ez) - 0.0030
+	add_patch(P, Vector((ex, ey, ez + EYE_SIZE[1] * 0.78)), EYE_SIZE[0] * 1.10, 0.0036, "mouth", segments=8, bulge=0.0012)
+	add_patch(P, Vector((ex, ey + 0.0006, ez - EYE_SIZE[1] * 1.05)), EYE_SIZE[0] * 0.85, 0.0016, "mouth", segments=6, bulge=0.0008)
+	# Nostrils: two dark patches under the nose's tip.
+	nx, nz = NOSTRIL
+	ny = head_surface_y(P, 0.0, nz) - 0.0015
+	add_patch(P, Vector((nx, ny, nz)), 0.0042, 0.0026, "eyes", segments=6, bulge=0.0)
+	# Lips. Half a mouth (the mirror makes the other half); the outlines run
+	# from the middle to the corner, the line between them is dark. The
+	# upper lip has a cupid's bow, the lower lip is fuller.
 	mx, mz, mw, mh = MOUTH
-	my = head_surface_y(P, 0.012, mz) - 0.0012
-	# Half a mouth: the mirror makes the other half (its centre on the plane).
+	my = head_surface_y(P, 0.012, mz) - 0.0018
 	W = {"head": 1.0}
-	pts = [P.v(Vector((0.0, my - 0.001, mz + mh)), W, "face"), P.v(Vector((mw, my + 0.004, mz + 0.0005)), W, "face"),
-		P.v(Vector((0.0, my - 0.001, mz - mh)), W, "face")]
-	P.f(pts, "mouth")
+
+	def lip(points, slot, lift=0.0016):
+		ids = [P.v(Vector((x, head_surface_y(P, x, mz + dz) - lift + back, mz + dz)), W, "face") for x, dz, back in points]
+		P.f(ids, slot)
+
+	half = mw
+	lip([(0.0, 0.0006, 0.0), (half, 0.0006, 0.0030), (half * 0.78, 0.0050, 0.0022),
+		(half * 0.34, 0.0090, 0.0006), (0.0, 0.0078, 0.0)], "mouth")
+	lip([(0.0, -0.0006, 0.0), (0.0, -0.0094, 0.0), (half * 0.50, -0.0086, 0.0006),
+		(half * 0.86, -0.0042, 0.0022), (half, -0.0006, 0.0030)], "mouth")
+	# The line between the lips, a hair thick (a hair more proud of the lips).
+	lip([(0.0, 0.0006, -0.0004), (half * 1.02, 0.0006, 0.0028), (half * 1.02, -0.0006, 0.0028), (0.0, -0.0006, -0.0004)], "eyes", lift=0.0021)
 
 
 def build_ear(P):

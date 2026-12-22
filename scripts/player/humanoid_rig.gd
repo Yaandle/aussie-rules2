@@ -452,6 +452,12 @@ const IMPORTED_MATERIAL_SLOTS := [
 ## off-white COLOUR_TRIM. Unplaytested feel guess; only an import with a
 ## Trim/Number material (7thbuild) reads it.
 const TRIM_LUMINANCE_SPLIT := 0.55
+
+## Builds 8 and 9 only: dark boots at the shader's 0.45 roughness caught the sky
+## as a blue-white sheen (2026-12-22 review); the reference's boots are matte.
+## Unplaytested feel guess. Builds 6-7 keep the shader default.
+const BOOT_MATTE_MODELS := ["8thbuild", "9thbuild"]
+const BOOT_ROUGHNESS_MATTE := 0.8
 const COLOUR_TRIM_ON_LIGHT := Color("#1b1c20")
 
 ## True once _recolour_imported() has met a "sock" material: the model brings
@@ -505,6 +511,8 @@ func _apply_kit_shader(mi: MeshInstance3D, surface: int, kit: Dictionary) -> voi
 	for slot: String in ["jersey", "shorts", "socks", "boot", "trim", "accent"]:
 		mi.set_instance_shader_parameter(&"kit_" + slot, kit[slot])
 	mi.set_instance_shader_parameter(&"kit_sash", 1 if kit_sash else 0)
+	if selected_model() in BOOT_MATTE_MODELS:
+		mi.set_instance_shader_parameter(&"kit_boot_rough", BOOT_ROUGHNESS_MATTE)
 	# Unset skin keeps the model's own authored tone (the shader's default).
 	if kit_skin.a > 0.0:
 		mi.set_instance_shader_parameter(&"kit_skin", kit["skin"])

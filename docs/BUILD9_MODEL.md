@@ -275,20 +275,46 @@ Forearm off-axis (how far the forearm leaves the elbow's hinge plane): run 19
 degrees, `tackled` 21, `getup_face_down` 45 on its first frame; Build 8 has 29,
 16 and 21, so none of these is new.
 
-Still different from the reference, in order: the face is still patches (eyes,
-brow, mouth) on a 13-column head, so no lips, no eyelids; hands are
-about right but small; the boots' shine in the game's kit is the shared shader's
-roughness 0.45 (a blue-white sheen on dark boots), the same on every build;
-there is a stipple of shadow acne on surfaces turned from the sun (guernsey side,
-calf) in `build_compare`'s lighting, which is the sun's bias settings, not the
-model.
+## Cosmetic pass 3 (2026-12-23): face, hands, deltoid, boots
+
+* **Face**: the single-triangle mouth is now two lip patches (upper with a cupid's bow, lower
+  fuller, mirrored) with a dark line between them, a lid crescent over each eye (the upper lid
+  covers the top of the white so the eye is not staring) and a thin lower lid, and two
+  nostrils under the nose. `head_surface_y` now interpolates the face's slope between rings, so a
+  detail sits on the surface along its whole height (the old nearest-vertex lookup buried the
+  lips at one end). The nose base is a little less shelf-like. These are still flat patches on
+  the 13-column head, not modelled lips: a real lip volume needs more head rows and columns,
+  and that is not done.
+* **Hands** +10%: palm 47/55/55 mm half-widths over 26/66/104 mm, fingers about 10% longer and
+  thicker, thumb 37/33/28 mm. They are the same hand bone, so no skinning change.
+* **Deltoid**: squareness 1.9 (was 2.0-2.1) on the top four `ARM` rows and the outer radius
+  +1-2 mm, so the top rounds off.
+* Rebuilt from the rig again, arm clearance re-solved; game clearance: idle 4.7 mm, weave 1.2,
+  start-stop 2.1, every other move 0. `build_9thbuild_check` passes. Silhouette IoU front
+  0.805, side 0.786, back 0.814 (the side figure includes the new hand). Frame cost,
+  `model_cost` stress x36: 3.67 ms frame / 3.28 ms GPU / 181 draws.
+* **Boots**: the shader's `kit_boot_rough` instance uniform is set to 0.8 for 8thbuild and
+  9thbuild only (`HumanoidRig.BOOT_MATTE_MODELS`); Builds 6-7 keep 0.45. The studs slot
+  (and Build 9's lace strip, which is in it) is now dark grey matte on every build: it was
+  0.32 at 0.5 roughness and read as a blue-white patch across the instep.
+* `push_ladder_9thbuild` baseline rewritten again: the same two falls and the same worst numbers,
+  one foot-contact observation inside a fall (`stand_right_400` `feet_down_min` 1 to 0).
+
+Visual clip audit (`render_9thbuild_review.py` pose sheets and `build_compare` shots): get-up
+face up and face down, the knocked-back and tackled falls, `tackle_held`, `tackle_sling`,
+`smother_dive`, marks (safe, running, aggressive), hit-out, handball, kick, run and run-back
+show no collapsed shoulder, no limb through the body and no knee bending backwards.
+
+Still different from the reference, in order: lips and eyelids are patches, not volumes;
+there is a stipple of shadow acne on surfaces turned from the sun (guernsey side, calf) in
+`build_compare`'s lighting, which is the sun's bias settings, not the model.
 
 ## Not done, and known differences
 
 * Not the default model, and not seen in a match by the user yet
   (`docs/PLAYTEST_CHECKLIST.md`).
 * The head is ~7% narrower than the reference's and the neck reads a little
-  long from the front; the face is simple (flat eye and mouth patches).
+  long from the front; the face is simple (flat eye, lid and lip patches).
 * The clips are Build 8's on a refitted skeleton, with the upper arms
   re-keyed to clear the body (above). Hands reach and feet land where the
   bones put them; a clip whose contact depends on 6thbuild's limb lengths (a
