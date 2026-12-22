@@ -524,7 +524,8 @@ change should fit them.
   FULL_SIDE reads the stick on the ground, not through the lens (up = far
   touchline, `_side_steer_yaw`), and a switch swing latches the frame once at
   its destination. `chase_camera_audit --mode=side` prints `SIDE_FRAME`;
-  `steer_probe` prints per-frame frame jumps.
+  `steer_probe` prints per-frame frame jumps. `steer_states_probe` (a check) walks the ball-up, kick aim, set shot
+  and goal-kick sweep with the stick held.
   Measure the chase camera with `scenes/dev/chase_camera_audit.tscn`.
 - Use `Ball.predicted_drop(height)` (drag, the landing shadow's model) for
   anything that picks players by where a kick comes down.
