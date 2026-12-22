@@ -144,6 +144,8 @@ var _probe: PhysicsShapeQueryParameters3D
 ## held while the automatic swing turns and the stick doesn't.
 var _steer_yaw := 0.0
 var _steer_move := Vector2.ZERO
+## The switch swing's destination frame has been taken (see _update_steer).
+var _steer_swing_latched := false
 ## True on a frame the player is turning the view himself (right stick or mouse):
 ## the move stick's frame follows it at once, not at CAM_STEER_CATCHUP_RATE.
 var _looking_now := false
@@ -704,17 +706,45 @@ func steer_forward() -> Vector3:
 	return Vector3(-sin(_steer_yaw), 0.0, -cos(_steer_yaw))
 
 
+## FULL_SIDE's fixed stick frame: the way from the mount, across the ground.
+func _side_steer_yaw() -> float:
+	return 0.0 if Tuning.CAM_FULL_SIDE_SIDE_OFFSET > 0.0 else PI
+
+
 ## Forget the held frame: the next _update_steer reads the camera as it is.
 func _steer_resync() -> void:
 	_steer_move = Vector2.ZERO
+	_steer_swing_latched = false
 
 
 func _update_steer(delta: float) -> void:
 	var flat := -_camera.global_transform.basis.z
 	var cam_yaw := atan2(-flat.x, -flat.z) if Vector2(flat.x, flat.z).length_squared() > 0.000001 else _steer_yaw
 	var move := InputManager.get_move_vector()
-	var cutting := _switch_timer > 0.0 or _glide_timer > 0.0 or _goal_kick_sweep > 0.0 \
+	if mode == Mode.FULL_SIDE and not _in_goal_shot_override and _goal_kick_sweep <= 0.0:
+		# The broadcast rig reads the stick on the ground, not through the lens: up is
+		# the far touchline whatever the pan is doing (FIFA's side view does the same).
+		# The lens drifts up to ~12 degrees off straight across as it follows the play
+		# (chase_camera_audit --mode=side), and a frame that turned with it curled a
+		# held run at up to ~23 deg/s.
+		_steer_yaw = _side_steer_yaw()
+		_steer_move = move
+		return
+	var cutting := _glide_timer > 0.0 or _goal_kick_sweep > 0.0 \
 		or _in_goal_shot_override or _is_target_aiming() or _is_target_ruck_contesting()
+	# The swing round behind a new player (a switch, the end of a ruck): the frame
+	# jumps ONCE to where the swing is going (the facing it eases toward) and holds
+	# there. Following the lens round it turned a held stick at the swing's own
+	# speed, up to 5 degrees a frame (steer_probe, kickoff switch), and following
+	# the live facing would feed back as he turns toward the stick.
+	if _switch_timer > 0.0 and not cutting and not _looking_now:
+		if not _steer_swing_latched:
+			var fwd := -target.global_transform.basis.z
+			_steer_yaw = atan2(-fwd.x, -fwd.z) if Vector2(fwd.x, fwd.z).length_squared() > 0.000001 else cam_yaw
+			_steer_swing_latched = true
+		_steer_move = move
+		return
+	_steer_swing_latched = false
 	var steady := mode == Mode.CHASE and not cutting and move.length() > 0.3 and _steer_move.length() > 0.3 \
 		and absf(_steer_move.angle_to(move)) < deg_to_rad(Tuning.CAM_STEER_RELOCK_ANGLE)
 	if steady and _auto_driving:

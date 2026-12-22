@@ -70,6 +70,12 @@ var _cam_turned := 0.0
 var _steer_turned := 0.0
 var _prev_cam_yaw := INF
 var _prev_steer_yaw := INF
+## SIDE_FRAME (--mode=side): how far the broadcast lens pans off "straight across
+## the ground" (the far touchline), how far the move stick's frame is from that, and
+## how fast the stick's frame turns. A stick whose frame turns is a run that curls.
+var _side_cam: Array[float] = []
+var _side_steer: Array[float] = []
+var _side_rate: Array[float] = []
 
 
 func _ready() -> void:
@@ -179,6 +185,11 @@ func _report(dt: float) -> void:
 	print("CHASE_OWN frames=%d shake_auto_m_s2 p50=%.1f p95=%.1f p99=%.1f max=%.0f" % [own.size(),
 		_pct(own, 0.5), _pct(own, 0.95), _pct(own, 0.99), _pct(own, 1.0)])
 	_report_target()
+	if not _side_cam.is_empty():
+		print("SIDE_FRAME frames=%d cam_off_axis_deg p50=%.1f p95=%.1f max=%.1f  stick_frame_off_axis_deg p50=%.1f p95=%.1f max=%.1f  stick_frame_rate_deg_s p99=%.1f max=%.1f" % [
+			_side_cam.size(), _pct(_side_cam, 0.5), _pct(_side_cam, 0.95), _pct(_side_cam, 1.0),
+			_pct(_side_steer, 0.5), _pct(_side_steer, 0.95), _pct(_side_steer, 1.0),
+			_pct(_side_rate, 0.99), _pct(_side_rate, 1.0)])
 	if _worst > 0:
 		worst.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
 		for k in mini(_worst, worst.size()):
@@ -201,6 +212,12 @@ func _measure_target(cam: Camera3D) -> void:
 		if turned < 0.5:   # not a cut
 			_cam_turned += rad_to_deg(turned)
 			_steer_turned += rad_to_deg(absf(angle_difference(_prev_steer_yaw, steer_yaw)))
+	if _mode == BroadcastCamera.Mode.FULL_SIDE and _camera.mode == BroadcastCamera.Mode.FULL_SIDE:
+		var across := 0.0 if Tuning.CAM_FULL_SIDE_SIDE_OFFSET > 0.0 else PI
+		_side_cam.append(rad_to_deg(absf(angle_difference(cam_yaw, across))))
+		_side_steer.append(rad_to_deg(absf(angle_difference(steer_yaw, across))))
+		if _prev_steer_yaw != INF:
+			_side_rate.append(rad_to_deg(absf(angle_difference(_prev_steer_yaw, steer_yaw))) / get_process_delta_time())
 	_prev_cam_yaw = cam_yaw
 	_prev_steer_yaw = steer_yaw
 	var ball := _camera.ball
