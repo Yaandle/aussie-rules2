@@ -135,6 +135,28 @@ triangles, 4 surfaces), putting all knee-high floor clutter on the no-shadow `Fa
 and dropping the berry/lavender/dark-oak variants that were only a few instances each.
 Chase GPU stays noisy (13-20 ms in these runs on every ground), so make no claim there.
 
+**Draw-call pass (2026-12-23).** The first fill-out had ~680 draws in the fixed-lens bench,
+two thirds of them the layout (the 36 players, turf and HUD are ~225). Three changes:
+
+1. **Surfaces merged** (`merge_flat_meshes`, the end of `build_regional_oval.py`): any prop
+   whose materials are all opaque, non-emissive, non-metallic diffuse becomes ONE surface with
+   its old colours baked into vertex colours (an oak was 4 draws, a gum 6, a stand bay 7).
+   205 layout surfaces became 43; the look is unchanged (read in captures). Glass, lamps and
+   anything emissive keep their slots. The shared `park_props.blend` is copied, not edited, so
+   Fields 1 and 2 are untouched. **This was the big one: 683 -> 355 draws.**
+2. **Chunked culling** (`OvalEnvironment`, `CHUNK_*`): a MultiMesh is culled as one box, so a
+   layer that spans the whole surround was drawn in full whenever any of it was on screen. Each
+   layer is now cut into 70 m grid cells (wider for sparse meshes) that cull on their own. It
+   saves primitives and shadow work (-5% in the bench), not draws (+2).
+3. **Distance cut for knee-high clutter** (`SMALL_PROP_RANGE`, 130 m): tussocks, flower beds,
+   rocks and logs stop drawing past it.
+
+Fixed-lens bench (`field_capture.tscn --views=...`, 7 lenses: three FULL_SIDE, four chase-height;
+`FIELD_BENCH` lines), regional after the ground fill: **373 draws, 220k primitives**, against
+683 / 373k before the pass. Park, unchanged assets: ~620 / 330k in the same bench, so Field 3
+is now the lightest of the three in draws. GPU ms was too noisy (8-25 on every ground, other
+programs share the card) to quote.
+
 FULL_SIDE GPU was 6.9 ms (regional), 7.4 (park), 8.0 (bush); CHASE 5.9-15 ms on all
 three with no pattern, so no claim there. Field 3's data: 33 layout meshes / 141 surfaces
 (each a MultiMesh draw per pass, shadows included), 95k triangles instanced, the advertising

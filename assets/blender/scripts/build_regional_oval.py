@@ -186,6 +186,25 @@ while placed < 420:
         corners.append((c.x + math.cos(ang) * rad, c.y + math.sin(ang) * rad))
     tufts.ngon(corners, -0.044, fill_rng.choice((TUFT_DARK, TUFT_LIGHT, TUFT_ROUGH)))
     placed += 1
+# 2026-12-23 mottle: big, low-contrast patches (8-22 m) of slightly drier and slightly lusher
+# grass across the surround, so the paddock round the oval isn't one flat green. Same
+# mesh and same three materials as the tufts above: no extra draw calls.
+MOTTLE_DRY = kit.material("RegMottleDry", "#7C9C45")
+MOTTLE_LUSH = kit.material("RegMottleLush", "#5C8E3A")
+placed = 0
+while placed < 260:
+    r = fill_rng.uniform(4.0, 120.0)
+    c = kit.ellipse_point(r, fill_rng.uniform(0.0, math.tau))
+    if not scatter.clear_of_paths(c, 3.0) or (CAR_X0 - 6 < c.x < CAR_X1 + 6 and CAR_Y0 - 6 < c.y < CAR_Y1 + 6):
+        continue
+    size = fill_rng.uniform(4.0, 11.0) * (1.0 + r / 160.0)
+    corners = []
+    for s_ in range(9):
+        ang = math.tau * s_ / 9 + fill_rng.uniform(-0.25, 0.25)
+        rad = size * fill_rng.uniform(0.6, 1.0)
+        corners.append((c.x + math.cos(ang) * rad, c.y + math.sin(ang) * rad * fill_rng.uniform(0.6, 1.0)))
+    tufts.ngon(corners, -0.046, fill_rng.choice((MOTTLE_DRY, MOTTLE_LUSH, MOTTLE_LUSH)))
+    placed += 1
 rough = kit.MeshBuilder()
 ring_in = [tuple(kit.ellipse_point(47.0, math.tau * i / 160)) for i in range(160)]
 for i in range(160):
@@ -533,7 +552,7 @@ clumps = 0
 bushes = 0
 SPECIES = [("Prop_BushGreen", 0.42), ("Prop_BushDark", 0.38), ("Prop_BushBerry", 0.08), ("Prop_BushYellow", 0.12)]
 for _ in range(9000):
-    if clumps >= 40:
+    if clumps >= 50:
         break
     centre = kit.ellipse_point(ext.uniform(14.0, 130.0), ext.uniform(0.0, math.tau))
     if not sc.free(centre, 2.0, 6.0):
@@ -555,7 +574,7 @@ for _ in range(9000):
 # south half (angles 195-345 degrees), and a few knee-high flower beds along the outer fence.
 south = 0
 for _ in range(9000):
-    if south >= 26:
+    if south >= 60:
         break
     centre = kit.ellipse_point(ext.uniform(12.0, 70.0), math.radians(ext.uniform(195.0, 345.0)))
     if not sc.free(centre, 2.0, 6.0):
@@ -606,12 +625,119 @@ for kind, count, lo, hi, radius, scales in (("Prop_Tussock", 130, 12.0, 150.0, 0
                     if sc.try_place(q, 0.6, 4.0):
                         add("Rock", "Prop_Rock", q, ext.uniform(0, math.tau), ext.uniform(0.4, 0.8), far=True)
 
+# 2026-12-23 ground fill: "fill the ground". The open grass round the oval (above all the
+# south foreground under the broadcast lens, which no tall prop may stand in) was bare turf
+# between the clumps. Meadow clusters: 4-8 tussocks in a ~2.5 m patch with a flower patch or
+# a small bush now and then, 60% of them on the south half. Tussock and FlowerPatch are cheap
+# (2 and 6 surfaces) and knee-high, so they ride the no-shadow Far* layer and cost little.
+meadow = {"tuss": 0, "bed": 0, "bush": 0, "clusters": 0}
+for _ in range(14000):
+    if meadow["clusters"] >= 150:
+        break
+    south_side = ext.random() < 0.6
+    theta = math.radians(ext.uniform(185.0, 355.0)) if south_side else ext.uniform(0.0, math.tau)
+    centre = kit.ellipse_point(ext.uniform(5.0, 85.0 if south_side else 120.0), theta)
+    if not sc.free(centre, 2.0, 3.0):
+        continue
+    meadow["clusters"] += 1
+    for _ in range(ext.randint(4, 8)):
+        a_, d_ = ext.uniform(0, math.tau), ext.uniform(0.0, 2.6)
+        pos = (centre.x + math.cos(a_) * d_, centre.y + math.sin(a_) * d_)
+        if sc.try_place(pos, 0.3, 2.0):
+            add("Meadow", "Prop_Tussock", pos, ext.uniform(0, math.tau), ext.uniform(0.8, 1.4), far=True)
+            meadow["tuss"] += 1
+    if ext.random() < 0.55:
+        pos = (centre.x + ext.uniform(-1.5, 1.5), centre.y + ext.uniform(-1.5, 1.5))
+        if sc.try_place(pos, 0.9, 2.0):
+            add("MeadowBed", "Prop_FlowerPatch", pos, ext.uniform(0, math.tau), ext.uniform(1.0, 1.7), far=True)
+            meadow["bed"] += 1
+    if ext.random() < 0.3:
+        pos = (centre.x + ext.uniform(-2.0, 2.0), centre.y + ext.uniform(-2.0, 2.0))
+        if sc.try_place(pos, 0.9, 2.0):
+            add("MeadowBush", kit.pick(ext, SPECIES), pos, ext.uniform(0, math.tau), ext.uniform(0.8, 1.3),
+                far=Vector(pos).length > 110.0)
+            meadow["bush"] += 1
+print("meadow fill:", meadow)
+
 print("fill-out: %d avenue oaks, trees %d mid / %d belt / %d far / %d horizon, %d hedge bushes, %d shrubs, "
       "%d bush-clump bushes in %d clumps, %d beds, floor %s"
       % (avenue, mid, belt2, far2, horizon, hedges, shrubs, bushes, clumps, beds, floor))
 print("layout objects:", len(layout.objects))
 
 bpy.ops.wm.save_mainfile()
+# ── 2026-12-23 draw-call pass: one surface per flat-coloured prop ─────
+# Every material slot of a mesh is one draw call per pass in Godot (and per shadow
+# split), and these props were cut into 2-7 colours each: an oak 4, a gum 6, a stand
+# bay 7. A MultiMesh of 100 oaks was 4 draws; the layout as a whole ~200 surfaces.
+# So any mesh whose materials are all plain diffuse (opaque, not emissive, not
+# metallic) is collapsed to ONE material, "RegVertexColour", a white Principled fed by
+# a colour attribute, with each face's old base colour baked into that attribute. The
+# glTF exporter writes it as COLOR_0 and Godot's importer multiplies it into the albedo,
+# so the look is the same and an oak is one draw. Glass, lamps, the signs and flags
+# (emissive or alpha) keep their slots. Linked library meshes are copied first (the
+# shared park_props.blend is not edited, so Field 1 and 2 are untouched).
+def _flat_colour(mat):
+    """The base colour if `mat` is a plain opaque diffuse material, else None."""
+    if mat is None or mat.node_tree is None:
+        return None
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf is None or bsdf.inputs["Base Color"].is_linked:
+        return None
+    if bsdf.inputs["Alpha"].default_value < 0.999 or bsdf.inputs["Metallic"].default_value > 0.05:
+        return None
+    if bsdf.inputs["Emission Strength"].default_value > 0.0:
+        return None
+    return tuple(bsdf.inputs["Base Color"].default_value)
+
+
+def _vertex_colour_material():
+    m = bpy.data.materials.get("RegVertexColour") or bpy.data.materials.new("RegVertexColour")
+    m.use_nodes = True
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    nodes.clear()
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    out = nodes.new("ShaderNodeOutputMaterial")
+    attr = nodes.new("ShaderNodeVertexColor")
+    attr.layer_name = "Col"
+    links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
+    links.new(bsdf.outputs[0], out.inputs[0])
+    bsdf.inputs["Roughness"].default_value = 0.9
+    return m
+
+
+def merge_flat_meshes(objects):
+    vc = _vertex_colour_material()
+    done, before, after = {}, 0, 0
+    for obj in objects:
+        mesh = obj.data
+        if mesh.name in done:
+            obj.data = done[mesh.name]
+            continue
+        slots = [s.material for s in obj.material_slots]
+        before += len(slots)
+        colours = [_flat_colour(m) for m in slots]
+        if len(slots) < 2 or any(c is None for c in colours):
+            done[mesh.name] = mesh
+            after += len(slots)
+            continue
+        local = mesh.copy()
+        local.name = mesh.name + "_vc" if mesh.library else mesh.name
+        attr = local.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+        for poly in local.polygons:
+            for li in poly.loop_indices:
+                attr.data[li].color = colours[poly.material_index]
+            poly.material_index = 0
+        local.materials.clear()
+        local.materials.append(vc)
+        obj.data = local
+        done[mesh.name] = local
+        after += 1
+    print("surface merge: %d -> %d material slots over %d meshes" % (before, after, len(done)))
+
+
+merge_flat_meshes(list(layout.objects))
+merge_flat_meshes(list(fence_col.objects))
+
 kit.export_glb(list(ground.objects), "regional_ground.glb")
 kit.export_glb(list(fence_col.objects), "regional_fence.glb")
 kit.export_glb(list(layout.objects), "regional_layout.glb")

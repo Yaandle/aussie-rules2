@@ -67,6 +67,16 @@ change should fit them.
   the reusable `stand_kit.py` and how to add the next tier), on Field instances with
   `follow_field_style`. Lines, posts and collision never change with it.
   Menu backdrops still build `field.gd`'s generated field.
+- **Draw calls in a field layout are surfaces, not objects.** (2026-12-23) A
+  MultiMesh costs one draw per material slot per pass (shadow splits too), so a
+  100-oak layer was 4 draws and Field 3's layout was ~205 surfaces. Blender
+  scripts merge any all-flat-colour mesh to one slot with vertex colours
+  (`merge_flat_meshes` in `build_regional_oval.py`: 683 -> 355 draws). And a
+  MultiMesh is culled as ONE box, so `OvalEnvironment` cuts each layer into
+  grid chunks to let off-screen ones skip (it changes primitives, not draws).
+  Measure with `field_capture.tscn --views=... ` (FIELD_BENCH, a fixed lens),
+  not the live-match means: those move with the ball and with other agents'
+  load. GPU ms on this machine is too noisy to read.
 - **Field props are generated in Blender and batched in Godot.** The scripts
   in `assets/blender/scripts/` build `park_props.blend` (run it first), then
   the layouts link its meshes. Godot's glTF importer gives every node that
