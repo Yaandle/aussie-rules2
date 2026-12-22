@@ -237,15 +237,31 @@ Measured against the reference (`docs/review/9thbuild/cosmetic/`: `before_*` and
 | Boots: a plain slipper | a raised lace strip up the instep (grey `studs` slot) |
 | Forearms thin | thicker at the top of the forearm (`ARM` row 0.425) |
 
-Tried and backed out: thicker upper arms and deltoids (biceps and deltoid +4-6
-mm) put the idle's upper arm 18-21 mm into the lat in the game (arm_clearance:
-it was 3 mm) and start-stop 15 mm. Any bulk added to the upper arm needs
-`fix_9thbuild_arm_clearance.py` re-run from a fresh rig (`--force` on top of
-the old keys would add a second `BASE_LIFT_DEG`). Final in-game clearance with the kept
-changes (`arm_clearance.tscn` + `arm_clearance.py`): idle 4.3 mm, start-stop 1.7, weave 3.1,
-every other move 0 (before: 3, 3.5, 3, 0). Frame cost, `model_cost` stress x36: 4.08 ms
-frame / 3.54 ms GPU / 181 draws, the same as Build 8's 4.07 / 3.60 / 181 (the body gained 4
-triangles).
+## Cosmetic pass 2 (2026-12-22): upper arms and deltoids
+
+The reference's arms are the thing it does best (round deltoid, a full biceps and triceps,
+thick forearm). Pass 1 tried thicker upper arms on the old clips and backed out: the idle's
+upper arm went 18-21 mm into the lat in game. Pass 2 did it properly, from a fresh rig:
+
+* `ARM` rows 0-0.255 m: the deltoid dome 9.6-9.8 cm outer (was 9.0), rounder (squareness 2.0-2.1),
+  biceps 7.2 cm front (was 6.8), triceps and mid-arm +2-5 mm, biceps push 11 mm (was 9).
+  Inner radii unchanged (that is the side the lat is on).
+* The torso above the waist is 6% narrower: ribs .208, chest .211-.214, armpit .212, mid .207 half-widths
+  (was .219-.229). The reference's guernsey is 175 px wide at the chest against the old
+  model's 190, and the arms need the room: with fat arms and the old trunk, clearance flared the
+  idle's arms out to a 30 degree A-pose. `scripts/player/arm_guard.gd`'s trunk rings were
+  changed to match (they are copies of these rings).
+* Rebuilt from nothing (`build_9thbuild_rig.py --save`, `build_9thbuild_mesh.py --save`,
+  `fix_9thbuild_arm_clearance.py --save`, the check, `export_build.py`): the clips' upper-arm
+  keys are re-solved against the new arms. As a result `tackle_held`'s hand-in-hip case (142 mm
+  before) is 0 mm, `tackle_grab` 3.9, `kick` 2.4, `handball` 1.3; `mark_aggressive` still has
+  19.5 mm (the hands crossing in front of the face as the arms go up; CatchReach covers it in play).
+* In the game (`arm_clearance.tscn`): idle 5.1 mm on 12% of frames (the breathing layer; was 3),
+  start-stop 2.6, weave 1.6, every other move 0. Silhouette against the reference: front 0.804
+  (0.801), side 0.781 (0.779), back 0.813 (0.810).
+* `push_ladder_9thbuild` baseline rewritten: the same two falls and the same worst numbers; one
+  poke (`stand_front_400`) now loads the left upper arm first (97 deg) instead of the chest (70).
+* Frame cost, `model_cost` stress x36: 3.70 ms frame / 3.29 ms GPU / 181 draws (Build 8 4.07 / 3.60 / 181).
 
 Clip audit on Build 9 (`tools/blender/audit_8thbuild_motion.py` through a wrapper
 that points it at `B9_Body`, and `scenes/dev/anim_audit.tscn --model=9thbuild`):
@@ -260,8 +276,7 @@ degrees, `tackled` 21, `getup_face_down` 45 on its first frame; Build 8 has 29,
 16 and 21, so none of these is new.
 
 Still different from the reference, in order: the face is still patches (eyes,
-brow, mouth) on a 13-column head, so no lips, no eyelids; the deltoid is a
-boxier cap than the reference's round one (see the arm note above); hands are
+brow, mouth) on a 13-column head, so no lips, no eyelids; hands are
 about right but small; the boots' shine in the game's kit is the shared shader's
 roughness 0.45 (a blue-white sheen on dark boots), the same on every build;
 there is a stipple of shadow acne on surfaces turned from the sun (guernsey side,
