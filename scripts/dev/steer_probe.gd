@@ -102,7 +102,17 @@ func _physics_process(delta: float) -> void:
 	if _prev_head != INF:
 		var step := rad_to_deg(absf(angle_difference(_prev_head, head)))
 		var cam_step := rad_to_deg(absf(angle_difference(_prev_cam, cam)))
-		_steps.append([step, _sim, cam_step, rad_to_deg(absf(angle_difference(steer, cam))), bool(_camera.get("_auto_driving"))])
+		var why := ""
+		if step > 15.0:
+			var near := 99.0
+			for q in get_tree().get_nodes_in_group(&"players"):
+				if q != _player and q is Node3D:
+					near = minf(near, (q as Node3D).global_position.distance_to(_player.global_position))
+			why = "speed %.1f, nearest player %.1f m, on_wall %s, action %s, ragdoll %s, phase %s, carrying %s" % [
+				v.length(), near, str(_player.is_on_wall()), str(_player.get("_action")),
+				str(_player.get("_ragdolled") if _player.get("_ragdolled") != null else "-"), GameState.phase_name(),
+				str(_player.is_carrying())]
+		_steps.append([step, _sim, cam_step, rad_to_deg(absf(angle_difference(steer, cam))), bool(_camera.get("_auto_driving")), why])
 		_heading_total += angle_difference(_prev_head, head)
 		_cam_total += angle_difference(_prev_cam, cam)
 		_frames += 1
@@ -129,6 +139,6 @@ func _report() -> void:
 	print("STEER_FRAME total_travel=%.0f deg, jumps>1.5deg=%d" % [_steer_total, _steer_jumps.size()])
 	for j in _steer_jumps.slice(0, 6):
 		print("  jump %.0f deg at t=%.2f: %s" % [j[0], j[1], j[2]])
-	for k in mini(3, worst.size()):
+	for k in mini(8, worst.size()):
 		var w: Array = worst[k]
-		print("  step %.1f deg at t=%.2f (cam step %.2f, steer-vs-cam gap %.1f deg, auto_driving %s)" % [w[0], w[1], w[2], w[3], str(w[4])])
+		print("  step %.1f deg at t=%.2f (cam step %.2f, steer-vs-cam gap %.1f deg, auto_driving %s) %s" % [w[0], w[1], w[2], w[3], str(w[4]), str(w[5])])

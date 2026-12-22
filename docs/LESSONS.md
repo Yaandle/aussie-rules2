@@ -536,6 +536,9 @@ change should fit them.
   its destination. `chase_camera_audit --mode=side` prints `SIDE_FRAME`;
   `steer_probe` prints per-frame frame jumps. `steer_states_probe` (a check) walks the ball-up, kick aim, set shot
   and goal-kick sweep with the stick held.
+  The switch swing and ruck framing ease on a damped spring (`_spring_view`), not
+  an exponential lerp, whose top speed is on frame one (a visible lurch).
+  `chase_camera_audit` prints `SHAKE` lines for own-frame lens spikes (`--seed=N`).
   Measure the chase camera with `scenes/dev/chase_camera_audit.tscn`.
 - Use `Ball.predicted_drop(height)` (drag, the landing shadow's model) for
   anything that picks players by where a kick comes down.
