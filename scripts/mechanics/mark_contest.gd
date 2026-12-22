@@ -87,9 +87,11 @@ static func inputs(timing_offset: float, ideal_window: float, ok_window: float,
 	}
 
 
-## P(mark) for one contestant, 0-1.
-static func rating(read: Dictionary) -> float:
+## P(mark) for one contestant, 0-1. `tier_bias` is added to the score before the
+## sigmoid: the Safe (A) mark's conservative edge (Tuning.MARK_SAFE_CONTEST_BIAS).
+static func rating(read: Dictionary, tier_bias := 0.0) -> float:
 	var w := weights()
 	var z := float(w.w_timing) * float(read.timing) + float(w.w_position) * float(read.position) \
-		+ float(w.w_height) * float(read.height) + float(w.w_body) * float(read.body) + float(w.bias)
+		+ float(w.w_height) * float(read.height) + float(w.w_body) * float(read.body) + float(w.bias) \
+		+ tier_bias
 	return 1.0 / (1.0 + exp(-z))

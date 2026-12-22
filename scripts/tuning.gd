@@ -397,6 +397,24 @@ const KICK_AIM_YAW_SPEED := 100.0
 const KICK_HIP_FIRE_CHARGE := 0.55
 const KICK_HIP_FIRE_SPREAD_DEG := 20.0
 
+## Aiming at goal (2026-12-22: "if my player is facing up or down, side-on to
+## goals, and I aim and hold the right stick toward goals it should kick around
+## the body more ... better accuracy based on my aiming"). A human's kick whose
+## aim line falls between the posts, widened by KICK_GOAL_AIM_MARGIN m each side
+## at the goal line, is a deliberate shot, so its aim is drawn toward the centre
+## of the goal by KICK_GOAL_AIM_PULL (KICK_GOAL_AIM_PULL_SIDE_ON when the body is
+## square to the aim: the harder the stick had to work to swing it round, the more
+## it is rewarded) and the random error from kick_accuracy is cut to
+## KICK_GOAL_SPREAD_SCALE. The pull is in the aim itself, so the aiming line
+## shows it. Set the wide aim outside the margin and nothing changes: a snap at
+## the far post, a pass, a hip-fire. false = off. Unplaytested feel guesses.
+const KICK_GOAL_AIM_ASSIST := true
+const KICK_GOAL_AIM_MARGIN := 1.6            # m past each post
+const KICK_GOAL_AIM_PULL := 0.45
+const KICK_GOAL_AIM_PULL_SIDE_ON := 0.75
+const KICK_GOAL_SPREAD_SCALE := 0.45
+const KICK_GOAL_AIM_MIN_DISTANCE := 8.0      # m from the goal line
+
 # Soft pull toward a nearby teammate while aiming — not a lock-on, a
 # per-frame blend, same shape as P1's apply_aim_assist/AIM_ASSIST_STRENGTH
 # (ported directly: the formula is a dimensionless k=min(1,STRENGTH*dt)
@@ -1712,6 +1730,21 @@ const PRIOR_OPPORTUNITY_GRACE := 0.5   # s
 # is a real, well-known rule number, unlike Bump's dangerous-contact
 # threshold below, which genuinely has none to use.
 const FREE_KICK_RETREAT_DISTANCE := 10.0   # m
+## The protected zone (2026-12-22, playtest: "players should not go near the
+## player on the mark that is kicking it"; the AFL's "protected area"). While a
+## player holds the ball under mark/free-kick protection, nobody else, team-mate
+## or opponent, may be in the area around them: a semicircle
+## PROTECTED_ZONE_BEHIND m deep on the side away from the goal they attack (where
+## the kicker walks back to and runs up), plus PROTECTED_ZONE_PERSONAL m all
+## round. The one man standing the mark is the only exception. It replaces the old
+## 10 m freeze, which stopped every opponent where they stood, the human's own
+## player included ("locked"), and left them standing beside the kicker. Now
+## they're walked out (PROTECTED_ZONE_PUSH_*) and held at the edge, free to move
+## anywhere outside it. false brings the freeze back. Unplaytested feel guesses.
+const PROTECTED_ZONE := true
+const PROTECTED_ZONE_BEHIND := 10.0         # m, the semicircle behind the kicker
+const PROTECTED_ZONE_PERSONAL := 5.0        # m, all round
+const PROTECTED_ZONE_PUSH_SPEED := 5.0      # m/s, the walk out of it
 # 50 m penalty (FullGame._on_infringed): a hit on a player holding the ball
 # under protection moves their mark this far toward the goal their team
 # attacks — the real AFL distance — stopping this short of the goal line.
@@ -2083,6 +2116,12 @@ const MARK_RETREAT_BRAKE_OUT := true
 const MARK_RETREAT_BRAKE := 8.0          # m/s^2: 8.4 m/s to a stop in ~1 s, ~4.4 m
 const MARK_RETREAT_MAX_EXTRA := 3.0      # m
 const MARK_RETREAT_FACE_RUN_SPEED := 2.5 # m/s
+## Sprinting off cancels the walk-back and plays on (2026-12-22: "after I take a
+## mark and my player is walking back I should be able to cancel out and play on
+## if I try and sprint away"). Sprint held with the stick pushed this far. Playing
+## on forfeits the mark's protection, exactly as a kick or handball does, so the
+## man on the mark and the zone around the kicker are released. Human only.
+const MARK_RETREAT_CANCEL_STICK := 0.5
 
 # The set shot routine (playtest 2026-10-27): "the player should come back
 # a little bit further from the mark and ... do a small walk up before
@@ -2192,7 +2231,21 @@ const MARK_RUNNING_CUE_LEAD := 0.15       # s
 ## ball is above the hands"). See PlayerController._maybe_safe_mark_jump.
 ## The hop: v^2 = 2*g*h -> ~0.4 m of lift, its top 0.29 s after take-off.
 ## A ball higher than that is Y's.
-const MARK_SAFE_JUMP_SPEED := 2.8          # m/s, unplaytested feel guess
+## 2.8 -> 3.2 (~0.52 m of lift) 2026-12-22: "if the ball is coming high the player
+## should still jump with hands above head" on A.
+const MARK_SAFE_JUMP_SPEED := 3.2          # m/s, unplaytested feel guess
+## A is the high-percentage take (playtest 2026-12-22: "the chances of him
+## catching should be higher than Y"). Added to a Safe attempt's contest score
+## before the sigmoid (MarkContest.rating's `bias`), so in a pack the safe,
+## well-placed hands beat an equally placed leap. Y keeps the height read
+## (MarkContest's w_height); this is the conservative hands' edge. Unplaytested.
+const MARK_SAFE_CONTEST_BIAS := 0.9
+## A kick that reaches a player who isn't pressing anything is a take, and a
+## take of a live kick of 15 m or more is a mark (2026-12-22: "I caught it and it
+## didn't register as a mark"). It used to fall to the passive walk-over gather,
+## a plain pickup. It goes through the same contest and Safe's rules. false
+## restores the plain pickup.
+const MARK_PASSIVE_TAKE_IS_MARK := true
 ## How far ahead the hop looks for the ball passing over the hands. Longer
 ## than the hop's rise, so the pass is found before it's time to go.
 const MARK_SAFE_JUMP_LOOKAHEAD := 0.6      # s

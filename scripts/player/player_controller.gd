@@ -774,6 +774,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z -= _step_applied.z
 	_step_applied = Vector3.ZERO
 	_update_locomotion(delta)
+	_apply_protected_zone(delta)
 	_apply_shove(delta)
 	_apply_recovery_step(delta)
 	_update_stamina(delta)
@@ -916,6 +917,8 @@ func _update_locomotion(delta: float) -> void:
 	# retired at the intended rate rather than by measured displacement,
 	# so being blocked by the fence or another body can't leave the
 	# retreat running forever.
+	if _mark_retreat_remaining > 0.0:
+		_try_cancel_mark_retreat()
 	if _mark_retreat_remaining > 0.0 and Tuning.MARK_RETREAT_BRAKE_OUT:
 		_step_mark_retreat(delta)
 		return
@@ -2021,6 +2024,13 @@ func _try_gather() -> void:
 			continue
 		if _carry_point.global_position.distance_to(ball.global_position) > reach:
 			continue
+		# A live kick that reaches you is a take, not a pickup (Tuning's
+		# MARK_PASSIVE_TAKE_IS_MARK): same contest and same Safe catch as holding
+		# A, so a 15 m kick is paid as the mark it is.
+		if Tuning.MARK_PASSIVE_TAKE_IS_MARK and ball.is_airborne() and ball.is_kick_flight() \
+				and not _mark_attempt_blocked(ball) and _wins_mark_contest(ball, Tuning.Action.MARK_SAFE):
+			_complete_mark(ball, Tuning.Action.MARK_SAFE)
+			return
 		_note_gather(ball)
 		_complete_gather(ball)
 		return
@@ -4080,6 +4090,8 @@ func _apply_stand_the_mark(spot := Vector3.INF) -> void:
 ## full free kick) get the same retreat for free, with nothing extra
 ## needed at any of those call sites.
 func _apply_retreat_freeze(duration: float) -> void:
+	if Tuning.PROTECTED_ZONE:
+		return   # the zone (_apply_protected_zone) replaces the freeze
 	for other in SpatialQuery.opponents_within(self, Tuning.FREE_KICK_RETREAT_DISTANCE):
 		other.stand_the_mark(duration)
 		if other not in _frozen_opponents:
@@ -4688,6 +4700,93 @@ func _end_mark_retreat() -> void:
 	_mark_retreat_dir = Vector3.ZERO
 
 
+## Sprint away from the mark to play on (Tuning's MARK_RETREAT_CANCEL_STICK): the
+## walk-back ends where he stands, his momentum untouched, and the mark is
+## given up exactly as disposing would give it up (protection, the man on the
+## mark, the protected zone, a lined-up set shot). Human only: the AI plays on by
+## kicking or handballing, which already clears all of it.
+func _try_cancel_mark_retreat() -> bool:
+	if not (_brain is HumanBrain) or not is_carrying() or _stun_timer > 0.0:
+		return false
+	if _brain.gait() <= Tuning.GAIT_JOG + 0.02 \
+			or _brain.wish_direction(self).length() < Tuning.MARK_RETREAT_CANCEL_STICK:
+		return false
+	_end_mark_retreat()
+	_cancel_goal_set_shot()
+	_charging = false
+	_kick_charge = 0.0
+	_legal_mark_set_shot = false
+	_protected_timer = 0.0
+	_release_frozen_opponents()
+	return true
+
+
+## The protected zone (Tuning's PROTECTED_ZONE): the player holding the ball under
+## mark/free-kick protection, or null. One scan a physics frame, shared by every
+## player, rather than one each.
+static var _zone_frame := -1
+static var _zone_holder: PlayerController = null
+
+
+static func _protected_holder() -> PlayerController:
+	var frame := Engine.get_physics_frames()
+	if frame == _zone_frame:
+		return _zone_holder if is_instance_valid(_zone_holder) else null
+	_zone_frame = frame
+	_zone_holder = null
+	for other in PlayerRegistry.all():
+		if is_instance_valid(other) and other._protected_timer > 0.0 and other.is_carrying():
+			_zone_holder = other
+			break
+	return _zone_holder
+
+
+## Whether `point` is in the protected zone around `holder`: within
+## PROTECTED_ZONE_PERSONAL of him, or behind him (away from the goal he attacks)
+## within PROTECTED_ZONE_BEHIND. Flat. Public for the AI and the checks.
+func in_protected_zone(point: Vector3, margin := 0.0) -> bool:
+	var rel := Vector3(point.x - global_position.x, 0.0, point.z - global_position.z)
+	var dist := rel.length()
+	if dist <= Tuning.PROTECTED_ZONE_PERSONAL + margin:
+		return true
+	return dist <= Tuning.PROTECTED_ZONE_BEHIND + margin \
+		and rel.dot(line_of_the_mark(global_position)) > 0.0
+
+
+## Keeps everyone but the kicker and the man on the mark out of the zone: inside
+## it they're walked out radially at PROTECTED_ZONE_PUSH_SPEED, at its edge the
+## part of their run that goes in is taken off. Nothing else about their
+## movement is touched, so a player outside it, the human's included, moves freely
+## and a player inside can still turn and act. Skipped for anyone whose body
+## something else owns (a ragdoll, a tackle hold, a dive).
+func _apply_protected_zone(delta: float) -> void:
+	if not Tuning.PROTECTED_ZONE or is_carrying():
+		return
+	var holder := PlayerController._protected_holder()
+	if holder == null or holder == self or _frozen_anchor.is_finite() \
+			or is_ragdolled() or not _shove_free():
+		return
+	var rel := Vector3(global_position.x - holder.global_position.x, 0.0,
+		global_position.z - holder.global_position.z)
+	var dist := rel.length()
+	var out := rel / dist if dist > 0.01 else holder.line_of_the_mark(holder.global_position)
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if holder.in_protected_zone(global_position):
+		# Out the nearest way: straight away from him, or, behind him, sideways
+		# off the line of the mark when that is the shorter way clear.
+		# Set outright every tick, not eased: locomotion rebuilds the velocity
+		# from the stick each tick, so an eased push never gets ahead of it.
+		var along_out := flat.dot(out)
+		flat += out * (maxf(along_out, Tuning.PROTECTED_ZONE_PUSH_SPEED) - along_out)
+	elif holder.in_protected_zone(global_position + flat * delta, 0.0) and flat.dot(out) < 0.0:
+		flat -= out * flat.dot(out)   # at the edge: no further in
+	else:
+		return
+	velocity.x = flat.x
+	velocity.z = flat.z
+	_speed = flat.length()
+
+
 func is_retreating_from_mark() -> bool:
 	return _mark_retreat_remaining > 0.0
 
@@ -4878,7 +4977,8 @@ func _mark_contest_read(ball: Ball, tier: Tuning.Action) -> Dictionary:
 	var hands_height := hands.y + _catch_point.position.y * (stature - 1.0)
 	var read := MarkContest.inputs(mark_timing_offset(ball, tier), ideal, ok,
 		to_ball.length(), hands_height, body_mass, closing)
-	read["rating"] = MarkContest.rating(read)
+	read["rating"] = MarkContest.rating(read,
+		Tuning.MARK_SAFE_CONTEST_BIAS if tier == Tuning.Action.MARK_SAFE else 0.0)
 	return read
 
 
@@ -5936,8 +6036,38 @@ func _launch_from(origin: Vector3, horizontal_dir: Vector3, elevation_deg: float
 func _kick_parameters(charge: float, carry_momentum := true) -> Dictionary:
 	var elevation_deg := lerpf(Tuning.KICK_MIN_ANGLE, Tuning.KICK_MAX_ANGLE, charge)
 	var speed_out := lerpf(Tuning.KICK_MIN_SPEED, Tuning.KICK_MAX_SPEED, charge) * kick_power_scale
-	return _launch_from(_boot_point.global_position, _yaw_direction(_kick_aim_yaw),
+	var aim_yaw := _kick_aim_yaw
+	var goal := _goal_aim(aim_yaw)
+	if not goal.is_empty():
+		aim_yaw = float(goal.yaw)
+	return _launch_from(_boot_point.global_position, _yaw_direction(aim_yaw),
 		elevation_deg, speed_out, carry_momentum)
+
+
+## The goal-aim assist (Tuning's KICK_GOAL_AIM_ASSIST), or {} when the aim isn't a
+## shot at goal. A human's aim line that crosses the goal line between the posts
+## (plus KICK_GOAL_AIM_MARGIN each side) is drawn toward the centre of the goal by
+## KICK_GOAL_AIM_PULL, more when the body is square-on to the aim (a kicker
+## facing up or down the ground who has swung the stick round to goals). Returns
+## the pulled yaw. Read by _kick_parameters, so the aiming line and the kick
+## agree, and by _apply_kick_accuracy, which cuts the random error for it.
+func _goal_aim(aim_yaw: float) -> Dictionary:
+	if not Tuning.KICK_GOAL_AIM_ASSIST or not (_brain is HumanBrain) or _hip_fire_kick:
+		return {}
+	var attack_x := 1.0 if team == Tuning.Team.HOME else -1.0
+	var to_goal := Vector3(attack_x * Tuning.FIELD_HALF_LENGTH, 0.0, 0.0) - _boot_point.global_position
+	to_goal.y = 0.0
+	var dist := to_goal.length()
+	if dist < Tuning.KICK_GOAL_AIM_MIN_DISTANCE:
+		return {}
+	var centre_yaw := atan2(-to_goal.x, -to_goal.z)
+	var half := atan2(Tuning.GOAL_POST_SEPARATION * 0.5 + Tuning.KICK_GOAL_AIM_MARGIN, dist)
+	var off := angle_difference(centre_yaw, aim_yaw)
+	if absf(off) > half:
+		return {}
+	var side_on := clampf(rad_to_deg(absf(angle_difference(_facing_yaw, aim_yaw))) / 90.0, 0.0, 1.0)
+	var pull := lerpf(Tuning.KICK_GOAL_AIM_PULL, Tuning.KICK_GOAL_AIM_PULL_SIDE_ON, side_on)
+	return {"yaw": centre_yaw + off * (1.0 - pull)}
 
 
 ## Rotates the whole resultant launch vector (aim + carried momentum
@@ -5964,6 +6094,8 @@ func _apply_spread(launch: Dictionary, right: Vector3, spread_deg: float) -> Dic
 func _apply_kick_accuracy(launch: Dictionary, right: Vector3) -> Dictionary:
 	var spread_deg := Tuning.KICK_ACCURACY_MAX_SPREAD_DEG \
 		* (1.0 - clampf(kick_accuracy, 0.0, 1.0))
+	if not _goal_aim(_kick_aim_yaw).is_empty():
+		spread_deg *= Tuning.KICK_GOAL_SPREAD_SCALE
 	return _apply_spread(launch, right, spread_deg)
 
 

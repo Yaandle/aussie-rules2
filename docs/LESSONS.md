@@ -86,6 +86,16 @@ change should fit them.
   kick crosses an arm's reach in about 0.1 s and then hits the chest, so
   the Running tap opens a catch window like the Aggressive leap's. Probe
   marks with presses off the cue, not just on it.
+- **A kick that reaches you is a take, and a take of a live 15 m kick is a mark.**
+  `_try_gather` (the walk-over pickup) used to take an airborne kick without
+  asking, so a catch with A not quite on time was a plain pickup and no mark
+  (`MARK_PASSIVE_TAKE_IS_MARK` routes it through the Safe contest). A is the
+  conservative tier: `MARK_SAFE_CONTEST_BIAS` gives it the edge in a pack.
+- **A mark's protected zone replaces the 10 m freeze.** `_apply_protected_zone`
+  walks anyone but the kicker and the man on the mark out of the semicircle
+  behind the kicker and 5 m round him. Set the velocity outright: locomotion
+  rebuilds it from the stick every tick, so an eased push never wins. Freezing
+  the crowd locked the human's own player. `mark_stoppage_check` pins it.
 - **The ruckmen can't mark the throw-up.** `_mark_attempt_blocked` blocks
   anyone in a live ruck contest. When Safe reach grew, an AI ruckman
   holding A caught the umpire's toss and the stoppage looped.
