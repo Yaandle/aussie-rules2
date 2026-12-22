@@ -1,0 +1,705 @@
+[
+ {
+  "id": "l01",
+  "situation": "lunge_12-11133_16",
+  "description": "Home #18 wraps up Away #8",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "16_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #18",
+   "Away #8"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l02",
+  "situation": "lunge_12-11133_17",
+  "description": "Home #10 wraps up Away #18",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "17_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #10",
+   "Away #18"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l03",
+  "situation": "lunge_12-11133_21",
+  "description": "Home #1 wraps up Away #1",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "21_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #1"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l04",
+  "situation": "lunge_12-11133_22",
+  "description": "Home #1 wraps up Away #4",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "22_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #4"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l05",
+  "situation": "lunge_12-13155_19",
+  "description": "Home #1 wraps up Away #10",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "19_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #10"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l06",
+  "situation": "lunge_12-13155_23",
+  "description": "Home #1 wraps up Away #2",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "23_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #2"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l07",
+  "situation": "lunge_12-13155_25",
+  "description": "Home #15 wraps up Away #8",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "25_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #15",
+   "Away #8"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l08",
+  "situation": "lunge_12-13155_26",
+  "description": "Home #1 wraps up Away #1",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "26_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #1"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l09",
+  "situation": "lunge_12-15114_10",
+  "description": "Home #1 wraps up Away #3",
+  "match": "2026-12-15_114129_Home-v-Away",
+  "replay": "10_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #3"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l10",
+  "situation": "lunge_12-15114_11",
+  "description": "Home #1 wraps up Away #3",
+  "match": "2026-12-15_114129_Home-v-Away",
+  "replay": "11_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #3"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l11",
+  "situation": "lunge_12-15114_14",
+  "description": "Home #7 wraps up Away #16",
+  "match": "2026-12-15_114129_Home-v-Away",
+  "replay": "14_tackle.replay",
+  "from": 31,
+  "to": 111,
+  "rig": "side",
+  "subject": [
+   "Home #7",
+   "Away #16"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l12",
+  "situation": "lunge_12-15114_15",
+  "description": "Home #1 wraps up Away #3",
+  "match": "2026-12-15_114129_Home-v-Away",
+  "replay": "15_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #3"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l13",
+  "situation": "lunge_12-15114_16",
+  "description": "Home #11 wraps up Away #9",
+  "match": "2026-12-15_114129_Home-v-Away",
+  "replay": "16_tackle.replay",
+  "from": 48,
+  "to": 128,
+  "rig": "side",
+  "subject": [
+   "Home #11",
+   "Away #9"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l14",
+  "situation": "lunge_12-15114_18",
+  "description": "Home #1 wraps up Away #3",
+  "match": "2026-12-15_114129_Home-v-Away",
+  "replay": "18_tackle.replay",
+  "from": 36,
+  "to": 116,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #3"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l15",
+  "situation": "lunge_12-15114_19",
+  "description": "Home #1 wraps up Away #3",
+  "match": "2026-12-15_114129_Home-v-Away",
+  "replay": "19_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #3"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l16",
+  "situation": "lunge_12-15114_21",
+  "description": "Home #1 wraps up Away #3",
+  "match": "2026-12-15_114129_Home-v-Away",
+  "replay": "21_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #3"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l17",
+  "situation": "lunge_12-17074_19",
+  "description": "Home #1 wraps up Away #1",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "19_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #1"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l18",
+  "situation": "lunge_12-17074_20",
+  "description": "Home #1 wraps up Away #9",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "20_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #9"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l19",
+  "situation": "lunge_12-17074_21",
+  "description": "Home #1 wraps up Away #2",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "21_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #2"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l20",
+  "situation": "lunge_12-17074_22",
+  "description": "Home #17 wraps up Away #3",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "22_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #17",
+   "Away #3"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l21",
+  "situation": "lunge_12-17074_23",
+  "description": "Home #4 wraps up Away #4",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "23_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #4",
+   "Away #4"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l22",
+  "situation": "lunge_12-17074_24",
+  "description": "Home #4 wraps up Away #13",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "24_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #4",
+   "Away #13"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l23",
+  "situation": "lunge_12-17074_25",
+  "description": "Home #1 wraps up Away #2",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "25_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #2"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l24",
+  "situation": "lunge_12-17074_26",
+  "description": "Home #1 wraps up Away #2",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "26_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #2"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l25",
+  "situation": "lunge_12-17074_27",
+  "description": "Home #10 wraps up Away #15",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "27_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #10",
+   "Away #15"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l26",
+  "situation": "lunge_12-17074_28",
+  "description": "Home #1 wraps up Away #2",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "28_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #2"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l27",
+  "situation": "lunge_12-17074_29",
+  "description": "Home #11 wraps up Away #9",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "29_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #11",
+   "Away #9"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l28",
+  "situation": "lunge_12-17194_21",
+  "description": "Home #1 wraps up Away #1",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "21_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #1"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l29",
+  "situation": "lunge_12-17194_22",
+  "description": "Home #5 wraps up Away #16",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "22_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #5",
+   "Away #16"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l30",
+  "situation": "lunge_12-17194_23",
+  "description": "Home #13 wraps up Away #8",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "23_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #13",
+   "Away #8"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l31",
+  "situation": "lunge_12-17194_24",
+  "description": "Home #1 wraps up Away #2",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "24_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #2"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l32",
+  "situation": "lunge_12-17194_26",
+  "description": "Home #7 wraps up Away #18",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "26_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #7",
+   "Away #18"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l33",
+  "situation": "lunge_12-17194_27",
+  "description": "Home #1 wraps up Away #3",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "27_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #3"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l34",
+  "situation": "lunge_12-17194_28",
+  "description": "Home #1 wraps up Away #2",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "28_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #2"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l35",
+  "situation": "lunge_12-17194_29",
+  "description": "Home #1 wraps up Away #1",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "29_tackle.replay",
+  "from": 50,
+  "to": 130,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #1"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l36",
+  "situation": "lunge_12-17194_30",
+  "description": "Home #1 wraps up Away #2",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "30_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #2"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ },
+ {
+  "id": "l37",
+  "situation": "lunge_12-17194_32",
+  "description": "Home #1 wraps up Away #3",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "32_tackle.replay",
+  "from": 49,
+  "to": 129,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #3"
+  ],
+  "field": "oval1",
+  "fov": 24,
+  "frac": 0.35,
+  "side": 1.0,
+  "height": 1.5
+ }
+]

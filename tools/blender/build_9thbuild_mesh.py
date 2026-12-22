@@ -252,9 +252,9 @@ MID = ("mid", (1.705, 1.712, 1.728), 0.216, 0.142, 0.140, -0.002, 2.9, "jersey")
 ## The shoulder's top (the armhole's top edge runs along columns 4-8: the
 ## strap) and the collar (the neck opening's edge, a V at the front).
 SHOULDER_TOP = [
-	(0.000, -0.128, 1.722), (0.052, -0.126, 1.730), (0.098, -0.118, 1.744), (0.136, -0.100, 1.758),
-	(0.168, -0.062, 1.776), (0.178, -0.032, 1.792), (0.181, 0.000, 1.798), (0.178, 0.032, 1.794),
-	(0.170, 0.060, 1.784), (0.138, 0.100, 1.790), (0.098, 0.120, 1.796), (0.050, 0.130, 1.800),
+	(0.000, -0.128, 1.722), (0.052, -0.126, 1.732), (0.098, -0.118, 1.750), (0.136, -0.100, 1.768),
+	(0.168, -0.062, 1.780), (0.178, -0.032, 1.790), (0.181, 0.000, 1.794), (0.178, 0.032, 1.792),
+	(0.170, 0.060, 1.790), (0.138, 0.100, 1.804), (0.098, 0.120, 1.812), (0.050, 0.130, 1.814),
 	(0.000, 0.132, 1.800),
 ]
 COLLAR = [
@@ -271,37 +271,43 @@ BINDING_UP = 0.004
 ## first ring's front is the skin inside the V. Row names are for the
 ## sculpt pass and the face features.
 NECK = [
-	("neck_base", (1.790, 1.858, 1.856), 0.090, 0.080, 0.088, -0.002, 2.4),
-	("neck_mid", (1.862, 1.882, 1.882), 0.076, 0.071, 0.078, -0.008, 2.2),
+	("neck_base", (1.790, 1.858, 1.856), 0.101, 0.086, 0.094, -0.002, 2.4),
+	("neck_mid", (1.862, 1.882, 1.882), 0.084, 0.076, 0.083, -0.008, 2.2),
 ]
 HEAD = [
-	("throat", (1.898, 1.905, 1.905), 0.073, 0.054, 0.076, -0.014, 2.1),
-	("jaw", (1.884, 1.928, 1.930), 0.081, 0.094, 0.085, -0.004, 2.5),
-	("chin", (1.912, 1.950, 1.960), 0.085, 0.100, 0.094, -0.002, 2.4),
-	("mouth", (1.940, 1.958, 1.990), 0.087, 0.103, 0.103, 0.0, 2.3),
-	("lip", (1.962, 1.974, 2.016), 0.089, 0.105, 0.110, 0.002, 2.3),
-	("nose_base", (1.978, 1.988, 2.034), 0.092, 0.103, 0.115, 0.004, 2.3),
-	("nose", (1.998, 2.006, 2.052), 0.094, 0.100, 0.118, 0.006, 2.3),
-	("eye_low", (2.018, 2.024, 2.066), 0.096, 0.097, 0.122, 0.008, 2.3),
-	("eye", (2.032, 2.038, 2.078), 0.097, 0.098, 0.124, 0.008, 2.3),
-	("brow", (2.056, 2.062, 2.096), 0.097, 0.104, 0.124, 0.008, 2.3),
-	("forehead", (2.090, 2.094, 2.122), 0.094, 0.100, 0.120, 0.008, 2.3),
-	("crown_low", (2.120, 2.122, 2.140), 0.086, 0.088, 0.110, 0.010, 2.3),
-	("crown", (2.142, 2.143, 2.153), 0.067, 0.066, 0.084, 0.012, 2.3),
-	("crown_top", (2.157, 2.157, 2.162), 0.039, 0.038, 0.049, 0.012, 2.2),
+	("throat", (1.898, 1.905, 1.905), 0.074, 0.054, 0.076, -0.014, 2.1),
+	("jaw", (1.884, 1.928, 1.930), 0.070, 0.092, 0.087, -0.004, 2.5),
+	("chin", (1.912, 1.950, 1.960), 0.076, 0.100, 0.096, -0.002, 2.4),
+	("mouth", (1.940, 1.958, 1.990), 0.088, 0.100, 0.104, 0.0, 2.3),
+	("lip", (1.962, 1.974, 2.016), 0.093, 0.103, 0.111, 0.002, 2.3),
+	("nose_base", (1.978, 1.988, 2.034), 0.099, 0.104, 0.116, 0.004, 2.3),
+	("nose", (1.998, 2.006, 2.052), 0.104, 0.101, 0.119, 0.006, 2.3),
+	("eye_low", (2.018, 2.024, 2.066), 0.109, 0.097, 0.123, 0.008, 2.3),
+	("eye", (2.032, 2.038, 2.078), 0.109, 0.094, 0.125, 0.008, 2.3),
+	("brow", (2.056, 2.062, 2.096), 0.108, 0.106, 0.125, 0.008, 2.3),
+	("forehead", (2.090, 2.094, 2.122), 0.104, 0.098, 0.121, 0.008, 2.3),
+	("crown_low", (2.120, 2.122, 2.140), 0.095, 0.088, 0.111, 0.010, 2.3),
+	("crown", (2.142, 2.143, 2.153), 0.074, 0.066, 0.085, 0.012, 2.3),
+	("crown_top", (2.157, 2.157, 2.162), 0.043, 0.038, 0.050, 0.012, 2.2),
 ]
 HEAD_TOP = (0.0, 0.012, 2.164)
 
 ## Face features: (row, column) -> push (m) along the ring's outward
 ## direction (+ out, - in), and forward (-Y) pushes for the nose.
 FACE_OUT = {
-	("brow", 1): 0.006, ("brow", 2): 0.009, ("brow", 3): 0.010, ("brow", 4): 0.008, ("brow", 5): 0.004,
-	("eye", 2): -0.007, ("eye", 3): -0.009, ("eye", 4): -0.006,
-	("eye_low", 2): -0.004, ("eye_low", 3): -0.005, ("eye_low", 4): -0.002,
-	("eye_low", 5): 0.004, ("eye_low", 6): 0.003,                          # cheekbones
-	("nose", 4): 0.002, ("nose", 5): 0.004, ("nose", 6): 0.002,
-	("jaw", 6): 0.006, ("jaw", 7): 0.008, ("jaw", 8): 0.004,             # the jaw's angle
-	("chin", 1): 0.003, ("chin", 0): 0.004,
+	# brow ridge (heavy, the reference's straight dark brow) over deep sockets
+	("brow", 0): 0.004, ("brow", 1): 0.008, ("brow", 2): 0.013, ("brow", 3): 0.014, ("brow", 4): 0.010, ("brow", 5): 0.005,
+	("eye", 1): -0.003, ("eye", 2): -0.011, ("eye", 3): -0.013, ("eye", 4): -0.009, ("eye", 5): -0.002,
+	("eye_low", 1): -0.001, ("eye_low", 2): -0.005, ("eye_low", 3): -0.005, ("eye_low", 4): 0.002,
+	("eye_low", 5): 0.008, ("eye_low", 6): 0.006,                          # cheekbones
+	("nose", 3): 0.002, ("nose", 4): 0.004, ("nose", 5): 0.008, ("nose", 6): 0.004,
+	("nose_base", 3): -0.003, ("nose_base", 4): -0.001, ("nose_base", 5): 0.003,
+	# lips full, the groove under the lower lip, a cleft-less strong chin
+	("lip", 0): 0.0,
+	("mouth", 0): 0.0,
+	("chin", 0): 0.003, ("chin", 1): 0.003,
+	("jaw", 6): 0.004, ("jaw", 7): 0.005,             # the jaw's angle
+	("forehead", 2): 0.002, ("forehead", 3): 0.002,
 }
 ## The nose: (row, column) -> forward push (m) beyond the face.
 NOSE = {
@@ -309,9 +315,9 @@ NOSE = {
 	("eye", 0): 0.010, ("eye", 1): 0.006,
 	("eye_low", 0): 0.018, ("eye_low", 1): 0.010,
 	("nose", 0): 0.028, ("nose", 1): 0.016, ("nose", 2): 0.004,
-	("nose_base", 0): 0.024, ("nose_base", 1): 0.018, ("nose_base", 2): 0.008,
-	("lip", 0): 0.004, ("lip", 1): 0.002,
-	("mouth", 0): 0.002,
+	("nose_base", 0): 0.026, ("nose_base", 1): 0.019, ("nose_base", 2): 0.008,
+	("lip", 0): 0.002, ("lip", 1): 0.001,
+	("mouth", 0): 0.001,
 }
 
 
@@ -497,6 +503,8 @@ BOOT = [
 	(90, (-0.285, 0.028), 0.012, 0.026, 0.027, 0.026, 2.2),
 ]
 BOOT_TIP = (-0.297, 0.026)
+## How far the lace strip stands off the instep.
+LACE_LIFT = 0.006
 ## The sole stands this far out from the upper and up this high. Were
 ## 0.004 and 0.020 until the 2026-12-18 review: the boot read as a slipper,
 ## where the reference's has a thick sole edge and studs that show.
@@ -584,9 +592,15 @@ def build_leg_and_boot(P, J, crotch_ring):
 		row = []
 		for phi in phis:
 			p = limb_point(c, f, o, phi, rf, rb, ro, ri, n)
-			# The kneecap: a small forward block on the knee ring.
-			if abs(z - knee_z) < 0.012 and abs(angdiff(phi, 0.0)) < 40:
-				p = p + f * 0.004
+			# The kneecap: a rounded block on the knee, with the tendon
+			# above it and the tibial tuberosity below (the reference's
+			# knees are the sharpest-drawn thing on the legs).
+			dphi = abs(angdiff(phi, 0.0))
+			if dphi < 45:
+				cap = math.exp(-(((z - knee_z) / 0.020) ** 2)) * (1.0 - (dphi / 45.0) ** 2)
+				p = p + f * 0.011 * cap
+				if dphi < 20:
+					p = p + f * 0.004 * math.exp(-(((z - (knee_z - 0.05)) / 0.016) ** 2))
 			# The shin's flat front below the knee.
 			if z < knee_z - 0.03 and z > 0.40 and abs(angdiff(phi, 0.0)) < 25:
 				p = p - f * 0.004
@@ -621,6 +635,18 @@ def build_leg_and_boot(P, J, crotch_ring):
 	P.strip(prev, boot_rings[0], "boot")
 	for a, b in zip(boot_rings, boot_rings[1:]):
 		P.strip(a, b, "boot")
+	# Laces: a raised strip of grey (the studs' slot) up the instep, the
+	# reference's laced boot. Columns -1, 0, +1 of the instep rings 2-5.
+	lace_v = set()
+	for r in (2, 3, 4, 5):
+		for col in (LEG_SIDES - 1, 0, 1):
+			vi = boot_rings[r][col]
+			lace_v.add(vi)
+			c_r = Vector((ank.x, P.co[vi].y, P.co[vi].z))
+			P.co[vi] = P.co[vi] + Vector((0.0, 0.0, LACE_LIFT if col == 0 else LACE_LIFT * 0.4))
+	for k, (idx, slot) in enumerate(P.faces):
+		if slot == "boot" and all(i in lace_v for i in idx):
+			P.faces[k] = (idx, "studs")
 	tip = P.v(Vector((ank.x, BOOT_TIP[0], BOOT_TIP[1])), {"foot.l": 1.0}, "boot")
 	last = boot_rings[-1]
 	for i in range(LEG_SIDES):
@@ -661,7 +687,7 @@ ARM = [
 	(0.300, 0.054, 0.056, 0.058, 0.054, 2.0),     # above the elbow
 	(0.345, 0.049, 0.057, 0.055, 0.050, 2.0),     # elbow (olecranon behind)
 	(0.380, 0.058, 0.055, 0.062, 0.056, 2.0),     # below the elbow
-	(0.425, 0.060, 0.054, 0.064, 0.056, 2.0),     # forearm
+	(0.425, 0.062, 0.056, 0.067, 0.058, 2.0),     # forearm
 	(0.490, 0.050, 0.046, 0.052, 0.046, 2.0),
 	(0.555, 0.038, 0.036, 0.038, 0.034, 2.0),
 	(0.598, 0.031, 0.029, 0.030, 0.027, 2.2),     # wrist
@@ -894,10 +920,10 @@ def add_patch(P, centre, half_w, half_h, slot, normal_y=-1.0, segments=8, bulge=
 ## The eyes, irises and brows were a size smaller until the 2026-12-18
 ## review: at game distance the face read as blank beside the reference's
 ## dark eyes and heavy brows.
-EYE = (0.034, 2.034)          # centre (x, z)
+EYE = (0.036, 2.034)          # centre (x, z)
 EYE_SIZE = (0.0170, 0.0072)
 IRIS_SIZE = (0.0074, 0.0064)
-BROW = (0.036, 2.055, 0.021, 0.0062)
+BROW = (0.038, 2.055, 0.022, 0.0062)
 MOUTH = (0.0, 1.945, 0.022, 0.0030)
 
 
@@ -921,7 +947,7 @@ def build_face(P):
 def build_ear(P):
 	"""A C-shaped ear: a short loft of an elongated ring, tilted back."""
 	W = {"head": 1.0}
-	c = Vector((0.092, 0.020, 2.008))
+	c = Vector((0.099, 0.020, 2.008))
 	rows = []
 	for k, (dx, s) in enumerate(((-0.006, 0.80), (0.006, 1.0), (0.012, 0.85))):
 		row = []
@@ -948,9 +974,9 @@ def build_ear(P):
 
 ## The hairline: (column angle, z) round the head; the hair covers the
 ## head above it. Thickness on top, less at the sides and back.
-HAIRLINE = [(0, 2.088), (20, 2.090), (40, 2.080), (55, 2.062), (68, 2.040), (88, 2.030),
-	(110, 2.025), (132, 1.990), (152, 1.962), (180, 1.952)]
-HAIR_TOP = 0.024
+HAIRLINE = [(0, 2.101), (14, 2.101), (27, 2.092), (40, 2.082), (52, 2.066), (62, 2.040), (72, 2.012),
+	(88, 2.012), (110, 2.000), (132, 1.978), (152, 1.958), (180, 1.950)]
+HAIR_TOP = 0.028
 HAIR_SIDE = 0.006
 
 
@@ -988,7 +1014,7 @@ def build_hair(H, P, trunk):
 					thick += 0.006 * ((c + k) % 2) * ramp(p.z, 2.10, 2.15)
 				# The front lifts a little (the quiff), up rather than out.
 				if c <= 4 and p.z > 2.10:
-					thick += 0.008 * ramp(p.z, 2.10, 2.14)
+					thick += 0.014 * ramp(p.z, 2.09, 2.14)
 			q = p + out * thick
 			if c in (0, len(idx[k]) - 1):
 				q.x = 0.0

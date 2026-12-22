@@ -76,6 +76,14 @@ func wants_tackle() -> bool:
 	return false
 
 
+## Whether the tackle button (B) is the hip-and-shoulder bump rather than the
+## Slide for this brain (Tuning.B_BUTTON_BUMP; PlayerController
+## _update_slide_dive). A human's only: the AI's wants_tackle() stays its
+## Slide, so all-AI matches don't change.
+func tackle_button_bumps() -> bool:
+	return false
+
+
 ## Edge-triggered: true for the one frame a Lunge tackle should be attempted
 ## (Q/X tap, not carrying) — see PlayerController._try_lunge_tackle. Shares
 ## its physical binding with wants_handball()/wants_mark_running()/

@@ -11,7 +11,11 @@ extends CanvasLayer
 ## resets MatchState between full_game.gd's _finish_match() and this
 ## screen loading, so there's nothing to lose crossing the scene swap.
 ## No replay/rematch wiring; the only action is returning to the main
-## menu.
+## menu — and, when MatchRecorder kept the match (Full Game, see its header),
+## EXPORT MATCH DATA and OPEN FOLDER above it: three selectable rows, up/down
+## (D-pad, stick, arrows) to move and A / Enter to press, or a click. The match
+## was already auto-saved at full time; Export saves it again and the line
+## under the rows shows the full path of the file.
 ##
 ## RetroWindow shell + a real selectable/hover RETURN TO MENU row + a
 ## DeviceHintBar, matching this screen's siblings (settings/pause/remap/
@@ -46,6 +50,11 @@ const STATS_AWAY_X := CARD_WIDTH - 64.0 - STATS_COLUMN_WIDTH
 
 const BUTTON_HEIGHT := 56.0
 const BUTTON_GAP := 28.0
+const ROW_GAP := 8.0
+## With the export rows the card has three rows and must still fit 720 px.
+const COMPACT_ROW_HEIGHT := 44.0
+## Room for the saved-path line under the rows (up to two wrapped lines).
+const STATUS_HEIGHT := 40.0
 const HINT_GAP := 16.0
 const HINT_HEIGHT := 24.0
 const CARD_BOTTOM_MARGIN := 32.0
@@ -56,14 +65,21 @@ const INPUT_GRACE := CareerMatchEndScreen.INPUT_GRACE
 
 var _busy := false
 var _elapsed := 0.0
-var _button_panel: Panel
-var _button_label: Label
+## One entry per selectable row: {panel, label, action}. Return is last.
+var _rows: Array[Dictionary] = []
+var _selected := 0
+var _status_label: Label
+var _awaiting_export := false
 
 
 func _ready() -> void:
+	var export_rows := 2 if MatchRecorder.has_match() else 0
 	var stats_bottom := STATS_TOP + STATS_HEADER_HEIGHT + STAT_ROWS.size() * STATS_ROW_HEIGHT
 	var button_top := stats_bottom + BUTTON_GAP
-	var hint_top := button_top + BUTTON_HEIGHT + HINT_GAP
+	var row_height := COMPACT_ROW_HEIGHT if export_rows > 0 else BUTTON_HEIGHT
+	var rows_bottom := button_top + (export_rows + 1) * row_height + export_rows * ROW_GAP
+	var status_top := rows_bottom + ROW_GAP
+	var hint_top := status_top + (STATUS_HEIGHT if export_rows > 0 else 0.0) + HINT_GAP
 	var card_height := hint_top + HINT_HEIGHT + CARD_BOTTOM_MARGIN
 
 	var root := Control.new()
@@ -71,7 +87,7 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	root.add_child(SoftBrutalist.backdrop())
+	root.add_child(_build_broll())
 
 	# RetroWindow shell — this screen was the one sibling left on a plain
 	# SoftBrutalist card instead of the "windowed retro console" shell
@@ -109,45 +125,120 @@ func _ready() -> void:
 
 	_build_stats(card)
 
-	# A real selectable row, not a button permanently stuck in its own
-	# "hover" StyleBox regardless of actual hover state (the bug this
-	# replaces) — shown selected by default since it's the only control on
-	# the screen, same "nothing else to lose focus to" reasoning
-	# pause_screen.gd's single-row case would also apply if it only had one
-	# row. Mouse hover and a click both still work; so does Enter/pause/A
-	# globally via _unhandled_input below.
-	_button_panel = Panel.new()
-	_button_panel.add_theme_stylebox_override(&"panel", RetroWindow.row_style(true))
-	_button_panel.position = Vector2(32.0, button_top)
-	_button_panel.size = Vector2(CARD_WIDTH - 64.0, BUTTON_HEIGHT)
-	_button_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_button_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_button_panel.gui_input.connect(_on_button_gui_input)
-	card.add_child(_button_panel)
+	# Real selectable rows, not buttons permanently stuck in their own "hover"
+	# StyleBox regardless of actual hover state (the bug this replaced). Return
+	# is selected by default, so Enter / A still leaves as it always did.
+	var specs: Array[Dictionary] = []
+	if export_rows > 0:
+		specs.append({"text": "EXPORT MATCH DATA", "action": _export})
+		specs.append({"text": "OPEN FOLDER", "action": _open_folder})
+	specs.append({"text": "RETURN TO MENU", "action": _return_to_menu})
+	for i in specs.size():
+		_rows.append(_build_row(card, specs[i], button_top + float(i) * (row_height + ROW_GAP), row_height, i))
+	_selected = _rows.size() - 1
+	_refresh_rows()
 
-	_button_label = SoftBrutalist.label("RETURN TO MENU", SoftBrutalist.SIZE_BODY, RetroWindow.BORDER,
-		SoftBrutalist.WEIGHT_BOLD, SoftBrutalist.TRACK_LABEL)
-	_button_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_button_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_button_panel.add_child(_button_label)
+	if export_rows > 0:
+		_status_label = SoftBrutalist.label("", SoftBrutalist.SIZE_CAPTION, SoftBrutalist.MUTED,
+			SoftBrutalist.WEIGHT_REGULAR, SoftBrutalist.TRACK_NONE)
+		_status_label.position = Vector2(32.0, status_top)
+		_status_label.size = Vector2(CARD_WIDTH - 64.0, STATUS_HEIGHT)
+		_status_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		card.add_child(_status_label)
+		_update_status()
 
 	# Control legend (hint bar).
 	var hints := DeviceHintBar.new()
 	hints.position = Vector2(32.0, hint_top)
 	card.add_child(hints)
+	var choose: Array = [{"keys": "Up / Down", "label": "Move"}] if export_rows > 0 else []
+	var choose_pad: Array = [{"keys": "D-pad", "label": "Move"}] if export_rows > 0 else []
+	hints.add_theme_constant_override(&"separation", 14)
 	hints.set_hint_sets({
-		InputManager.Device.KEYBOARD: [{"keys": "Enter / Esc", "label": "Return to menu"}]
+		InputManager.Device.KEYBOARD: choose + [{"keys": "Enter", "label": "Select"},
+			{"keys": "Esc", "label": "Menu"}]
 			+ HighlightsScreen.offer_hints(InputManager.Device.KEYBOARD),
-		InputManager.Device.GAMEPAD: [{"keys": "A / B", "label": "Return to menu"}]
+		InputManager.Device.GAMEPAD: choose_pad + [{"keys": "A", "label": "Select"},
+			{"keys": "B", "label": "Menu"}]
 			+ HighlightsScreen.offer_hints(InputManager.Device.GAMEPAD),
 	})
 
 
-func _on_button_gui_input(event: InputEvent) -> void:
+## The oval montage the main menu runs (menu_backdrop.tscn: slow camera moves
+## round the ground), under a dark grade so the card reads.
+func _build_broll() -> Control:
+	var container := SubViewportContainer.new()
+	container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	container.stretch = true
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.handle_input_locally = false
+	container.add_child(viewport)
+	viewport.add_child((load("res://scenes/ui/menu_backdrop.tscn") as PackedScene).instantiate())
+	var grade := ColorRect.new()
+	grade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grade.color = Color(0.0, 0.0, 0.0, 0.35)
+	container.add_child(grade)
+	return container
+
+
+func _build_row(card: Panel, spec: Dictionary, top: float, height: float, index: int) -> Dictionary:
+	var panel := Panel.new()
+	panel.position = Vector2(32.0, top)
+	panel.size = Vector2(CARD_WIDTH - 64.0, height)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	panel.gui_input.connect(_on_row_gui_input.bind(index))
+	panel.mouse_entered.connect(_select.bind(index))
+	card.add_child(panel)
+	var label := SoftBrutalist.label(String(spec["text"]), SoftBrutalist.SIZE_BODY, RetroWindow.BORDER,
+		SoftBrutalist.WEIGHT_BOLD, SoftBrutalist.TRACK_LABEL)
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	panel.add_child(label)
+	return {"panel": panel, "label": label, "action": spec["action"]}
+
+
+func _on_row_gui_input(event: InputEvent, index: int) -> void:
 	if event is InputEventMouseButton and event.pressed \
-			and event.button_index == MOUSE_BUTTON_LEFT:
-		_return_to_menu()
+			and event.button_index == MOUSE_BUTTON_LEFT and not _busy and _elapsed >= INPUT_GRACE:
+		_selected = index
+		_refresh_rows()
+		(_rows[index]["action"] as Callable).call()
+
+
+func _select(index: int) -> void:
+	if index != _selected:
+		_selected = index
+		_refresh_rows()
+
+
+func _refresh_rows() -> void:
+	for i in _rows.size():
+		(_rows[i]["panel"] as Panel).add_theme_stylebox_override(&"panel",
+			RetroWindow.row_style(i == _selected))
+
+
+func _export() -> void:
+	MatchRecorder.export_last()
+	_awaiting_export = true
+	_update_status()
+
+
+func _open_folder() -> void:
+	MatchRecorder.open_folder()
+
+
+func _update_status() -> void:
+	if _status_label != null:
+		_status_label.text = MatchRecorder.status_line()
+	if _awaiting_export and not MatchRecorder.is_busy():
+		_awaiting_export = false
+		ExportToast.show_on(self, "MATCH DATA EXPORTED" if MatchRecorder.last_error == OK
+			else "EXPORT FAILED")
 
 
 ## HOME/AWAY column headers over four right-aligned value rows — the same
@@ -195,6 +286,7 @@ func _build_stats(card: Panel) -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	_update_status()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -203,8 +295,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if HighlightsScreen.is_open_request(event):
 		_busy = HighlightsScreen.open_from(scene_file_path)
 		return
-	if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"pause") \
-			or event.is_action_pressed(&"ui_cancel"):
+	if event.is_action_pressed(&"ui_up"):
+		_select(maxi(_selected - 1, 0))
+	elif event.is_action_pressed(&"ui_down"):
+		_select(mini(_selected + 1, _rows.size() - 1))
+	elif event.is_action_pressed(&"ui_accept"):
+		(_rows[_selected]["action"] as Callable).call()
+	elif event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
 		_return_to_menu()
 
 

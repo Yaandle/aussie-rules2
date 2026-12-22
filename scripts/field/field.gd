@@ -101,11 +101,13 @@ const COLOUR_CANOPY_B := Color("#6C8752")
 ## menu/character/camera-preview backdrops stay the cheap generated field.
 ## Either style hides the generated turf mesh (its collision stays, on
 ## Ground), skips the generated fence and trees, and adds that style's
-## environment scene: Field 1 (CLASSIC) the park, Field 2 (OVAL_1) the bush.
+## environment scene: Field 1 (CLASSIC) the park, Field 2 (OVAL_1) the bush,
+## Field 3 (REGIONAL) the regional oval with stands.
 ## Runtime only: the editor always shows the generated field.
 @export var follow_field_style := false
 const PARK_SCENE_PATH := "res://scenes/field/park_environment.tscn"
 const OVAL1_SCENE_PATH := "res://scenes/field/oval1_environment.tscn"
+const REGIONAL_SCENE_PATH := "res://scenes/field/regional_environment.tscn"
 
 
 func _ready() -> void:
@@ -126,8 +128,12 @@ func _ready() -> void:
 ## load() rather than preload: the backdrop fields never pay for the
 ## environment glbs.
 func _apply_environment() -> void:
-	var path := OVAL1_SCENE_PATH if Settings.field_style == Settings.FieldStyle.OVAL_1 \
-		else PARK_SCENE_PATH
+	var path := PARK_SCENE_PATH
+	match Settings.field_style:
+		Settings.FieldStyle.OVAL_1:
+			path = OVAL1_SCENE_PATH
+		Settings.FieldStyle.REGIONAL:
+			path = REGIONAL_SCENE_PATH
 	build_fence = false
 	build_trees = false
 	($Ground/Turf as MeshInstance3D).visible = false

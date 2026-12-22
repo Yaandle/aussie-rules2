@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/gather_shots.gd" id="1_gather"]
+
+; Dev-only probe of a loose ball being gathered off the turf. See the script header.
+
+[node name="GatherShots" type="Node3D"]
+script = ExtResource("1_gather")

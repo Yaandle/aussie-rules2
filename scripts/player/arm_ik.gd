@@ -94,6 +94,12 @@ static func solve(skeleton: Skeleton3D, upper: int, lower: int, hand: int,
 	return elbow_now + la_rot * (la.basis.get_rotation_quaternion().inverse() * (hd.origin - la.origin))
 
 
+## Sets `bone`'s rotation to `rot` in skeleton space (its position stays).
+## Public for CatchReach, which turns the hand after the arm is placed.
+static func set_global_rotation(skeleton: Skeleton3D, bone: int, rot: Quaternion) -> void:
+	_set_global_rotation(skeleton, bone, rot)
+
+
 static func _set_global_rotation(skeleton: Skeleton3D, bone: int, rot: Quaternion) -> void:
 	var parent := skeleton.get_bone_parent(bone)
 	var parent_rot := skeleton.get_bone_global_pose(parent).basis.get_rotation_quaternion() \

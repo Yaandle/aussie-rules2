@@ -109,6 +109,16 @@ func _shots() -> Array[Dictionary]:
 			var th := deg_to_rad(lerpf(-150.0, -105.0, t))
 			var pos := Vector3(150.0 * cos(th), lerpf(108.0, 100.0, t), 128.0 * sin(th))
 			return [pos, Vector3(0.0, -6.0, 0.0), 40.0]},
+		{"name": "scoreboard", "shadow": 160.0, "path": func(t: float) -> Array:
+			# A low dolly across the ground, well inside the boundary, with the
+			# camera gently turning so the ground's scoreboard (north of centre,
+			# 82 m out, facing the pitch) slides past: the trees, fence and
+			# board shift against each other. Added 2026-12-21 for the Stage 1
+			# tackle-model video (use a 4:5 --size; the framing is for portrait).
+			var e := t * t * (3.0 - 2.0 * t)
+			var pos := Vector3(lerpf(-24.0, 24.0, e), lerpf(2.2, 2.8, e), -47.0)
+			var look := Vector3(lerpf(-9.0, 9.0, e), 4.6, -82.0)
+			return [pos, look, 30.0]},
 	]
 
 

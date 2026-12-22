@@ -265,6 +265,20 @@ var _mark_safe_planted := false
 ## A held Safe mark's one hop at a ball going over the hands (see
 ## _maybe_safe_mark_jump). Cleared once the hold ends with the feet down.
 var _mark_safe_jumped := false
+## The A-mark dive (Tuning's MARK_DIVE_*, _maybe_safe_mark_dive): the slide's
+## remaining and total seconds, its direction and launch speed, and the
+## cooldown before another. The slide owns the body while the timer runs.
+var _mark_dive_timer := 0.0
+var _mark_dive_total := 0.0
+var _mark_dive_dir := Vector3.FORWARD
+var _mark_dive_speed := 0.0
+var _mark_dive_cooldown := 0.0
+## Seconds the walk-back waits after a mark taken down on a knee or in a dive
+## (_complete_mark, _complete_dive_catch): he stays put for the clip.
+var _mark_retreat_hold := 0.0
+## Test hook: a roll in 0..1 for the knee secure instead of randf(), so a check
+## can pick "sometimes" and "not this time". -1 = roll for real.
+var knee_roll_override := -1.0
 ## Seconds left of a Running mark's catch window, opened by the tap (see
 ## _attempt_running_mark). 0 when no tap is live.
 var _running_mark_window := 0.0
@@ -313,6 +327,10 @@ var _bump_close_in_time := 0.0
 ## (Tuning's "B off the ball: the contest bump"), else null. The hit-stick
 ## dash only ever looks for carriers; this one has a man to hit.
 var _contest_bump_target: PlayerController = null
+## True while the bump dash is B's hip-and-shoulder on a carrier (Tuning's
+## "B on a carrier: the hip-and-shoulder"), and who it's going at.
+var _shoulder_bump := false
+var _shoulder_bump_target: PlayerController = null
 
 ## Seconds left before another Smother attempt can launch — see
 ## _update_smother.
@@ -437,6 +455,17 @@ var _tackle_wrap: TackleWrap = null
 ## TackleBalance.resolve's read of it (empty when it never landed) plus
 ## "slide", "held" and, for a whiff, "missed".
 var last_tackle := {}
+## The last hip-and-shoulder this player threw on a carrier, for headless
+## checks: "carrier" (floored / rattled / moved), "bumper" (ran / stumbled /
+## fell), the contact's b, b_bumper, drive and closing; or "missed".
+var last_bump := {}
+## This tick's velocity before move_and_slide took the contacts out of it.
+var _pre_slide := Vector3.ZERO
+## How hard locomotion brakes while this stun lasts (m/s^2), for a stun
+## that's a body carried on by its own momentum (a Lunge's whiff or break,
+## a burst that met nobody: Tuning.COMMITTED_STUN_BRAKE) rather than a
+## player pulling up; 0 = BRAKING. Cleared when the stun ends.
+var _stun_brake := 0.0
 
 ## The last contested mark this player's hands reached the ball in, for
 ## headless checks and the maths display: MarkContest's inputs and rating
@@ -681,6 +710,8 @@ func _physics_process(delta: float) -> void:
 
 	_gather_cooldown = _tick_down(_gather_cooldown, delta)
 	_stun_timer = _tick_down(_stun_timer, delta)
+	if _stun_timer <= 0.0:
+		_stun_brake = 0.0
 	_protected_timer = _tick_down(_protected_timer, delta)
 	_frozen_timer = _tick_down(_frozen_timer, delta)
 	if _frozen_timer <= 0.0 and _frozen_anchor.is_finite():
@@ -698,6 +729,7 @@ func _physics_process(delta: float) -> void:
 	_slide_dive_cooldown = _tick_down(_slide_dive_cooldown, delta)
 	_lunge_tap_cooldown = _tick_down(_lunge_tap_cooldown, delta)
 	_smother_dive_cooldown = _tick_down(_smother_dive_cooldown, delta)
+	_mark_dive_cooldown = _tick_down(_mark_dive_cooldown, delta)
 	_intercept_cooldown = _tick_down(_intercept_cooldown, delta)
 	_possession_held_seconds = _possession_held_seconds + delta if is_carrying() else 0.0
 	if _is_ruck_contestant:
@@ -757,12 +789,14 @@ func _physics_process(delta: float) -> void:
 	velocity.z -= _step_applied.z
 	_step_applied = Vector3.ZERO
 	_update_locomotion(delta)
+	_apply_protected_zone(delta)
 	_apply_shove(delta)
 	_apply_recovery_step(delta)
 	_update_stamina(delta)
 
 	var before := global_position
 	var pre_slide := velocity
+	_pre_slide = pre_slide
 	move_and_slide()
 	if _ragdoll != null and _ragdoll.is_reacting():
 		# An upper-body knock (take_knock): physics has the trunk, the
@@ -889,6 +923,19 @@ func _update_locomotion(delta: float) -> void:
 		_step_sling_plant(delta)
 		return
 
+	# The A-mark dive's slide owns the body the same way (_begin_safe_mark_dive):
+	# a launch along the dive direction that eases off as he goes down. Before
+	# the walk-back below so a dive that catches keeps sliding while the walk-back
+	# waits (_mark_retreat_hold) for him to get up.
+	if _mark_dive_timer > 0.0:
+		_mark_dive_timer = _tick_down(_mark_dive_timer, delta)
+		var slid := 1.0 - _mark_dive_timer / maxf(_mark_dive_total, 0.01)
+		_heading = _mark_dive_dir
+		_speed = lerpf(_mark_dive_speed, _mark_dive_speed * 0.25, slid)
+		velocity.x = _heading.x * _speed
+		velocity.z = _heading.z * _speed
+		return
+
 	# Walking back off a legal mark (Tuning.MARK_RETREAT_DISTANCE) owns the
 	# body the same way. _heading is snapped to the attacking goal once, in
 	# _begin_mark_retreat() — not touched here every frame — so the body
@@ -898,6 +945,16 @@ func _update_locomotion(delta: float) -> void:
 	# retired at the intended rate rather than by measured displacement,
 	# so being blocked by the fence or another body can't leave the
 	# retreat running forever.
+	if _mark_retreat_remaining > 0.0 and _mark_retreat_hold > 0.0:
+		# Down on a knee, or lying after a dive: he stays put for the clip, then
+		# walks back. No sprint-cancel until he's up either.
+		_mark_retreat_hold = _tick_down(_mark_retreat_hold, delta)
+		_speed = 0.0
+		velocity.x = 0.0
+		velocity.z = 0.0
+		return
+	if _mark_retreat_remaining > 0.0:
+		_try_cancel_mark_retreat()
 	if _mark_retreat_remaining > 0.0 and Tuning.MARK_RETREAT_BRAKE_OUT:
 		_step_mark_retreat(delta)
 		return
@@ -951,6 +1008,9 @@ func _update_locomotion(delta: float) -> void:
 	# just above — a committed lunge toward _bump_dash_direction, not the
 	# stick. See _update_bump/_try_bump_contact.
 	if _bump_dash_timer > 0.0:
+		if _shoulder_bump:
+			_shoulder_bump_run(delta)
+			return
 		_heading = _bump_dash_direction
 		_speed = Tuning.BUMP_DASH_SPEED
 		velocity.x = _heading.x * _speed
@@ -1196,7 +1256,8 @@ func _update_locomotion(delta: float) -> void:
 	elif not is_on_floor():
 		accel = Tuning.AIR_ACCELERATION
 	else:
-		accel = Tuning.ACCELERATION if target_speed > _speed else Tuning.BRAKING
+		accel = Tuning.ACCELERATION if target_speed > _speed \
+			else (_stun_brake if _stun_timer > 0.0 and _stun_brake > 0.0 else Tuning.BRAKING)
 	if _turn_burst_timer > 0.0 and target_speed > _speed:
 		accel *= Tuning.TURN_BURST_ACCEL_MULT
 	# Speeding up used to hold full ACCELERATION to the target and then drop to
@@ -1393,53 +1454,89 @@ func _react_to_body_contact(pre_slide: Vector3, delta: float) -> void:
 		return
 
 
+## Whether capsule contacts trade momentum for this player (Tuning's
+## CONTACT_MOMENTUM, on a model in CONTACT_MOMENTUM_MODELS).
+func _has_contact_momentum() -> bool:
+	return Tuning.CONTACT_MOMENTUM and _animation != null \
+		and Tuning.CONTACT_MOMENTUM_MODELS.has(_animation.model_key())
+
+
 ## Two capsules meeting hard trade momentum (Tuning's "Contact momentum"):
 ## move_and_slide has just taken all of `pre_slide` that went into the other
 ## player out of this one, as if they were a wall. Along the line between
 ## them the contact is perfectly inelastic: the pair leaves at
 ## u = (m1·v1n + m2·v2n) / (m1 + m2). This body gets u back along that line
-## (the slide's sideways part stands), so locomotion reads its speed on from
-## there instead of from zero; the other takes the change (absorb_contact).
-## A touch under CONTACT_MOMENTUM_MIN_CLOSING moves nobody: this body just
+## (the sideways part as the slide left it, or as the run had it if the
+## slide stopped the body dead), so locomotion reads its speed on from there
+## instead of from zero; the other takes the change (absorb_contact). A
+## touch under CONTACT_MOMENTUM_MIN_CLOSING moves nobody: this body just
 ## keeps pace with one going away. The first player contact only, as the
 ## reaction above.
 func _exchange_contact_momentum(pre_slide: Vector3) -> void:
-	if not Tuning.CONTACT_MOMENTUM or _animation == null or not _contact_movable() \
-			or not Tuning.CONTACT_MOMENTUM_MODELS.has(_animation.model_key()):
+	if not _has_contact_momentum() or not _contact_movable():
 		return
+	var other: PlayerController = null
+	var normal := Vector3.ZERO   # from them to me
 	for i in get_slide_collision_count():
 		var collision := get_slide_collision(i)
-		var other := collision.get_collider() as PlayerController
-		if other == null or other == _ragdoll_partner:
-			continue
-		if not other._contact_movable():
-			return
-		var normal := collision.get_normal()   # from them to me
-		normal.y = 0.0
-		if normal.length_squared() < 0.0001:
-			return
-		normal = normal.normalized()
-		var mine := Vector3(pre_slide.x, 0.0, pre_slide.z).dot(normal)
-		var theirs := Vector3(other.velocity.x, 0.0, other.velocity.z).dot(normal)
-		if theirs - mine <= 0.0:
-			return
-		var flat := Vector3(velocity.x, 0.0, velocity.z)
-		var now := flat.dot(normal)
-		if theirs - mine < Tuning.CONTACT_MOMENTUM_MIN_CLOSING:
-			# A touch, not a hit: slide off them as off a moving body,
-			# keeping up with them as far as they're going away (the slide
-			# took everything, as if they stood still: a chaser who
-			# brushed a carrier's back stopped dead the tick after).
-			if theirs < now:
-				flat += normal * (theirs - now)
-		else:
-			var u := (body_mass * mine + other.body_mass * theirs) \
-				/ maxf(body_mass + other.body_mass, 1.0)
-			flat += normal * (u - now)
-			other.absorb_contact(normal * (u - theirs))
-		velocity.x = flat.x
-		velocity.z = flat.z
+		var touched := collision.get_collider() as PlayerController
+		if touched != null and touched != _ragdoll_partner:
+			other = touched
+			normal = collision.get_normal()
+			break
+	if other == null and is_on_wall():
+		# move_and_slide's square-on wall stop (wall_min_slide_angle) leaves
+		# whoever it met out of the slide list, with only is_on_wall() and
+		# the normal to say so: the player straight through that normal.
+		var wall := get_wall_normal()
+		wall.y = 0.0
+		if wall.length_squared() > 0.0001:
+			wall = wall.normalized()
+			normal = wall
+			other = _nearest_player(Tuning.CONTACT_MOMENTUM_WALL_REACH,
+				func(o: PlayerController) -> bool:
+					var to := o.global_position - global_position
+					to.y = 0.0
+					return o != _ragdoll_partner and to.length_squared() > 0.0001 \
+						and to.normalized().dot(-wall) >= 0.8)
+	if other == null or not other._contact_movable():
 		return
+	normal.y = 0.0
+	if normal.length_squared() < 0.0001:
+		return
+	normal = normal.normalized()
+	var pre_flat := Vector3(pre_slide.x, 0.0, pre_slide.z)
+	var mine := pre_flat.dot(normal)
+	var theirs := Vector3(other.velocity.x, 0.0, other.velocity.z).dot(normal)
+	if theirs - mine <= 0.0:
+		return
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var now := flat.dot(normal)
+	var keep := 0.0
+	if theirs - mine < Tuning.CONTACT_MOMENTUM_MIN_CLOSING:
+		# A touch, not a hit: slide off them as off a moving body,
+		# keeping up with them as far as they're going away (the slide
+		# took everything, as if they stood still: a chaser who
+		# brushed a carrier's back stopped dead the tick after).
+		keep = theirs
+		if keep >= now:
+			return
+	else:
+		keep = (body_mass * mine + other.body_mass * theirs) \
+			/ maxf(body_mass + other.body_mass, 1.0)
+		other.absorb_contact(normal * (keep - theirs))
+	# Along them `keep`; across, what the slide left, or the run's own if
+	# it took that too: move_and_slide stops a body dead against a
+	# "wall" it meets within wall_min_slide_angle of square, and another
+	# player's back straight ahead is one (a bumper running on behind
+	# the man he'd moved went 7.4 -> 0 m/s, sideways and all).
+	var side := flat - normal * now
+	var pre_side := pre_flat - normal * mine
+	if side.length_squared() < pre_side.length_squared():
+		side = pre_side
+	flat = side + normal * keep
+	velocity.x = flat.x
+	velocity.z = flat.z
 
 
 ## Whether a capsule contact can move this body (_exchange_contact_momentum):
@@ -1963,8 +2060,24 @@ func _try_gather() -> void:
 			continue
 		if _carry_point.global_position.distance_to(ball.global_position) > reach:
 			continue
+		# A live kick that reaches you is a take, not a pickup (Tuning's
+		# MARK_PASSIVE_TAKE_IS_MARK): same contest and same Safe catch as holding
+		# A, so a 15 m kick is paid as the mark it is.
+		if Tuning.MARK_PASSIVE_TAKE_IS_MARK and ball.is_airborne() and ball.is_kick_flight() \
+				and not _mark_attempt_blocked(ball) and _wins_mark_contest(ball, Tuning.Action.MARK_SAFE):
+			_complete_mark(ball, Tuning.Action.MARK_SAFE)
+			return
+		_note_gather(ball)
 		_complete_gather(ball)
 		return
+
+
+## A ball taken off the turf, for PlayerAnimation's "Gather scoop" (Build 9):
+## the hands reach it where it lies and it comes up with them. Called just
+## before the take, which is still the same tick.
+func _note_gather(ball: Ball) -> void:
+	if _animation != null:
+		_animation.note_gather(ball)
 
 
 ## Shared attach/possession/signal path for every way of gaining the ball —
@@ -2129,6 +2242,9 @@ func _update_slide_dive(delta: float) -> void:
 			if pad != null and _contest_bump_target == null:
 				pad.spend_tackle_press(&"tackle")
 		return
+	if _b_is_bump():
+		_try_shoulder_bump(carrier, pad)
+		return
 	var to_carrier := carrier.global_position - global_position
 	to_carrier.y = 0.0
 	var dist := to_carrier.length()
@@ -2167,7 +2283,7 @@ func _tackle_press_blocked() -> bool:
 ## running.
 func _try_tackle() -> void:
 	if is_carrying() or _stun_timer > 0.0 or _action != Tuning.Action.NONE or _mark_readying \
-			or _lunge_dash_timer > 0.0:
+			or _lunge_dash_timer > 0.0 or _b_is_bump():
 		return
 	# A dive in progress is a commitment — it still has to land the same
 	# proximity test below, but it doesn't need the button held throughout,
@@ -2570,6 +2686,7 @@ func _step_lunge_dash() -> void:
 	elif _lunge_dash_timer <= 0.0:
 		last_tackle = {"slide": false, "held": false, "missed": true}
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		_lunge_whiff()
 
 
 ## A Lunge reaching its carrier: the gate, then hold or break, then the fall.
@@ -2582,10 +2699,12 @@ func _land_lunge(target: PlayerController) -> void:
 	if target.evade_slips(self):
 		last_tackle = {"slide": false, "held": false, "missed": true, "slipped": true}
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		_lunge_whiff()
 		return
 	if not point_blank and not _resolve_tackle_contact(self, target, false, hit_velocity):
 		last_tackle = {"slide": false, "held": false, "missed": true}
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		_lunge_whiff()
 		return
 	# Worked out once, before either body changes, so both players react
 	# to the same hit — and whether it holds at all comes off the same read
@@ -2599,8 +2718,34 @@ func _land_lunge(target: PlayerController) -> void:
 		target._break_tackle(self, impact)
 		_fended_off(impact)
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		if _lunge_commits():
+			_stun_timer = maxf(_stun_timer, Tuning.TACKLE_LUNGE_BROKEN_STUN)
+			_stun_brake = Tuning.COMMITTED_STUN_BRAKE
 		return
 	_lunge_connect(target, impact, true)
+
+
+## Whether this player's Lunge carries its commitment (Tuning's LUNGE_COMMIT).
+func _lunge_commits() -> bool:
+	return Tuning.LUNGE_COMMIT and _animation != null \
+		and Tuning.LUNGE_COMMIT_MODELS.has(_animation.model_key())
+
+
+## A Lunge that met nobody (Tuning's LUNGE_COMMIT): the body carries on past
+## where the carrier was, on the bump miss's standing stumble, at
+## TACKLE_LUNGE_WHIFF_CARRY of its speed, and there's no control for
+## TACKLE_LUNGE_WHIFF_STUN. A rig that can't ragdoll just gets the stun.
+func _lunge_whiff() -> void:
+	_lunge_dash_timer = 0.0
+	if not _lunge_commits() or is_ragdolled():
+		return
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var direction := flat.normalized() if flat.length() > Tuning.PIVOT_SPEED_THRESHOLD \
+		else -global_transform.basis.z
+	_standing_stumble(direction, direction * maxf(flat.length(), Tuning.TACKLE_LUNGE_SPEED)
+		* Tuning.TACKLE_LUNGE_WHIFF_CARRY)
+	_stun_timer = maxf(_stun_timer, Tuning.TACKLE_LUNGE_WHIFF_STUN)
+	_stun_brake = Tuning.COMMITTED_STUN_BRAKE
 
 
 ## Called on the tackled player, by the tackler. `is_slide` picks which
@@ -2979,6 +3124,8 @@ func _on_ragdoll_began() -> void:
 	_slide_dive_timer = 0.0
 	_bump_dash_timer = 0.0
 	_smother_dive_timer = 0.0
+	_mark_dive_timer = 0.0
+	_mark_retreat_hold = 0.0
 	_lunge_dash_timer = 0.0
 	_evade_timer = 0.0
 	_spin_timer = 0.0
@@ -3266,7 +3413,10 @@ func _get_smothered(by: PlayerController) -> void:
 func _update_bump(delta: float) -> void:
 	if _bump_dash_timer > 0.0:
 		_bump_dash_timer = _tick_down(_bump_dash_timer, delta)
-		_apply_bump_assist(delta)
+		if _shoulder_bump:
+			_steer_shoulder_bump(delta)
+		else:
+			_apply_bump_assist(delta)
 		return
 	if is_carrying() or _stun_timer > 0.0 or _action != Tuning.Action.NONE or _bump_cooldown > 0.0:
 		return
@@ -3351,6 +3501,9 @@ func _try_bump_contact() -> void:
 	if _contest_bump_target != null:
 		_step_contest_bump()
 		return
+	if _shoulder_bump:
+		_step_shoulder_bump()
+		return
 	var carrier := _nearest_opposing_carrier()
 	if carrier != null and _bump_reaches(carrier):
 		# A carrier under protection (mark/free kick) can't be bumped off it —
@@ -3427,6 +3580,9 @@ func _bump_reaches(other: PlayerController) -> bool:
 ## carrier running onto the bump, so a hit on someone standing off the ball
 ## came out glancing and nothing played — a foul is a full hit regardless.
 func _resolve_bump_contact(carrier: PlayerController, always_clean := false) -> void:
+	if _shoulder_bump:
+		_resolve_shoulder_bump(carrier)
+		return
 	var to_carrier := carrier.global_position - global_position
 	to_carrier.y = 0.0
 	var carrier_velocity := Vector3(carrier.velocity.x, 0.0, carrier.velocity.z)
@@ -3652,7 +3808,21 @@ func _resolve_bump_miss() -> void:
 ## Returns false when this rig can't ragdoll.
 func _bump_miss_stumble() -> bool:
 	var direction := _bump_dash_direction
-	if not _begin_ragdoll({
+	if not _standing_stumble(direction,
+			direction * Tuning.BUMP_DASH_SPEED * Tuning.BUMP_MISS_STUMBLE_CARRY):
+		return false
+	_stun_timer = maxf(_stun_timer, Tuning.BUMP_MISS_STUMBLE_STUN)
+	return true
+
+
+## The standing stumble (Tuning's "Bump miss"): the body on the ragdoll at
+## `moving` (world, m/s), pitched along `direction` at the chest, strong
+## motors and the balance assist keeping it on its feet, handed back to
+## locomotion still standing after BUMP_MISS_STUMBLE_TIME. The bump's miss,
+## a Lunge's whiff, a hip-and-shoulder that rocks the bumper. False when
+## this rig can't ragdoll.
+func _standing_stumble(direction: Vector3, moving: Vector3) -> bool:
+	return _begin_ragdoll({
 		"strength": Tuning.BUMP_MISS_STUMBLE_STRENGTH,
 		"support": Tuning.BUMP_MISS_STUMBLE_SUPPORT,
 		"tilt_from_feet": true,
@@ -3661,16 +3831,246 @@ func _bump_miss_stumble() -> bool:
 		"bone": &"Chest",
 		"contact_offset": Vector3.ZERO,
 		"body_share": Tuning.BUMP_MISS_STUMBLE_BODY_SHARE,
-		"velocity": direction * Tuning.BUMP_DASH_SPEED * Tuning.BUMP_MISS_STUMBLE_CARRY,
+		"velocity": moving,
 		"mass_kg": body_mass,
 		"max_time": Tuning.BUMP_MISS_STUMBLE_TIME,
 		# Muscles chase the live animation, not the pose at contact
 		# (PhysicsRagdoll.track_pose).
 		"track": Tuning.STANDING_RAGDOLL_TRACKS,
-	}):
-		return false
-	_stun_timer = maxf(_stun_timer, Tuning.BUMP_MISS_STUMBLE_STUN)
-	return true
+	})
+
+
+# ── B on a carrier: the hip-and-shoulder (Tuning's section of that name) ──
+
+## Whether B is this player's hip-and-shoulder rather than the Slide: the
+## brain says so (a human's, Tuning.B_BUTTON_BUMP) on a model in
+## B_BUTTON_BUMP_MODELS.
+func _b_is_bump() -> bool:
+	return _brain.tackle_button_bumps() and _animation != null \
+		and Tuning.B_BUTTON_BUMP_MODELS.has(_animation.model_key())
+
+
+## B with a carrier about (from _update_slide_dive, past its press and
+## block gates): a burst at him if he's within SHOULDER_BUMP_RANGE and not
+## behind. Otherwise the press is left to wait for him.
+func _try_shoulder_bump(carrier: PlayerController, pad: HumanBrain) -> void:
+	if _bump_cooldown > 0.0 or _bump_dash_timer > 0.0 or is_ragdolled():
+		return
+	var to_carrier := carrier.global_position - global_position
+	to_carrier.y = 0.0
+	var dist := to_carrier.length()
+	if dist > Tuning.SHOULDER_BUMP_RANGE or dist < 0.0001 \
+			or (-global_transform.basis.z).dot(to_carrier / dist) < Tuning.SHOULDER_BUMP_MIN_DOT:
+		return
+	_shoulder_bump = true
+	_shoulder_bump_target = carrier
+	_bump_dash_direction = _shoulder_bump_line(carrier)
+	_bump_dash_timer = Tuning.SHOULDER_BUMP_DURATION
+	_bump_dash_active = true
+	_bump_close_in_time = 0.0
+	_bump_cooldown = Tuning.SHOULDER_BUMP_COOLDOWN
+	_slide_dive_cooldown = maxf(_slide_dive_cooldown, Tuning.SHOULDER_BUMP_COOLDOWN)
+	last_bump = {}
+	if pad != null:
+		pad.spend_tackle_press(&"tackle")
+
+
+## Which way to burst to meet `carrier`: SHOULDER_BUMP_LEAD of the way from
+## him to where the two meet, this body at its pace or the burst's, he on
+## his run (the first time |d + v t| = s t; straight at him if they never
+## would, and never further ahead than the burst lasts). Led by distance
+## over pace instead, a carrier running at the bumper put the point behind
+## him and the burst went backwards; led all the way, the bumper crossed a
+## sprinter's path and was run into side-on.
+func _shoulder_bump_line(carrier: PlayerController) -> Vector3:
+	var d := carrier.global_position - global_position
+	d.y = 0.0
+	var v := Vector3(carrier.velocity.x, 0.0, carrier.velocity.z)
+	var pace := maxf(Vector2(velocity.x, velocity.z).length(), Tuning.SHOULDER_BUMP_SPEED)
+	var a := v.length_squared() - pace * pace
+	var b := 2.0 * d.dot(v)
+	var c := d.length_squared()
+	var t := 0.0
+	if absf(a) < 0.0001:
+		t = -c / b if b < 0.0 else 0.0
+	else:
+		var disc := b * b - 4.0 * a * c
+		if disc >= 0.0:
+			var root := sqrt(disc)
+			var t1 := (-b - root) / (2.0 * a)
+			var t2 := (-b + root) / (2.0 * a)
+			t = minf(t1, t2) if minf(t1, t2) > 0.0 else maxf(maxf(t1, t2), 0.0)
+	var meet := d + v * clampf(t, 0.0, Tuning.SHOULDER_BUMP_DURATION) * Tuning.SHOULDER_BUMP_LEAD
+	if meet.length_squared() < 0.0001 or meet.dot(d) <= 0.0:
+		meet = d
+	return meet.normalized() if meet.length_squared() > 0.0001 else -global_transform.basis.z
+
+
+## The burst turns with its man at SHOULDER_BUMP_TURN_RATE (it bends, it
+## doesn't lock on).
+func _steer_shoulder_bump(delta: float) -> void:
+	var target := _shoulder_bump_target
+	if not is_instance_valid(target) or not target.is_carrying():
+		return
+	var want := _shoulder_bump_line(target)
+	var step := deg_to_rad(Tuning.SHOULDER_BUMP_TURN_RATE) * delta
+	var angle := _bump_dash_direction.signed_angle_to(want, Vector3.UP)
+	_bump_dash_direction = _bump_dash_direction.rotated(Vector3.UP,
+		clampf(angle, -step, step)).normalized()
+
+
+## The burst's locomotion: the run's velocity built toward the burst line at
+## SHOULDER_BUMP_ACCEL, up to SHOULDER_BUMP_SPEED or the run's own pace if
+## faster. Speed and heading are read off the result, as locomotion does.
+func _shoulder_bump_run(delta: float) -> void:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var top := maxf(Tuning.SHOULDER_BUMP_SPEED, minf(flat.length(), Tuning.SPRINT_SPEED))
+	flat = flat.move_toward(_bump_dash_direction * top, Tuning.SHOULDER_BUMP_ACCEL * delta)
+	velocity.x = flat.x
+	velocity.z = flat.z
+	_speed = flat.length()
+	if _speed > Tuning.PIVOT_SPEED_THRESHOLD:
+		_heading = flat / _speed
+
+
+## One frame of the burst, after this frame's move: the hit once its man is
+## within SHOULDER_BUMP_REACH (unless his juke has cleared the line), a foul
+## on a protected carrier or on one who's just got rid of it (the hit
+## stick's rules), the miss when the clock runs out.
+func _step_shoulder_bump() -> void:
+	if is_ragdolled() or _stun_timer > 0.0 or is_carrying():
+		_end_shoulder_bump()
+		return
+	var target := _shoulder_bump_target
+	if is_instance_valid(target) and target.is_carrying() and not target.is_ragdolled() \
+			and _flat_distance_to(target) <= Tuning.SHOULDER_BUMP_REACH \
+			and not target.evade_slips(self):
+		if target.is_protected():
+			_commit_foul(target, &"bump")
+		else:
+			_resolve_shoulder_bump(target)
+		_end_shoulder_bump()
+		return
+	var fouled := _foul_target(Tuning.SHOULDER_BUMP_REACH)
+	if fouled != null and not fouled.is_carrying():
+		_commit_foul(fouled, &"bump")
+		_end_shoulder_bump()
+		return
+	if _bump_dash_timer <= 0.0:
+		last_bump = {"missed": true}
+		_stun_timer = maxf(_stun_timer, Tuning.SHOULDER_BUMP_MISS_STUN)
+		_stun_brake = Tuning.COMMITTED_STUN_BRAKE
+		_end_shoulder_bump()
+
+
+func _end_shoulder_bump() -> void:
+	_shoulder_bump = false
+	_shoulder_bump_target = null
+	_bump_dash_active = false
+	_bump_dash_timer = 0.0
+
+
+## The hip-and-shoulder landing on `target` (Tuning's "B on a carrier"):
+## momentum traded along the line between them with
+## SHOULDER_BUMP_RESTITUTION, then each body's outcome off the contact's
+## numbers. Hits with this tick's velocity before the slide (_pre_slide):
+## the capsules may already have touched.
+func _resolve_shoulder_bump(target: PlayerController) -> void:
+	var mine := Vector3(_pre_slide.x, 0.0, _pre_slide.z)
+	var theirs := Vector3(target.velocity.x, 0.0, target.velocity.z)
+	var hit := TackleBalance.resolve(global_position, mine, body_mass,
+		target.global_position, theirs, target.body_mass, 0.0, -target.global_transform.basis.z)
+	var line: Vector3 = hit.direction
+	var closing := maxf((mine - theirs).dot(line), 0.0)
+	var impulse := (1.0 + Tuning.SHOULDER_BUMP_RESTITUTION) * closing \
+		* body_mass * target.body_mass / maxf(body_mass + target.body_mass, 1.0)
+	var mine_after := mine - line * impulse / maxf(body_mass, 1.0)
+	var their_change := line * impulse / maxf(target.body_mass, 1.0)
+	var b := float(hit.b)
+	var drive := float(hit.drive)
+	var won := drive >= 0.0
+	var b_bumper := TackleBalance.balance_loss(closing, float(hit.approach_angle),
+		target.body_mass / maxf(body_mass, 1.0)) * (Tuning.SHOULDER_BUMP_BRACE if won else 1.0)
+
+	var carrier_outcome := &"moved"
+	if target.is_carrying() and b >= Tuning.SHOULDER_BUMP_FLOOR_B \
+			and drive >= Tuning.SHOULDER_BUMP_FLOOR_DRIVE:
+		carrier_outcome = &"floored"
+		var ball := target.carried_ball()
+		target.drop_ball()
+		if not target._shoulder_bump_fall(self, line, theirs + their_change):
+			target._knockdown(line, Tuning.BUMP_KNOCKDOWN_STUN_DURATION,
+				Tuning.Action.KNOCKED_BACK, false)
+			target._apply_knockdown_hop()
+		if is_instance_valid(ball):
+			ball.apply_central_impulse(line * Tuning.BUMP_SPILL_SPEED * ball.mass)
+	else:
+		target.absorb_contact(their_change)
+		target.take_knock(their_change, b,
+			(-target.global_transform.basis.z).dot(-line) >= Tuning.BODY_CONTACT_HANDS_DOT,
+			theirs, -line, self)
+		if b >= Tuning.SHOULDER_BUMP_RATTLE_B:
+			carrier_outcome = &"rattled"
+			target._stun_timer = maxf(target._stun_timer, Tuning.SHOULDER_BUMP_RATTLE_STUN * b)
+
+	var bumper_outcome := &"ran"
+	var falling := mine_after.normalized() if mine_after.length() > Tuning.PIVOT_SPEED_THRESHOLD \
+		else line
+	# Down only off a collision he clearly lost, as the carrier's only off
+	# one the bumper clearly won; about even, a hard one rocks them both.
+	if b_bumper >= Tuning.SHOULDER_BUMP_BUMPER_FALL_B \
+			and drive <= -Tuning.SHOULDER_BUMP_FLOOR_DRIVE:
+		bumper_outcome = &"fell"
+		if not _begin_ragdoll({
+			"strength": Tuning.BUMP_DIVE_STRENGTH,
+			"impulse": falling * body_mass * Tuning.SHOULDER_BUMP_FALL_PUSH,
+			"bone": &"Chest",
+			"contact_offset": Vector3.ZERO,
+			"body_share": Tuning.BUMP_DIVE_BODY_SHARE,
+			"partner": target,
+			"velocity": mine_after,
+			"mass_kg": body_mass,
+		}):
+			_knockdown(falling, Tuning.BUMP_KNOCKDOWN_STUN_DURATION)
+	elif b_bumper >= Tuning.SHOULDER_BUMP_BUMPER_STUMBLE_B \
+			and _standing_stumble(falling, mine_after):
+		bumper_outcome = &"stumbled"
+		_stun_timer = maxf(_stun_timer, Tuning.SHOULDER_BUMP_STUMBLE_STUN)
+	else:
+		# On his feet and running: along the line he keeps what's still
+		# going forward, and a bounce back off the man is a step (as his run
+		# it would turn him round).
+		var along := mine_after.dot(line)
+		var run := mine_after - line * along + line * maxf(along, 0.0)
+		velocity.x = run.x
+		velocity.z = run.z
+		if along < 0.0:
+			on_recovery_step(line * along)
+		take_knock(mine_after - mine, b_bumper, true, mine, line, target, false)
+		_lunge_tap_cooldown = maxf(_lunge_tap_cooldown, Tuning.SHOULDER_BUMP_RECOVER)
+		_slide_dive_cooldown = maxf(_slide_dive_cooldown, Tuning.SHOULDER_BUMP_RECOVER)
+	last_bump = {"carrier": carrier_outcome, "bumper": bumper_outcome, "b": b,
+		"b_bumper": b_bumper, "drive": drive, "closing": closing,
+		"into": mine.dot(line), "theirs_into": -theirs.dot(line), "speed": mine.length()}
+	bump_landed.emit(self, target, carrier_outcome == &"floored")
+
+
+## The carrier's half of a hip-and-shoulder that floors him: on the ragdoll
+## at `moving` (his velocity after the hit), thrown along `direction` at the
+## chest by SHOULDER_BUMP_FALL_PUSH and lifted off the turf, the hit stick's
+## throw at a bump's size. False when this rig can't ragdoll.
+func _shoulder_bump_fall(by: PlayerController, direction: Vector3, moving: Vector3) -> bool:
+	return _begin_ragdoll({
+		"strength": Tuning.BUMP_RAGDOLL_STRENGTH,
+		"impulse": (direction + Vector3.UP * Tuning.BUMP_RAGDOLL_LIFT).normalized()
+			* body_mass * Tuning.SHOULDER_BUMP_FALL_PUSH,
+		"bone": &"Chest",
+		"contact_offset": -direction * Tuning.TACKLE_RAGDOLL_CONTACT_SIDE_OFFSET,
+		"body_share": Tuning.BUMP_RAGDOLL_BODY_SHARE,
+		"partner": by,
+		"velocity": moving,
+		"mass_kg": body_mass,
+	})
 
 
 ## The vertical half of "add a bit of gravity" (playtest feedback on the
@@ -3728,6 +4128,8 @@ func _apply_stand_the_mark(spot := Vector3.INF) -> void:
 ## full free kick) get the same retreat for free, with nothing extra
 ## needed at any of those call sites.
 func _apply_retreat_freeze(duration: float) -> void:
+	if Tuning.PROTECTED_ZONE:
+		return   # the zone (_apply_protected_zone) replaces the freeze
 	for other in SpatialQuery.opponents_within(self, Tuning.FREE_KICK_RETREAT_DISTANCE):
 		other.stand_the_mark(duration)
 		if other not in _frozen_opponents:
@@ -4063,6 +4465,8 @@ func _update_aerial_contest(ball: Ball, delta: float) -> void:
 					and _wins_mark_contest(ball, Tuning.Action.MARK_SAFE):
 				_complete_mark(ball, Tuning.Action.MARK_SAFE)
 				return
+		if _maybe_safe_mark_dive(ball):
+			return
 		_maybe_safe_mark_jump(ball)
 		return
 	_mark_readying = false
@@ -4174,6 +4578,140 @@ func _maybe_safe_mark_jump(ball: Ball) -> void:
 	_mark_leap_state = 1
 
 
+## A — the dive (2026-12-22: "if the ball is just out of reach and my player
+## needs to dive it should dive out to take it"). The ball's flight is run
+## forward against where the body stands (gravity only, like the hop's look-
+## ahead); if it comes closest between MARK_DIVE_MIN_DISTANCE and _MAX_DISTANCE
+## away, at a catchable height, and out of the standing hands' reach, with
+## MARK_DIVE_MIN_LEAD to MARK_DIVE_LEAD seconds to go, he goes: a launch along
+## the line to that point at the speed that gets the stretched hands there on
+## time. Returns whether it dived. Human only, one every MARK_DIVE_COOLDOWN.
+func _maybe_safe_mark_dive(ball: Ball) -> bool:
+	if not Tuning.MARK_DIVE_ENABLED or not (_brain is HumanBrain):
+		return false
+	if _mark_dive_cooldown > 0.0 or _mark_safe_jumped or _pending_jump_speed > 0.0 \
+			or not is_on_floor() or not ball.is_kick_flight():
+		return false
+	var plan := _safe_mark_dive_plan(ball)
+	if plan.is_empty():
+		return false
+	_begin_safe_mark_dive(plan)
+	return true
+
+
+## Where and how to dive for `ball`, or {} if it isn't a dive: "dir" (flat unit
+## vector), "speed", "slide" (seconds the slide lasts), "time" (seconds until
+## the ball is there) and "point".
+func _safe_mark_dive_plan(ball: Ball) -> Dictionary:
+	const STEP := 1.0 / 60.0
+	var feet := global_position
+	var pos := ball.global_position
+	var vel := ball.linear_velocity
+	var best_d := INF
+	var best_t := 0.0
+	var best_pos := pos
+	var t := 0.0
+	while t < Tuning.MARK_DIVE_LOOKAHEAD:
+		vel.y -= Tuning.GRAVITY * STEP
+		pos += vel * STEP
+		t += STEP
+		var d := Vector2(pos.x - feet.x, pos.z - feet.z).length()
+		if d < best_d:
+			best_d = d
+			best_t = t
+			best_pos = pos
+		elif d > best_d + 0.5:
+			break   # past the closest approach and leaving
+		if pos.y < feet.y + 0.1:
+			break   # on the ground
+	if best_t < Tuning.MARK_DIVE_MIN_LEAD or best_t > Tuning.MARK_DIVE_LEAD:
+		return {}
+	if best_d < Tuning.MARK_DIVE_MIN_DISTANCE or best_d > Tuning.MARK_DIVE_MAX_DISTANCE:
+		return {}
+	var height := best_pos.y - feet.y
+	if height < Tuning.MARK_DIVE_MIN_HEIGHT or height > Tuning.MARK_DIVE_MAX_HEIGHT:
+		return {}
+	# Within the standing hands' reach it's an ordinary catch (or the hop's).
+	var reach := Tuning.MARK_CATCH_RADIUS * Tuning.MARK_SAFE_REACH_SCALE + Tuning.MARK_ASSIST_RADIUS_BONUS
+	if best_pos.distance_to(_catch_point.global_position) <= reach:
+		return {}
+	var dir := Vector3(best_pos.x - feet.x, 0.0, best_pos.z - feet.z).normalized()
+	if _yaw_direction(_facing_yaw).dot(dir) < Tuning.MARK_DIVE_MIN_FACING_DOT:
+		return {}
+	var travel := maxf(best_d - Tuning.MARK_DIVE_HANDS_FORWARD, 0.0)
+	var speed := clampf(travel / best_t, Tuning.MARK_DIVE_SPEED_MIN, Tuning.MARK_DIVE_SPEED_MAX)
+	return {"dir": dir, "speed": speed, "slide": clampf(best_t + 0.15, 0.25, 0.55),
+		"time": best_t, "point": best_pos}
+
+
+func _begin_safe_mark_dive(plan: Dictionary) -> void:
+	InputManager.rumble(Tuning.RUMBLE_MARK_PRESS)
+	_mark_dive_dir = plan.dir
+	_mark_dive_speed = plan.speed
+	_mark_dive_total = plan.slide
+	_mark_dive_timer = plan.slide
+	_mark_dive_cooldown = Tuning.MARK_DIVE_COOLDOWN
+	_mark_safe_jumped = true
+	_mark_readying = false
+	_pending_jump_speed = Tuning.MARK_DIVE_HOP_SPEED
+	_heading = _mark_dive_dir
+	face_toward(global_position + _mark_dive_dir)
+	_begin(Tuning.Action.MARK_SAFE_DIVE)
+
+
+## Where the hands are for a contest: the CatchPoint, or while diving the
+## stretched hands out in front of and below it.
+func _contest_hands() -> Vector3:
+	if _action != Tuning.Action.MARK_SAFE_DIVE:
+		return _catch_point.global_position
+	return _catch_point.global_position + _mark_dive_dir * Tuning.MARK_DIVE_HANDS_FORWARD \
+		+ Vector3.DOWN * Tuning.MARK_DIVE_HANDS_DROP
+
+
+func _ball_in_dive_reach(ball: Ball) -> bool:
+	return ball.is_airborne() and ball.global_position.distance_to(_contest_hands()) <= Tuning.MARK_DIVE_REACH
+
+
+## Runs every physics frame across the dive's contact window (_update_action).
+## The first frame the ball is in the stretched hands' reach, and he wins the
+## contest for it, is the catch; the window closing empty is a miss, and he's
+## down for the rest of the clip. Returns whether the dive is resolved.
+func _resolve_dive_mark(last_chance: bool) -> bool:
+	var ball := _live_ball()
+	if not is_instance_valid(ball) or ball.is_held:
+		return true   # someone else has it: nothing left to resolve
+	if _ball_in_dive_reach(ball) and _wins_mark_contest(ball, Tuning.Action.MARK_SAFE):
+		_finish_mark_catch(ball, Tuning.Action.MARK_SAFE)
+		if _mark_retreat_remaining > 0.0:
+			_mark_retreat_hold = maxf(Tuning.action_duration(Tuning.Action.MARK_SAFE_DIVE) \
+				- _action_elapsed, 0.0)
+		return true
+	if not last_chance:
+		return false
+	InputManager.rumble(Tuning.RUMBLE_MARK_MISS)
+	mark_missed.emit(Tuning.Action.MARK_SAFE)
+	return true
+
+
+## The take-a-knee secure (Tuning's MARK_KNEE_*): a legal A mark taken
+## standing, at body height, with nobody near, is sometimes secured on a knee.
+## The catch is already decided when this is asked, so rolling it changes
+## nothing about who has the ball; it is the flourish, and the cost is staying
+## down for the clip. Human only.
+func _should_kneel_secure(ball: Ball, tier: Tuning.Action) -> bool:
+	if not Tuning.MARK_KNEE_SECURE or tier != Tuning.Action.MARK_SAFE \
+			or not (_brain is HumanBrain) or not is_on_floor():
+		return false
+	if _speed > Tuning.MARK_KNEE_MAX_SPEED or not ball.is_mark_eligible():
+		return false
+	if ball.global_position.y - global_position.y > Tuning.MARK_KNEE_MAX_BALL_HEIGHT:
+		return false
+	if SpatialQuery.nearest_opponent(self, Tuning.MARK_KNEE_OPEN_RADIUS) != null:
+		return false
+	var roll := knee_roll_override if knee_roll_override >= 0.0 else randf()
+	return roll < Tuning.MARK_KNEE_CHANCE
+
+
 ## A — Ground Pickup once the ball is loose rather than in flight (design
 ## brief): a deliberate reach, wider and speed-responsive versus the
 ## passive walk-over _try_gather() above, not an instant snap onto the ball.
@@ -4188,6 +4726,7 @@ func _update_ground_pickup(ball: Ball, _delta: float) -> void:
 	var to_ball := ball.global_position - _carry_point.global_position
 	to_ball.y = 0.0
 	if to_ball.length() <= reach:
+		_note_gather(ball)
 		_complete_gather(ball)
 
 
@@ -4206,8 +4745,16 @@ func _complete_mark(ball: Ball, tier: Tuning.Action) -> void:
 	# can pick a low / overhead / over-the-shoulder / braced variant. The
 	# catch is already decided; nothing reads this back.
 	_animation.note_mark_ball(ball)
+	var kneel := _should_kneel_secure(ball, tier)
 	_finish_mark_catch(ball, tier)
 	_mark_readying = false
+	if kneel:
+		# Secured on one knee: no hop, and he stays down for the clip before
+		# the walk-back starts.
+		_begin(Tuning.Action.MARK_SAFE_KNEE)
+		if _action == Tuning.Action.MARK_SAFE_KNEE and _mark_retreat_remaining > 0.0:
+			_mark_retreat_hold = Tuning.action_duration(Tuning.Action.MARK_SAFE_KNEE) - 0.05
+		return
 	if tier == Tuning.Action.MARK_SAFE and is_on_floor():
 		# A small reactive hop on the catch itself — see Tuning.MARK_SAFE_
 		# HOP_SPEED's own comment. Not when the take was already in the air
@@ -4227,7 +4774,7 @@ func _finish_mark_catch(ball: Ball, tier: Tuning.Action) -> void:
 	last_play_on_reason = ball.mark_ineligible_reason()
 	# Cosmetic: the ball eases into the hands from here (PlayerAnimation's
 	# "Catch glide") instead of appearing in them.
-	_animation.note_catch(ball.global_position)
+	_animation.note_catch(ball.global_position, ball.linear_velocity, ball.global_basis)
 	_complete_gather(ball)
 	if legal_mark:
 		_legal_mark_set_shot = true
@@ -4253,6 +4800,7 @@ func _finish_mark_catch(ball: Ball, tier: Tuning.Action) -> void:
 ## Only ever started from a legal mark: a scrambled catch in general play
 ## isn't a mark and has no mark to walk off.
 func _begin_mark_retreat() -> void:
+	_mark_retreat_hold = 0.0
 	_mark_retreat_dir = line_of_the_mark(global_position)
 	_mark_retreat_remaining = Tuning.MARK_RETREAT_DISTANCE
 	# Face the goal being attacked while walking back off it — see this
@@ -4333,6 +4881,94 @@ func begin_mark_retreat() -> void:
 func _end_mark_retreat() -> void:
 	_mark_retreat_remaining = 0.0
 	_mark_retreat_dir = Vector3.ZERO
+	_mark_retreat_hold = 0.0
+
+
+## Sprint away from the mark to play on (Tuning's MARK_RETREAT_CANCEL_STICK): the
+## walk-back ends where he stands, his momentum untouched, and the mark is
+## given up exactly as disposing would give it up (protection, the man on the
+## mark, the protected zone, a lined-up set shot). Human only: the AI plays on by
+## kicking or handballing, which already clears all of it.
+func _try_cancel_mark_retreat() -> bool:
+	if not (_brain is HumanBrain) or not is_carrying() or _stun_timer > 0.0:
+		return false
+	if _brain.gait() <= Tuning.GAIT_JOG + 0.02 \
+			or _brain.wish_direction(self).length() < Tuning.MARK_RETREAT_CANCEL_STICK:
+		return false
+	_end_mark_retreat()
+	_cancel_goal_set_shot()
+	_charging = false
+	_kick_charge = 0.0
+	_legal_mark_set_shot = false
+	_protected_timer = 0.0
+	_release_frozen_opponents()
+	return true
+
+
+## The protected zone (Tuning's PROTECTED_ZONE): the player holding the ball under
+## mark/free-kick protection, or null. One scan a physics frame, shared by every
+## player, rather than one each.
+static var _zone_frame := -1
+static var _zone_holder: PlayerController = null
+
+
+static func _protected_holder() -> PlayerController:
+	var frame := Engine.get_physics_frames()
+	if frame == _zone_frame:
+		return _zone_holder if is_instance_valid(_zone_holder) else null
+	_zone_frame = frame
+	_zone_holder = null
+	for other in PlayerRegistry.all():
+		if is_instance_valid(other) and other._protected_timer > 0.0 and other.is_carrying():
+			_zone_holder = other
+			break
+	return _zone_holder
+
+
+## Whether `point` is in the protected zone around `holder`: within
+## PROTECTED_ZONE_PERSONAL of him, or behind him (away from the goal he attacks)
+## within PROTECTED_ZONE_BEHIND. Flat. Public for the AI and the checks.
+func in_protected_zone(point: Vector3, margin := 0.0) -> bool:
+	var rel := Vector3(point.x - global_position.x, 0.0, point.z - global_position.z)
+	var dist := rel.length()
+	if dist <= Tuning.PROTECTED_ZONE_PERSONAL + margin:
+		return true
+	return dist <= Tuning.PROTECTED_ZONE_BEHIND + margin \
+		and rel.dot(line_of_the_mark(global_position)) > 0.0
+
+
+## Keeps everyone but the kicker and the man on the mark out of the zone: inside
+## it they're walked out radially at PROTECTED_ZONE_PUSH_SPEED, at its edge the
+## part of their run that goes in is taken off. Nothing else about their
+## movement is touched, so a player outside it, the human's included, moves freely
+## and a player inside can still turn and act. Skipped for anyone whose body
+## something else owns (a ragdoll, a tackle hold, a dive).
+func _apply_protected_zone(delta: float) -> void:
+	if not Tuning.PROTECTED_ZONE or is_carrying():
+		return
+	var holder := PlayerController._protected_holder()
+	if holder == null or holder == self or _frozen_anchor.is_finite() \
+			or is_ragdolled() or not _shove_free():
+		return
+	var rel := Vector3(global_position.x - holder.global_position.x, 0.0,
+		global_position.z - holder.global_position.z)
+	var dist := rel.length()
+	var out := rel / dist if dist > 0.01 else holder.line_of_the_mark(holder.global_position)
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if holder.in_protected_zone(global_position):
+		# Out the nearest way: straight away from him, or, behind him, sideways
+		# off the line of the mark when that is the shorter way clear.
+		# Set outright every tick, not eased: locomotion rebuilds the velocity
+		# from the stick each tick, so an eased push never gets ahead of it.
+		var along_out := flat.dot(out)
+		flat += out * (maxf(along_out, Tuning.PROTECTED_ZONE_PUSH_SPEED) - along_out)
+	elif holder.in_protected_zone(global_position + flat * delta, 0.0) and flat.dot(out) < 0.0:
+		flat -= out * flat.dot(out)   # at the edge: no further in
+	else:
+		return
+	velocity.x = flat.x
+	velocity.z = flat.z
+	_speed = flat.length()
 
 
 func is_retreating_from_mark() -> bool:
@@ -4493,6 +5129,11 @@ func _contesting_tier() -> Tuning.Action:
 		var last := Tuning.action_contact_time(Tuning.Action.MARK_AGGRESSIVE) \
 			+ Tuning.MARK_AGGRESSIVE_CATCH_WINDOW
 		return Tuning.Action.MARK_AGGRESSIVE if _action_elapsed <= last else Tuning.Action.NONE
+	if _action == Tuning.Action.MARK_SAFE_DIVE:
+		var dive_last := Tuning.action_contact_time(Tuning.Action.MARK_SAFE_DIVE) \
+			+ Tuning.MARK_DIVE_CATCH_WINDOW
+		return Tuning.Action.MARK_SAFE if not _action_fired and _action_elapsed <= dive_last \
+			else Tuning.Action.NONE
 	if _running_mark_window > 0.0:
 		return Tuning.Action.MARK_RUNNING
 	if _mark_readying:
@@ -4512,7 +5153,7 @@ func _mark_contest_read(ball: Ball, tier: Tuning.Action) -> Dictionary:
 		Tuning.Action.MARK_AGGRESSIVE:
 			ideal = Tuning.MARK_AGGRESSIVE_IDEAL_WINDOW
 			ok = Tuning.MARK_AGGRESSIVE_OK_WINDOW
-	var hands := _catch_point.global_position
+	var hands := _contest_hands()
 	var to_ball := ball.global_position - hands
 	var flat := Vector3(to_ball.x, 0.0, to_ball.z)
 	var closing := 0.0
@@ -4525,7 +5166,8 @@ func _mark_contest_read(ball: Ball, tier: Tuning.Action) -> Dictionary:
 	var hands_height := hands.y + _catch_point.position.y * (stature - 1.0)
 	var read := MarkContest.inputs(mark_timing_offset(ball, tier), ideal, ok,
 		to_ball.length(), hands_height, body_mass, closing)
-	read["rating"] = MarkContest.rating(read)
+	read["rating"] = MarkContest.rating(read,
+		Tuning.MARK_SAFE_CONTEST_BIAS if tier == Tuning.Action.MARK_SAFE else 0.0)
 	return read
 
 
@@ -4535,7 +5177,9 @@ func mark_contest_rating(ball: Ball) -> float:
 	var tier := _contesting_tier()
 	if tier == Tuning.Action.NONE:
 		return -1.0
-	if ball.global_position.distance_to(_catch_point.global_position) > Tuning.MARK_CONTEST_REACH:
+	var reach := Tuning.MARK_DIVE_REACH if _action == Tuning.Action.MARK_SAFE_DIVE \
+		else Tuning.MARK_CONTEST_REACH
+	if ball.global_position.distance_to(_contest_hands()) > reach:
 		return -1.0
 	return float(_mark_contest_read(ball, tier).rating)
 
@@ -5019,6 +5663,25 @@ func _hit_out_aim() -> Vector3:
 	return _wish_dir if _wish_dir.length_squared() > 0.0001 else -global_transform.basis.z
 
 
+## The ball this player's hands are going for right now, or null: an A hold
+## (`_mark_readying`), X's hands-out window or Y's leap, with the ball in the
+## air and not yet caught. PlayerAnimation reads it every frame to reach the
+## arms for the ball (CatchReach); gameplay never does, the tests that decide
+## the catch are the ones above. Not while carrying, stunned or on the ragdoll.
+func catch_reach_ball() -> Ball:
+	if is_ragdolled() or _stun_timer > 0.0 or is_carrying():
+		return null
+	var going := _mark_readying or _running_mark_window > 0.0 \
+		or _action == Tuning.Action.MARK_AGGRESSIVE \
+		or (_action == Tuning.Action.MARK_SAFE_DIVE and not _action_fired)
+	if not going:
+		return null
+	var ball := _live_ball()
+	if not is_instance_valid(ball) or ball.is_held or not ball.is_airborne():
+		return null
+	return ball
+
+
 ## The one ball in the scene, found by group rather than a wired reference —
 ## every mode's Ball adds itself to the "ball" group (see Ball._ready()), so
 ## this needs no per-mode setup the way AIBrain.ball does.
@@ -5454,6 +6117,8 @@ func committed_mark_tier() -> Tuning.Action:
 		return Tuning.Action.MARK_SAFE
 	if _action == Tuning.Action.MARK_AGGRESSIVE and not _action_fired:
 		return Tuning.Action.MARK_AGGRESSIVE
+	if _action == Tuning.Action.MARK_SAFE_DIVE and not _action_fired:
+		return Tuning.Action.MARK_SAFE
 	return Tuning.Action.NONE
 
 
@@ -5511,6 +6176,11 @@ func _update_action(delta: float) -> void:
 		var window := Tuning.MARK_AGGRESSIVE_CATCH_WINDOW
 		if not _action_fired and _action_elapsed >= contact - window:
 			_action_fired = _resolve_aggressive_mark(_action_elapsed >= contact + window)
+	elif _action == Tuning.Action.MARK_SAFE_DIVE:
+		# Same shape as the leap: the hands are out across the stretch.
+		var dive_window := Tuning.MARK_DIVE_CATCH_WINDOW
+		if not _action_fired and _action_elapsed >= contact - dive_window:
+			_action_fired = _resolve_dive_mark(_action_elapsed >= contact + dive_window)
 	elif not _action_fired and _action_elapsed >= contact:
 		_action_fired = true
 		match _action:
@@ -5521,7 +6191,7 @@ func _update_action(delta: float) -> void:
 					Tuning.Action.TACKLED, Tuning.Action.TACKLE_GRAB, Tuning.Action.SMOTHERED, \
 					Tuning.Action.SMOTHER_DIVE, Tuning.Action.TACKLE_HELD, \
 					Tuning.Action.TACKLE_TAKEDOWN, Tuning.Action.KNOCKED_BACK, \
-					Tuning.Action.TACKLE_SLING:
+					Tuning.Action.TACKLE_SLING, Tuning.Action.MARK_SAFE_KNEE:
 				pass   # already resolved in _update_marking()/_get_tackled()/_get_smothered(); this leg is cosmetic only
 			_:
 				_dispose()
@@ -5565,8 +6235,38 @@ func _launch_from(origin: Vector3, horizontal_dir: Vector3, elevation_deg: float
 func _kick_parameters(charge: float, carry_momentum := true) -> Dictionary:
 	var elevation_deg := lerpf(Tuning.KICK_MIN_ANGLE, Tuning.KICK_MAX_ANGLE, charge)
 	var speed_out := lerpf(Tuning.KICK_MIN_SPEED, Tuning.KICK_MAX_SPEED, charge) * kick_power_scale
-	return _launch_from(_boot_point.global_position, _yaw_direction(_kick_aim_yaw),
+	var aim_yaw := _kick_aim_yaw
+	var goal := _goal_aim(aim_yaw)
+	if not goal.is_empty():
+		aim_yaw = float(goal.yaw)
+	return _launch_from(_boot_point.global_position, _yaw_direction(aim_yaw),
 		elevation_deg, speed_out, carry_momentum)
+
+
+## The goal-aim assist (Tuning's KICK_GOAL_AIM_ASSIST), or {} when the aim isn't a
+## shot at goal. A human's aim line that crosses the goal line between the posts
+## (plus KICK_GOAL_AIM_MARGIN each side) is drawn toward the centre of the goal by
+## KICK_GOAL_AIM_PULL, more when the body is square-on to the aim (a kicker
+## facing up or down the ground who has swung the stick round to goals). Returns
+## the pulled yaw. Read by _kick_parameters, so the aiming line and the kick
+## agree, and by _apply_kick_accuracy, which cuts the random error for it.
+func _goal_aim(aim_yaw: float) -> Dictionary:
+	if not Tuning.KICK_GOAL_AIM_ASSIST or not (_brain is HumanBrain) or _hip_fire_kick:
+		return {}
+	var attack_x := 1.0 if team == Tuning.Team.HOME else -1.0
+	var to_goal := Vector3(attack_x * Tuning.FIELD_HALF_LENGTH, 0.0, 0.0) - _boot_point.global_position
+	to_goal.y = 0.0
+	var dist := to_goal.length()
+	if dist < Tuning.KICK_GOAL_AIM_MIN_DISTANCE:
+		return {}
+	var centre_yaw := atan2(-to_goal.x, -to_goal.z)
+	var half := atan2(Tuning.GOAL_POST_SEPARATION * 0.5 + Tuning.KICK_GOAL_AIM_MARGIN, dist)
+	var off := angle_difference(centre_yaw, aim_yaw)
+	if absf(off) > half:
+		return {}
+	var side_on := clampf(rad_to_deg(absf(angle_difference(_facing_yaw, aim_yaw))) / 90.0, 0.0, 1.0)
+	var pull := lerpf(Tuning.KICK_GOAL_AIM_PULL, Tuning.KICK_GOAL_AIM_PULL_SIDE_ON, side_on)
+	return {"yaw": centre_yaw + off * (1.0 - pull)}
 
 
 ## Rotates the whole resultant launch vector (aim + carried momentum
@@ -5593,6 +6293,8 @@ func _apply_spread(launch: Dictionary, right: Vector3, spread_deg: float) -> Dic
 func _apply_kick_accuracy(launch: Dictionary, right: Vector3) -> Dictionary:
 	var spread_deg := Tuning.KICK_ACCURACY_MAX_SPREAD_DEG \
 		* (1.0 - clampf(kick_accuracy, 0.0, 1.0))
+	if not _goal_aim(_kick_aim_yaw).is_empty():
+		spread_deg *= Tuning.KICK_GOAL_SPREAD_SCALE
 	return _apply_spread(launch, right, spread_deg)
 
 

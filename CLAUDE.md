@@ -43,6 +43,9 @@ Keep only the `main`, `dev` and `update` branches.
   settings, tooling and docs, with the ranked plan and what is built. Read it
   to pick what to work on next. `scripts/dev/run_checks.ps1` runs every
   exit-code dev check in one go.
+- `docs/FIELD_TIERS.md`: (2026-12-22) the ground ladder (park, bush, regional, then
+  bigger), Field 3's layout, how to add the next tier with `stand_kit.py`, camera
+  notes for stands and the frame cost. Read it before any ground or stand work.
 - `docs/PLAYTEST_CHECKLIST.md`: one-line checks for everything that needs
   the user to play it. Add to it whenever you ship something like that.
 - Code comments carry the "why". Read a script's header before changing it.

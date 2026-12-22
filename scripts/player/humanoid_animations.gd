@@ -151,6 +151,8 @@ static func build_library(hip_height: float) -> AnimationLibrary:
 	library.add_animation(&"knocked_back", _build_knocked_back(hip_height))
 	library.add_animation(&"smothered", _build_smothered(hip_height))
 	library.add_animation(&"smother_dive", _build_smother_dive(hip_height))
+	library.add_animation(&"mark_safe_dive", _build_mark_safe_dive(hip_height))
+	library.add_animation(&"mark_safe_knee", _build_mark_safe_knee(hip_height))
 	return library
 
 
@@ -1034,6 +1036,117 @@ static func _build_smother_dive(hip_height: float) -> Animation:
 			"shoulder_r": Vector3(0.80, 0.0, 0.12), "elbow_r": Vector3(-0.20, 0.0, 0.0),
 			"hip_l": Vector3(0.15, 0.0, 0.0), "knee_l": Vector3(-0.20, 0.0, 0.0),
 			"hip_r": Vector3(-0.55, 0.0, 0.0), "knee_r": Vector3(-0.12, 0.0, 0.0),
+		})],
+		[length, _base_pose()],
+	], hip_height)
+
+
+## A-mark dive (PlayerController._maybe_safe_mark_dive): a launch off the
+## front foot into a full stretch with both hands reaching out ahead and a
+## little low, held across `contact` (where the catch is graded), then down
+## onto the chest with the ball folded in and a push back up. The same
+## "hips" root-bone pitch as _build_smother_dive: the body goes forward as one
+## piece rather than the chest folding over upright hips. Less flat than the
+## smother's dive at the reach (hips -0.95, not -1.15): the hands are at ball
+## height, not boot height. Plays out whether or not the ball is caught.
+static func _build_mark_safe_dive(hip_height: float) -> Animation:
+	var length := Tuning.action_duration(Tuning.Action.MARK_SAFE_DIVE)
+	var contact := Tuning.action_contact_time(Tuning.Action.MARK_SAFE_DIVE)
+	return _assemble(length, false, [
+		[0.0, _base_pose()],
+		# Load and push off.
+		[contact * 0.35, _pose({
+			"hip_y": -0.12, "hips": Vector3(-0.30, 0.0, 0.0), "torso": Vector3(-0.10, 0.0, 0.0),
+			"neck": Vector3(0.12, 0.0, 0.0),
+			"shoulder_l": Vector3(1.5, 0.0, -0.20), "elbow_l": Vector3(-0.15, 0.0, 0.0),
+			"shoulder_r": Vector3(1.5, 0.0, 0.20), "elbow_r": Vector3(-0.15, 0.0, 0.0),
+			"hip_l": Vector3(0.60, 0.0, 0.0), "knee_l": Vector3(-0.80, 0.0, 0.0),
+			"hip_r": Vector3(-0.30, 0.0, 0.0), "knee_r": Vector3(-0.20, 0.0, 0.0),
+		})],
+		# Leaving the ground.
+		[contact * 0.7, _pose({
+			"hip_y": -0.22, "hips": Vector3(-0.70, 0.0, 0.0), "torso": Vector3(-0.15, 0.0, 0.0),
+			"neck": Vector3(0.20, 0.0, 0.0),
+			"shoulder_l": Vector3(2.2, 0.0, -0.12), "elbow_l": Vector3(-0.08, 0.0, 0.0),
+			"shoulder_r": Vector3(2.2, 0.0, 0.12), "elbow_r": Vector3(-0.08, 0.0, 0.0),
+			"hip_l": Vector3(0.25, 0.0, 0.0), "knee_l": Vector3(-0.35, 0.0, 0.0),
+			"hip_r": Vector3(-0.55, 0.0, 0.0), "knee_r": Vector3(-0.15, 0.0, 0.0),
+		})],
+		# The stretch: hands out and open at the ball, legs trailing.
+		[contact, _pose({
+			"hip_y": -0.30, "hips": Vector3(-0.95, 0.0, 0.0), "torso": Vector3(-0.12, 0.0, 0.0),
+			"neck": Vector3(0.28, 0.0, 0.0),
+			"shoulder_l": Vector3(2.55, 0.0, -0.10), "elbow_l": Vector3(-0.05, 0.0, 0.0),
+			"shoulder_r": Vector3(2.55, 0.0, 0.10), "elbow_r": Vector3(-0.05, 0.0, 0.0),
+			"hip_l": Vector3(0.10, 0.0, 0.0), "knee_l": Vector3(-0.20, 0.0, 0.0),
+			"hip_r": Vector3(-0.65, 0.0, 0.0), "knee_r": Vector3(-0.10, 0.0, 0.0),
+		})],
+		# Down on the chest, the ball folded in, sliding to a stop.
+		[lerpf(contact, length, 0.38), _pose({
+			"hip_y": -0.58, "hips": Vector3(-1.15, 0.0, 0.0), "torso": Vector3(-0.18, 0.0, 0.0),
+			"neck": Vector3(0.22, 0.0, 0.0),
+			"shoulder_l": Vector3(1.3, 0.0, -0.18), "elbow_l": Vector3(-1.1, 0.0, 0.0),
+			"shoulder_r": Vector3(1.3, 0.0, 0.18), "elbow_r": Vector3(-1.1, 0.0, 0.0),
+			"hip_l": Vector3(0.12, 0.0, 0.0), "knee_l": Vector3(-0.18, 0.0, 0.0),
+			"hip_r": Vector3(-0.55, 0.0, 0.0), "knee_r": Vector3(-0.12, 0.0, 0.0),
+		})],
+		# Pushing up onto the knees.
+		[lerpf(contact, length, 0.72), _pose({
+			"hip_y": -0.34, "hips": Vector3(-0.55, 0.0, 0.0), "torso": Vector3(0.10, 0.0, 0.0),
+			"shoulder_l": Vector3(0.9, 0.0, -0.20), "elbow_l": Vector3(-1.0, 0.0, 0.0),
+			"shoulder_r": Vector3(0.9, 0.0, 0.20), "elbow_r": Vector3(-1.0, 0.0, 0.0),
+			"hip_l": Vector3(0.90, 0.0, 0.0), "knee_l": Vector3(-1.10, 0.0, 0.0),
+			"hip_r": Vector3(-0.30, 0.0, 0.0), "knee_r": Vector3(-1.60, 0.0, 0.0),
+		})],
+		[length, _base_pose()],
+	], hip_height)
+
+
+## A-mark take-a-knee secure (PlayerController._should_kneel_secure): the take
+## already happened, so this opens as the A catch's own close (hands up round
+## the ball), then he folds over it and drops onto the back knee — front foot
+## planted, the ball held tight to the chest, head down over it — holds for a
+## beat, and stands.
+static func _build_mark_safe_knee(hip_height: float) -> Animation:
+	var length := Tuning.action_duration(Tuning.Action.MARK_SAFE_KNEE)
+	var contact := Tuning.action_contact_time(Tuning.Action.MARK_SAFE_KNEE)
+	return _assemble(length, false, [
+		[0.0, _pose({
+			"hip_y": -0.04, "torso": Vector3(-0.08, 0.0, 0.0), "neck": Vector3(0.10, 0.0, 0.0),
+			"shoulder_l": Vector3(2.05, 0.0, -0.35), "elbow_l": Vector3(-0.35, 0.0, 0.0),
+			"shoulder_r": Vector3(2.05, 0.0, 0.35), "elbow_r": Vector3(-0.35, 0.0, 0.0),
+			"hip_l": Vector3(0.05, 0.0, 0.0), "hip_r": Vector3(-0.05, 0.0, 0.0),
+			"knee_l": Vector3(-0.22, 0.0, 0.0), "knee_r": Vector3(-0.18, 0.0, 0.0),
+		})],
+		[contact, _pose({
+			"hip_y": -0.07, "torso": Vector3(0.02, 0.0, 0.0), "neck": Vector3(0.08, 0.0, 0.0),
+			"shoulder_l": Vector3(1.55, 0.0, -0.20), "elbow_l": Vector3(-0.85, 0.0, 0.0),
+			"shoulder_r": Vector3(1.55, 0.0, 0.20), "elbow_r": Vector3(-0.85, 0.0, 0.0),
+			"knee_l": Vector3(-0.30, 0.0, 0.0), "knee_r": Vector3(-0.26, 0.0, 0.0),
+		})],
+		# Dropping: back knee down, front thigh forward, chest over the ball.
+		[lerpf(contact, length, 0.35), _pose({
+			"hip_y": -0.36, "torso": Vector3(0.38, 0.0, 0.0), "neck": Vector3(0.30, 0.0, 0.0),
+			"shoulder_l": Vector3(1.05, 0.0, -0.12), "elbow_l": Vector3(-1.30, 0.0, 0.0),
+			"shoulder_r": Vector3(1.05, 0.0, 0.12), "elbow_r": Vector3(-1.30, 0.0, 0.0),
+			"hip_l": Vector3(1.15, 0.0, 0.0), "knee_l": Vector3(-1.30, 0.0, 0.0),
+			"hip_r": Vector3(-0.25, 0.0, 0.0), "knee_r": Vector3(-1.95, 0.0, 0.0),
+		})],
+		# Held on the knee.
+		[lerpf(contact, length, 0.62), _pose({
+			"hip_y": -0.38, "torso": Vector3(0.34, 0.0, 0.0), "neck": Vector3(0.26, 0.0, 0.0),
+			"shoulder_l": Vector3(1.00, 0.0, -0.12), "elbow_l": Vector3(-1.35, 0.0, 0.0),
+			"shoulder_r": Vector3(1.00, 0.0, 0.12), "elbow_r": Vector3(-1.35, 0.0, 0.0),
+			"hip_l": Vector3(1.15, 0.0, 0.0), "knee_l": Vector3(-1.30, 0.0, 0.0),
+			"hip_r": Vector3(-0.25, 0.0, 0.0), "knee_r": Vector3(-1.95, 0.0, 0.0),
+		})],
+		# Rising.
+		[lerpf(contact, length, 0.86), _pose({
+			"hip_y": -0.10, "torso": Vector3(0.10, 0.0, 0.0),
+			"shoulder_l": Vector3(0.80, 0.0, -0.16), "elbow_l": Vector3(-0.95, 0.0, 0.0),
+			"shoulder_r": Vector3(0.75, 0.0, 0.20), "elbow_r": Vector3(-0.85, 0.0, 0.0),
+			"hip_l": Vector3(0.45, 0.0, 0.0), "knee_l": Vector3(-0.55, 0.0, 0.0),
+			"hip_r": Vector3(-0.10, 0.0, 0.0), "knee_r": Vector3(-0.60, 0.0, 0.0),
 		})],
 		[length, _base_pose()],
 	], hip_height)

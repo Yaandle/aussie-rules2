@@ -122,6 +122,8 @@ const ACTIONS := [
 	["MARK SAFE", Tuning.Action.MARK_SAFE],
 	["MARK RUNNING", Tuning.Action.MARK_RUNNING],
 	["MARK AGGRESSIVE", Tuning.Action.MARK_AGGRESSIVE],
+	["SAFE DIVE", Tuning.Action.MARK_SAFE_DIVE],
+	["SAFE KNEE", Tuning.Action.MARK_SAFE_KNEE],
 	["SAFE MISS", Tuning.Action.MARK_SAFE_MISS],
 	["RUNNING MISS", Tuning.Action.MARK_RUNNING_MISS],
 	["HIT-OUT", Tuning.Action.HIT_OUT],

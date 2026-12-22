@@ -57,9 +57,14 @@ enum Team { HOME, AWAY, NONE }
 ## TACKLE_SLING: the tackler's beat on a Slide that knocks the carrier over
 ## (_slide_connect): wrap at the chest, twist and drive down to the left, then
 ## rise; the carrier's ragdoll is pushed the way the swing throws.
+## MARK_SAFE_DIVE: an A mark's full-stretch dive for a ball just out of reach
+## (_maybe_safe_mark_dive); the catch is graded mid-clip across its contact, like
+## MARK_AGGRESSIVE's leap. MARK_SAFE_KNEE: an A mark taken and secured on one
+## knee when the man is open (_should_kneel_secure); cosmetic once the catch is
+## decided, like MARK_SAFE.
 enum Action { NONE, KICK, HANDBALL, BOUNCE, MARK_SAFE, MARK_RUNNING, MARK_AGGRESSIVE, HIT_OUT,
 	MARK_SAFE_MISS, MARK_RUNNING_MISS, TACKLED, TACKLE_GRAB, SMOTHERED, SMOTHER_DIVE,
-	TACKLE_HELD, TACKLE_TAKEDOWN, KNOCKED_BACK, TACKLE_SLING }
+	TACKLE_HELD, TACKLE_TAKEDOWN, KNOCKED_BACK, TACKLE_SLING, MARK_SAFE_DIVE, MARK_SAFE_KNEE }
 
 
 # ── Ground geometry (metres) ─────────────────────────────────────────
@@ -397,6 +402,24 @@ const KICK_AIM_YAW_SPEED := 100.0
 const KICK_HIP_FIRE_CHARGE := 0.55
 const KICK_HIP_FIRE_SPREAD_DEG := 20.0
 
+## Aiming at goal (2026-12-22: "if my player is facing up or down, side-on to
+## goals, and I aim and hold the right stick toward goals it should kick around
+## the body more ... better accuracy based on my aiming"). A human's kick whose
+## aim line falls between the posts, widened by KICK_GOAL_AIM_MARGIN m each side
+## at the goal line, is a deliberate shot, so its aim is drawn toward the centre
+## of the goal by KICK_GOAL_AIM_PULL (KICK_GOAL_AIM_PULL_SIDE_ON when the body is
+## square to the aim: the harder the stick had to work to swing it round, the more
+## it is rewarded) and the random error from kick_accuracy is cut to
+## KICK_GOAL_SPREAD_SCALE. The pull is in the aim itself, so the aiming line
+## shows it. Set the wide aim outside the margin and nothing changes: a snap at
+## the far post, a pass, a hip-fire. false = off. Unplaytested feel guesses.
+const KICK_GOAL_AIM_ASSIST := true
+const KICK_GOAL_AIM_MARGIN := 1.6            # m past each post
+const KICK_GOAL_AIM_PULL := 0.45
+const KICK_GOAL_AIM_PULL_SIDE_ON := 0.75
+const KICK_GOAL_SPREAD_SCALE := 0.45
+const KICK_GOAL_AIM_MIN_DISTANCE := 8.0      # m from the goal line
+
 # Soft pull toward a nearby teammate while aiming — not a lock-on, a
 # per-frame blend, same shape as P1's apply_aim_assist/AIM_ASSIST_STRENGTH
 # (ported directly: the formula is a dimensionless k=min(1,STRENGTH*dt)
@@ -494,6 +517,7 @@ const ACTION_DURATION := {
 	Action.TACKLED: 1.3, Action.TACKLE_GRAB: 1.0, Action.SMOTHERED: 0.45,
 	Action.SMOTHER_DIVE: 0.55, Action.TACKLE_HELD: 1.0, Action.TACKLE_TAKEDOWN: 1.3,
 	Action.KNOCKED_BACK: 1.3, Action.TACKLE_SLING: 1.0,
+	Action.MARK_SAFE_DIVE: 0.72, Action.MARK_SAFE_KNEE: 0.85,
 }
 const ACTION_CONTACT := {
 	Action.NONE: 0.0,
@@ -504,6 +528,7 @@ const ACTION_CONTACT := {
 	Action.TACKLED: 0.30, Action.TACKLE_GRAB: 0.40, Action.SMOTHERED: 0.12,
 	Action.SMOTHER_DIVE: 0.38, Action.TACKLE_HELD: 0.27, Action.TACKLE_TAKEDOWN: 0.30,
 	Action.KNOCKED_BACK: 0.30, Action.TACKLE_SLING: 0.12,
+	Action.MARK_SAFE_DIVE: 0.39, Action.MARK_SAFE_KNEE: 0.10,
 }
 
 # Aussie Rules rule: a player running with the ball must bounce or touch it to
@@ -709,6 +734,13 @@ const CAM_AUTO_BALL_MIN_DIST := 8.0        # m; a ball coming down nearer isn't 
 const CAM_AUTO_BALL_MAX_ANGLE := 100.0     # deg; nor one coming down behind the view
 const CAM_AUTO_BALL_WEIGHT := 0.7          # share of the look a ball in the air takes
 const CAM_STEER_RELOCK_ANGLE := 35.0       # deg the move stick turns before it re-reads the camera
+## After the automatic swing ends with the move stick steady, the stick's frame
+## closes on the camera at this rate (deg/s) instead of snapping; a gap over
+## CAM_STEER_HOLD_ANGLE is held. Under the player's own turn
+## cap on purpose: the curve is the camera's doing, so it must be gentler than a
+## deliberate turn. Unplaytested feel guesses.
+const CAM_STEER_CATCHUP_RATE := 70.0
+const CAM_STEER_HOLD_ANGLE := 120.0   # deg; a bigger gap is held (he keeps his line), not eased or snapped
 
 ## The target-seeking automatic view (2026-12-17 playtest: "in 3rd person I'm
 ## always turning the camera with the right stick"; BroadcastCamera's
@@ -967,6 +999,29 @@ const TACKLE_LUNGE_DASH_DURATION := 0.25     # s, unplaytested feel guess
 # decides whether it holds (TACKLE_LUNGE_BREAK_P), so a chase from behind
 # still mostly breaks. Outside it, the dash and the gate are unchanged.
 const TACKLE_LUNGE_SURE_RANGE := 1.4         # m (= TACKLE_RADIUS), unplaytested feel guess
+# The Lunge's commitment (2026-12-19, the Build 9 brief: "a missed tackle
+# should not result in instant control"). A whiff (the dash ran out, the
+# gate failed, a juke cleared the line) only set the 0.4 s tap cooldown, and
+# a broken tackle left the tackler free 0.02 s after the carrier ran off
+# (tackle_style_check): the cheapest miss in the kit. With LUNGE_COMMIT (on
+# a model in LUNGE_COMMIT_MODELS) a whiff throws him on past it, the bump
+# miss's standing stumble on the ragdoll carrying WHIFF_CARRY of his speed,
+# and he has no control for WHIFF_STUN; a broken one is stood up by the
+# carrier's break (its own knock) and has no control for BROKEN_STUN. Both
+# well over B's (SHOULDER_BUMP_MISS_STUN). A committed stun like these
+# carries the body on, braking at COMMITTED_STUN_BRAKE (m/s^2, a stumbling
+# run's friction) rather than BRAKING's pull-up: at 14 the legs stopped
+# under a trunk still reacting to the break and threw it, 105 rad/s on the
+# arms and down. Measured (tackle_style_check, Build 9): a whiff now leaves
+# him 1.0 s without control (was 0.02), a broken one 0.7 s at 35 rad/s
+# (was 0.02, 52 and down). Unplaytested feel guesses; false = the old
+# cooldown only.
+const LUNGE_COMMIT := true
+const LUNGE_COMMIT_MODELS: Array[String] = ["9thbuild"]
+const TACKLE_LUNGE_WHIFF_CARRY := 0.6
+const TACKLE_LUNGE_WHIFF_STUN := 1.0         # s
+const TACKLE_LUNGE_BROKEN_STUN := 0.7        # s
+const COMMITTED_STUN_BRAKE := 5.0            # m/s^2
 
 # The human's tackle press (2026-12-17, playtest: "the player I control just
 # doesn't tackle when I press"; scenes/dev/tackle_press_check.tscn). A B tap
@@ -1015,6 +1070,78 @@ const CONTEST_BUMP_NUDGE_STUN := 0.3         # s, unplaytested feel guess
 const CONTEST_BUMP_NUDGE_RECOIL := 0.35      # share of the push the bumper takes back
 const CONTEST_BUMP_DASH_DURATION := 0.3      # s, unplaytested feel guess
 const CONTEST_BUMP_COOLDOWN := 0.8           # s, unplaytested feel guess
+
+# ── B on a carrier: the hip-and-shoulder (2026-12-19) ──────────────────
+# The Build 9 brief: X is the tackle (a lunge and a wrap, a big commitment, a
+# long recovery) and B the bump (a hip-and-shoulder off a burst, quicker to
+# recover from, a cheaper miss), and neither better everywhere. With
+# B_BUTTON_BUMP a human's B on a carrier (on a model in B_BUTTON_BUMP_MODELS)
+# is this bump instead of the Slide; off the ball it is still the contest
+# bump above, and the AI's tackle is still its Slide.
+# - The burst: a carrier within SHOULDER_BUMP_RANGE and not behind you
+#   (facing . to-carrier >= SHOULDER_BUMP_MIN_DOT) gets a burst at where
+#   he'll be. The run bends onto that line and builds at SHOULDER_BUMP_ACCEL
+#   toward SHOULDER_BUMP_SPEED (or the run's own pace if faster), turning
+#   with him at SHOULDER_BUMP_TURN_RATE, for SHOULDER_BUMP_DURATION: an
+#   acceleration, not a set speed, so from a standstill it's a lunge of a
+#   few metres and at a sprint a lean onto the line. With nobody in range
+#   the press waits (TACKLE_PRESS_*).
+# - The hit, when the centres come within SHOULDER_BUMP_REACH: the bodies
+#   trade momentum along the line between them with
+#   SHOULDER_BUMP_RESTITUTION (a shoulder bounces off; 0 is the wrap's
+#   inelastic hold). What it does to the carrier is TackleBalance's b on the
+#   contact (closing speed, how square, mass) and who won it the common
+#   velocity (drive, the tackle's "who wins the collision"):
+#     b >= FLOOR_B and drive >= FLOOR_DRIVE: down on the ragdoll, the ball
+#       knocked loose along the hit (play on: a bump is not a tackle);
+#     b >= RATTLE_B: off balance, no control for RATTLE_STUN x b, ball kept;
+#     less: moved, his run changed by the hit plus a recovery step.
+#   The bumper's own is the same formula with the masses the other way,
+#   times BRACE when he won the collision (he picked the moment and set the
+#   shoulder) and in full when he lost it (a heavier or faster man ran
+#   through him): >= BUMPER_FALL_B and the collision clearly lost (drive
+#   <= -FLOOR_DRIVE) he goes down too; >= BUMPER_STUMBLE_B he stumbles on
+#   (the bump miss's standing ragdoll, STUMBLE_STUN), so a hard one about
+#   even rocks them both; less, he runs on, only SHOULDER_BUMP_RECOVER
+#   before he can bump or tackle again. From behind it's weak (b reads the
+#   hit as glancing): that's X's chase.
+# - A burst that meets nobody: SHOULDER_BUMP_MISS_STUN and no fall, carried
+#   on at COMMITTED_STUN_BRAKE (a Slide's whiff is 1.3 s down, X's
+#   TACKLE_LUNGE_WHIFF_*).
+# Decided by the contact's own numbers, never a roll (RULES_REFERENCE §3).
+# Measured (tackle_style_check, Build 9), X then B on the same run-in:
+# head-on jog, a fall / rattled and both stumble; head-on sprint, stood up /
+# the 8.4 m/s carrier runs the bumper over; side jog, a wrap / floored and
+# the bumper runs on; side sprint, a fall / rattled and both stumble; chase,
+# broken / moved and runs on; pulling away, both whiff, X 1.0 s without
+# control, B 0.47 (the Slide was 1.3). Every B arm spin <= 44 rad/s.
+# Unplaytested feel guesses; B_BUTTON_BUMP false = B is the Slide again.
+const B_BUTTON_BUMP := true
+const B_BUTTON_BUMP_MODELS: Array[String] = ["9thbuild"]
+const SHOULDER_BUMP_RANGE := 3.5         # m
+const SHOULDER_BUMP_MIN_DOT := -0.2
+const SHOULDER_BUMP_ACCEL := 14.0        # m/s^2
+const SHOULDER_BUMP_SPEED := 7.0         # m/s
+const SHOULDER_BUMP_TURN_RATE := 240.0   # deg/s
+## How far ahead of the carrier the burst aims, as a share of the way to
+## where they'd meet: all the way, a bumper on a sprinter crossed his path
+## and was run into side-on (1.7 of 7 m/s into the hit); none, a chase.
+const SHOULDER_BUMP_LEAD := 0.4
+const SHOULDER_BUMP_DURATION := 0.5      # s
+const SHOULDER_BUMP_REACH := 1.0         # m, centre to centre
+const SHOULDER_BUMP_RESTITUTION := 0.3
+const SHOULDER_BUMP_FLOOR_B := 0.8
+const SHOULDER_BUMP_FLOOR_DRIVE := 1.0   # m/s
+const SHOULDER_BUMP_FALL_PUSH := 1.5     # m/s, the throw on top of the hit
+const SHOULDER_BUMP_RATTLE_B := 0.45
+const SHOULDER_BUMP_RATTLE_STUN := 0.6   # s at b = 1
+const SHOULDER_BUMP_BRACE := 0.6
+const SHOULDER_BUMP_BUMPER_FALL_B := 0.8
+const SHOULDER_BUMP_BUMPER_STUMBLE_B := 0.55
+const SHOULDER_BUMP_STUMBLE_STUN := 0.8  # s
+const SHOULDER_BUMP_RECOVER := 0.3       # s
+const SHOULDER_BUMP_MISS_STUN := 0.45    # s
+const SHOULDER_BUMP_COOLDOWN := 0.8      # s
 # A standing Slide counts its tackler as stepping in at least this fast, for
 # the same reason: pressed against a carrier who'd stopped, it used to read
 # 0 m/s closing and whiff, at the full 1.3 s miss stun. A step, not a dive,
@@ -1396,6 +1523,18 @@ const BODY_CONTACT_HANDS_DOT := 0.6
 # committed dash or dive is still a wall. Below MIN_CLOSING it's a touch:
 # the toucher slides off as off a moving body, keeping pace with one going
 # away (before, any touch took all the speed into them, as into a wall).
+# A body met square on (inside move_and_slide's wall_min_slide_angle) was
+# stopped dead, sideways and all, with the player not in the slide list:
+# WALL_REACH finds him along the wall normal and the run's sideways speed
+# comes back (the B bump's bumper, running on behind the man he'd moved:
+# 7.4 -> 0 m/s and 94 rad/s on the arms, now 29). Build 9 AI v AI, 12
+# seeds x 150 s: 74 tackles in 305 kicks (0.24 a kick); before it, seeds
+# 1-6 gave 42 in 142 and now 36 in 155, inside what one seed moves on a
+# rerun. Separating contacts are left as the slide has them: giving a
+# body its own pace back there, or a faster one's, moved Build 9 AI
+# tackles between 0.22 and 0.30 a kick, because the Slide reads a tackler
+# touching a carrier from straight behind as a miss (docs/
+# MOTOR_CONTROL_AUDIT.md §15d).
 # Models in MODELS only (Build 9; the tackle sweep's Build 6 baselines stay
 # as they were). Build 9 AI v AI, 6 seeds x 150 s (off_ball_check
 # --model=9thbuild), off -> on: tackles 50 -> 42 (0.37 -> 0.30 a kick; real
@@ -1406,6 +1545,10 @@ const CONTACT_MOMENTUM := true
 const CONTACT_MOMENTUM_MODELS: Array[String] = ["9thbuild"]
 const CONTACT_MOMENTUM_MIN_CLOSING := 1.0  # m/s
 const CONTACT_MOMENTUM_BRACE := 1.0        # m/s
+## How far to look for the player a square-on wall stop met (centre to
+## centre, m: two 0.35 m capsules touch at 0.7), since move_and_slide leaves
+## that one out of the slide list.
+const CONTACT_MOMENTUM_WALL_REACH := 0.9
 
 # Physical contact reactions (2026-11-09, docs/ANIMATION_RAGDOLL_AUDIT.md
 # "Contact on the motor ragdoll"). On a rig that can ragdoll, every knock
@@ -1601,6 +1744,21 @@ const PRIOR_OPPORTUNITY_GRACE := 0.5   # s
 # is a real, well-known rule number, unlike Bump's dangerous-contact
 # threshold below, which genuinely has none to use.
 const FREE_KICK_RETREAT_DISTANCE := 10.0   # m
+## The protected zone (2026-12-22, playtest: "players should not go near the
+## player on the mark that is kicking it"; the AFL's "protected area"). While a
+## player holds the ball under mark/free-kick protection, nobody else, team-mate
+## or opponent, may be in the area around them: a semicircle
+## PROTECTED_ZONE_BEHIND m deep on the side away from the goal they attack (where
+## the kicker walks back to and runs up), plus PROTECTED_ZONE_PERSONAL m all
+## round. The one man standing the mark is the only exception. It replaces the old
+## 10 m freeze, which stopped every opponent where they stood, the human's own
+## player included ("locked"), and left them standing beside the kicker. Now
+## they're walked out (PROTECTED_ZONE_PUSH_*) and held at the edge, free to move
+## anywhere outside it. false brings the freeze back. Unplaytested feel guesses.
+const PROTECTED_ZONE := true
+const PROTECTED_ZONE_BEHIND := 10.0         # m, the semicircle behind the kicker
+const PROTECTED_ZONE_PERSONAL := 5.0        # m, all round
+const PROTECTED_ZONE_PUSH_SPEED := 5.0      # m/s, the walk out of it
 # 50 m penalty (FullGame._on_infringed): a hit on a player holding the ball
 # under protection moves their mark this far toward the goal their team
 # attacks — the real AFL distance — stopping this short of the goal line.
@@ -1972,6 +2130,12 @@ const MARK_RETREAT_BRAKE_OUT := true
 const MARK_RETREAT_BRAKE := 8.0          # m/s^2: 8.4 m/s to a stop in ~1 s, ~4.4 m
 const MARK_RETREAT_MAX_EXTRA := 3.0      # m
 const MARK_RETREAT_FACE_RUN_SPEED := 2.5 # m/s
+## Sprinting off cancels the walk-back and plays on (2026-12-22: "after I take a
+## mark and my player is walking back I should be able to cancel out and play on
+## if I try and sprint away"). Sprint held with the stick pushed this far. Playing
+## on forfeits the mark's protection, exactly as a kick or handball does, so the
+## man on the mark and the zone around the kicker are released. Human only.
+const MARK_RETREAT_CANCEL_STICK := 0.5
 
 # The set shot routine (playtest 2026-10-27): "the player should come back
 # a little bit further from the mark and ... do a small walk up before
@@ -2081,7 +2245,21 @@ const MARK_RUNNING_CUE_LEAD := 0.15       # s
 ## ball is above the hands"). See PlayerController._maybe_safe_mark_jump.
 ## The hop: v^2 = 2*g*h -> ~0.4 m of lift, its top 0.29 s after take-off.
 ## A ball higher than that is Y's.
-const MARK_SAFE_JUMP_SPEED := 2.8          # m/s, unplaytested feel guess
+## 2.8 -> 3.2 (~0.52 m of lift) 2026-12-22: "if the ball is coming high the player
+## should still jump with hands above head" on A.
+const MARK_SAFE_JUMP_SPEED := 3.2          # m/s, unplaytested feel guess
+## A is the high-percentage take (playtest 2026-12-22: "the chances of him
+## catching should be higher than Y"). Added to a Safe attempt's contest score
+## before the sigmoid (MarkContest.rating's `bias`), so in a pack the safe,
+## well-placed hands beat an equally placed leap. Y keeps the height read
+## (MarkContest's w_height); this is the conservative hands' edge. Unplaytested.
+const MARK_SAFE_CONTEST_BIAS := 0.9
+## A kick that reaches a player who isn't pressing anything is a take, and a
+## take of a live kick of 15 m or more is a mark (2026-12-22: "I caught it and it
+## didn't register as a mark"). It used to fall to the passive walk-over gather,
+## a plain pickup. It goes through the same contest and Safe's rules. false
+## restores the plain pickup.
+const MARK_PASSIVE_TAKE_IS_MARK := true
 ## How far ahead the hop looks for the ball passing over the hands. Longer
 ## than the hop's rise, so the pass is found before it's time to go.
 const MARK_SAFE_JUMP_LOOKAHEAD := 0.6      # s
@@ -2119,6 +2297,51 @@ const MARK_AGGRESSIVE_JUMP_SPEED := 4.0    # m/s
 ## A take already in the air (MARK_SAFE_JUMP_SPEED) doesn't get it.
 ## v^2 = 2*g*h -> ~0.16m of lift, a hop not a jump.
 const MARK_SAFE_HOP_SPEED := 1.8           # m/s
+
+## The A-mark dive (2026-12-22: "if the ball is just out of reach and my player
+## needs to dive it should dive out to take it"). While A is held and the ball's
+## flight, run forward, comes closest to the body between MARK_DIVE_MIN_DISTANCE
+## and MARK_DIVE_MAX_DISTANCE away (too far for the hands or the hop) at a
+## catchable height, with MARK_DIVE_MIN_LEAD to MARK_DIVE_LEAD seconds to go, the
+## player dives at that point. The catch is graded across the clip's contact
+## (MARK_DIVE_CATCH_WINDOW either side) as the hands would meet the ball at the
+## end of the stretch (MARK_DIVE_HANDS_FORWARD / _DROP from the CatchPoint,
+## MARK_DIVE_REACH round them), against the same contest as any A mark. A dive
+## that comes up short is a miss and he is down for the clip: the cost of
+## committing. Human-controlled players only; false turns it off.
+## All unplaytested feel guesses.
+const MARK_DIVE_ENABLED := true
+const MARK_DIVE_MIN_DISTANCE := 1.5        # m, flat, from the body to where the ball passes
+const MARK_DIVE_MAX_DISTANCE := 3.4        # m
+const MARK_DIVE_MIN_HEIGHT := 0.3          # m above the feet, lowest ball a dive scoops
+const MARK_DIVE_MAX_HEIGHT := 1.85         # m, higher is the hop's or Y's
+const MARK_DIVE_LEAD := 0.50               # s before the pass the dive launches
+const MARK_DIVE_MIN_LEAD := 0.12           # s, later than this is too late to leave the ground
+const MARK_DIVE_LOOKAHEAD := 0.7           # s of flight read ahead
+const MARK_DIVE_SPEED_MIN := 3.5           # m/s
+const MARK_DIVE_SPEED_MAX := 9.0           # m/s, under SPRINT + a push, over SMOTHER_DIVE_SPEED
+const MARK_DIVE_HOP_SPEED := 2.0           # m/s up, the take-off, ~0.2 m
+const MARK_DIVE_HANDS_FORWARD := 0.7       # m the stretched hands are beyond the CatchPoint
+const MARK_DIVE_HANDS_DROP := 0.5          # m below it
+const MARK_DIVE_REACH := 1.25              # m round those hands
+const MARK_DIVE_CATCH_WINDOW := 0.2        # s either side of ACTION_CONTACT
+const MARK_DIVE_COOLDOWN := 1.5            # s, not a spam move
+## Facing may be this far (dot) behind the dive: no diving backwards.
+const MARK_DIVE_MIN_FACING_DOT := -0.35
+
+## The take-a-knee secure (2026-12-22: "if I am open with no one on me it might
+## trigger the take a knee secure, not every time just sometimes"). A human's
+## standing A mark that is a legal mark, taken at body height with nobody within
+## MARK_KNEE_OPEN_RADIUS, is secured on one knee MARK_KNEE_CHANCE of the time. It
+## is a flourish, not a contest, so it rolls (PlayerController._should_kneel_
+## secure): the catch is already decided and nothing it does changes who got the
+## ball. The cost of the safety is he stays down for the clip (the walk-back
+## starts after it). false turns it off. Unplaytested feel guesses.
+const MARK_KNEE_SECURE := true
+const MARK_KNEE_CHANCE := 0.4
+const MARK_KNEE_OPEN_RADIUS := 9.0         # m, no opponent nearer than this
+const MARK_KNEE_MAX_SPEED := 3.5           # m/s, not out of a run
+const MARK_KNEE_MAX_BALL_HEIGHT := 1.75    # m above the feet, higher is a jump or a reach
 
 # How far out an airborne ball has to be before an aggressive attempt is
 # even considered live — no point committing to a leap for a ball still the
@@ -3189,6 +3412,10 @@ static func action_speed_scale(action: Action) -> float:
 			return MARK_RUNNING_SPEED_SCALE
 		Action.MARK_AGGRESSIVE, Action.HIT_OUT:
 			return MARK_AGGRESSIVE_SPEED_SCALE
+		Action.MARK_SAFE_DIVE, Action.MARK_SAFE_KNEE:
+			# Down on the ground or a knee: the dive's own slide is driven by
+			# PlayerController._mark_dive_timer, not by this scale.
+			return 0.0
 		Action.TACKLED:
 			# Redundant with _stun_timer (which already forces gait to 0 for
 			# this action's entire duration — see TACKLE_STUN_DURATION's own
@@ -3263,6 +3490,70 @@ const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 # unplaytested feel guess (ArmGuard.FOLLOW_RATE).
 const ARM_GUARD := true
 const ARM_GUARD_MODELS: Array[String] = ["9thbuild"]
+
+# ── Catch reach (2026-12-22, the Build 9 brief: "the ball must actually meet
+# the player's hands") ───────────────────────────────────────────────────
+# A catch is decided when the ball comes inside a tier's reach of the
+# CatchPoint, and the mark clip that starts then raises the hands from wherever
+# they were: the ball was 1.0 m (up to 1.7 m on a leap) from the hands it was
+# about to be in, and covered it at 15-24 m/s relative to the body
+# (scenes/dev/mark_hands_check.tscn). While a player is going for a ball in the
+# air (A held, X's hands-out window, Y's leap) CatchReach now aims both arms at
+# the point where the ball's own flight passes the hands, palms turned to the
+# ball's two sides, over the last CATCH_REACH_LEAD seconds before it gets there
+# and fully from CATCH_REACH_FULL; a ball that will pass further than the arms'
+# straight reach plus CATCH_REACH_EXTRA from the shoulders isn't reached for.
+# The weight follows at CATCH_REACH_RISE and lets go at CATCH_REACH_FALL after
+# the take (the hands first draw the ball in to the chest hold,
+# CATCH_REACH_SECURE_FOLLOW), so the cradle clip and the carry layer take the
+# arms back. Visual only: the catch
+# is still decided by the reach tests and MarkContest, so catch rates don't
+# move. Unplaytested feel guesses; false is the old hands.
+const CATCH_REACH := true
+const CATCH_REACH_MODELS: Array[String] = ["9thbuild"]
+const CATCH_REACH_LEAD := 0.5        # s before the ball meets the hands
+const CATCH_REACH_FULL := 0.12       # s before: all the way
+## The hands wait where the ball first comes inside this share of the arms'
+## length (plus a hand) of the shoulders, so the arms are bent a little for it;
+## a ball that never does is reached for up to CATCH_REACH_EXTRA further out
+## (the arms straight) and not beyond.
+const CATCH_REACH_COMFORT := 0.92
+const CATCH_REACH_EXTRA := 0.6       # m
+const CATCH_REACH_RISE := 16.0       # 1/s, exponential
+const CATCH_REACH_FALL := 7.0        # 1/s
+## How fast the aim point follows where it is moving to (1/s): ~two frames.
+const CATCH_REACH_AIM_FOLLOW := 30.0
+## Drawing the ball in to the carry hold once it is caught: slower, so an
+## overhead take comes down to the chest over about a quarter of a second.
+const CATCH_REACH_SECURE_FOLLOW := 9.0
+
+# ── Gather scoop (2026-12-22, the Build 9 brief: "no snapping") ───────────
+# A ball lying on the turf is taken the tick it is inside the gather reach
+# (PlayerController._try_gather / _update_ground_pickup), which puts it on the
+# hold at the chest: 1.1-1.7 m of snap on every pick-up
+# (scenes/dev/gather_shots.tscn). The take itself stays that instant (a
+# contest for a loose ball is decided by the same tests as before); what the
+# body shows changes. For GATHER_SCOOP_TIME the trunk tips forward and the
+# hips drop with the ankles left where they are (the brake posture's own
+# solve, the other way), both hands reach the ball where it lies (CatchReach
+# in its scoop pose, palms up, fingers forward) and it comes up with them to
+# the carry. How far it all goes scales with how low the ball was: a ball
+# taken at the chest does none of it. Visual only; Build 9. Unplaytested feel
+# guesses; false is the old snap.
+const GATHER_SCOOP := true
+const GATHER_SCOOP_MODELS: Array[String] = ["9thbuild"]
+const GATHER_SCOOP_TIME := 0.38      # s, down, hands on it, up
+const GATHER_SCOOP_DOWN := 0.35      # share of the time spent going down
+const GATHER_SCOOP_DROP := 0.30      # m the hips drop at full depth
+const GATHER_SCOOP_BACK := 0.08      # m the hips sit back with it
+const GATHER_SCOOP_LEAN_DEG := 50.0  # trunk forward at full depth
+const GATHER_SCOOP_HEAD_LEVEL := 0.8 # the head takes this share of it back out
+## A ball at or above this height (m, its centre) is taken with no stoop; one
+## on the turf, with all of it.
+const GATHER_SCOOP_FROM := 1.0
+## The ball comes in at no less than this relative to the body (m/s), so a
+## walk-over still takes a quick scoop and not a drift.
+const GATHER_SCOOP_MIN_SPEED := 6.0
 
 # ── Braking posture (2026-12-15, MOTOR_CONTROL_AUDIT section 11) ─────
 # A runner pulling up sits back against the deceleration: trunk tipped back,

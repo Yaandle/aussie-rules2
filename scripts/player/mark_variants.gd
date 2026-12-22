@@ -60,6 +60,13 @@ const REQUIRED_BONES: Array[String] = ["Hips", "Spine", "Chest", "head",
 ## the variant is just its authored stagger.
 const RAGDOLL_BAKE_PATH := "res://assets/animations/mark_offbalance_ragdoll.json"
 
+## The authored smother dive's length (s) and how much further forward than it
+## the A-mark dive pitches the body at the stretch (degrees about the hips).
+## DIVE_BASE_LENGTH matches Tuning's SMOTHER_DIVE duration, which that clip is
+## authored to.
+const DIVE_BASE_LENGTH := 0.55
+const DIVE_EXTRA_PITCH_DEG := 12.0
+
 ## Built variants, keyed on the base clip instances they were bent from —
 ## see build().
 static var _cache := {}
@@ -135,7 +142,8 @@ static func build(skeleton: Skeleton3D, base_clips: Dictionary) -> Dictionary:
 static func variant_names() -> Array[String]:
 	var names: Array[String] = []
 	for spec: Dictionary in _specs():
-		names.append(spec["name"])
+		if not spec.get("replaces_action_clip", false):
+			names.append(spec["name"])
 	return names
 
 
@@ -293,6 +301,46 @@ static func _specs() -> Array[Dictionary]:
 	}
 	specs.append({"name": "mark_aggressive_miss", "base": "mark_aggressive", "keys": [
 		[leap_contact, {}], [leap_contact + 0.06, whiff], [0.58, empty], [0.86, loose], [0.958, {}]]})
+
+	# A-mark dive (Action.MARK_SAFE_DIVE): the authored smother dive's whole-body
+	# launch, stretch and slide, slowed to the dive's own length, with the hands
+	# brought up and forward from boot height to where the ball is (about ball
+	# height at the end of the stretch) and held there across the catch window,
+	# then let go to the clip's own slide and push-up. The legs stay on the base
+	# clip's path. `stretch` is the dive's duration over the base clip's. It
+	# stands in for the action's own clip ("replaces_action_clip": PlayerAnimation
+	# swaps it over the procedural fallback instead of adding a state).
+	var dive_stretch := Tuning.action_duration(Tuning.Action.MARK_SAFE_DIVE) / DIVE_BASE_LENGTH
+	var dive_contact := Tuning.action_contact_time(Tuning.Action.MARK_SAFE_DIVE)
+	var dive_reach := {
+		"pelvis_rot": lean(DIVE_EXTRA_PITCH_DEG),
+		"hand_l": P(0.05, 0.32, 0.50), "hand_r": P(-0.05, 0.32, 0.50),
+	}
+	var dive_half := {
+		"pelvis_rot": lean(DIVE_EXTRA_PITCH_DEG * 0.5),
+		"hand_l": P(0.03, 0.16, 0.25), "hand_r": P(-0.03, 0.16, 0.25),
+	}
+	specs.append({"name": "mark_safe_dive", "base": "smother_dive", "stretch": dive_stretch,
+		"replaces_action_clip": true, "keys": [
+			[0.0, {}], [dive_contact * 0.55, dive_half], [dive_contact * 0.9, dive_reach],
+			[dive_contact + 0.12, dive_reach], [dive_contact + 0.30, {}]]})
+
+	# A-mark take-a-knee secure (Action.MARK_SAFE_KNEE): the Safe mark's own
+	# catch and pull-in, slowed, with the body folding down onto the back knee
+	# over it: pelvis down, the front foot out ahead to plant, the back foot
+	# behind and on the turf (so its knee is what takes the weight), the chest
+	# and head over the ball. Held on the knee, then back up through the clip's
+	# own carry.
+	var knee_total := Tuning.action_duration(Tuning.Action.MARK_SAFE_KNEE)
+	var knee_stretch := knee_total / Tuning.action_duration(Tuning.Action.MARK_SAFE)
+	var kneel := {
+		"pelvis_pos": P(0.0, 0.10, -0.56),
+		"rot": {"Spine": lean(20), "Chest": lean(12), "head": lean(10)},
+		"foot_l": P(0.0, 0.28, 0.0), "foot_r": P(0.0, -0.78, 0.05),
+	}
+	specs.append({"name": "mark_safe_knee", "base": "mark_safe", "stretch": knee_stretch,
+		"replaces_action_clip": true, "keys": [
+			[0.0, {}], [0.22, kneel], [knee_total * 0.70, kneel], [knee_total - 0.02, {}]]})
 	return specs
 
 
@@ -461,7 +509,10 @@ static func _mix_f(a: Dictionary, b: Dictionary, key: String, w: float) -> float
 
 static func _build_variant(rig: _Rig, base: Animation, spec: Dictionary, bake: Dictionary) -> Animation:
 	var out := Animation.new()
-	out.length = base.length
+	# `stretch` slows (or quickens) the whole clip: it is sampled at its own time
+	# and written at that time x stretch, with the spec's keys in the new time.
+	var stretch: float = spec.get("stretch", 1.0)
+	out.length = base.length * stretch
 	out.loop_mode = base.loop_mode
 	var tracks := {}
 	for name in rig.bones:
@@ -480,7 +531,7 @@ static func _build_variant(rig: _Rig, base: Animation, spec: Dictionary, bake: D
 	for t in times:
 		var pose := _sample(rig, base, t)
 		var g0 := rig.fk(pose)
-		var br := _bracket(keys, t)
+		var br := _bracket(keys, t * stretch)
 		var a: Dictionary = br[0]
 		var b: Dictionary = br[1]
 		var w: float = br[2]
@@ -547,8 +598,8 @@ static func _build_variant(rig: _Rig, base: Animation, spec: Dictionary, bake: D
 			pose[prefix + "Foot"].q = (shin_q.inverse() * foot_q).normalized()
 
 		for name in rig.bones:
-			out.rotation_track_insert_key(tracks[name], t, pose[name].q)
-		out.position_track_insert_key(hips_pos, t, pose["Hips"].p)
+			out.rotation_track_insert_key(tracks[name], t * stretch, pose[name].q)
+		out.position_track_insert_key(hips_pos, t * stretch, pose["Hips"].p)
 	return out
 
 

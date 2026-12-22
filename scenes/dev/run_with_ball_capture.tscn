@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/run_with_ball_capture.gd" id="1_cap"]
+
+; Dev-only windowed capture: a ball carrier, two team-mates and a chaser on the park oval. See the script header.
+
+[node name="RunWithBallCapture" type="Node"]
+script = ExtResource("1_cap")

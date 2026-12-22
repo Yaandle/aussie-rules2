@@ -1,0 +1,629 @@
+[
+ {
+  "id": "c01",
+  "situation": "cand_12-11_01",
+  "description": "Away #5 flies over Home #16 for a big contested grab h=7.0",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "01_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #5",
+   "Home #16"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c02",
+  "situation": "cand_12-11_02",
+  "description": "Away #4 flies over Home #13 for a big contested grab h=6.1",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "02_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #4",
+   "Home #13"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c03",
+  "situation": "cand_12-11_03",
+  "description": "Away #15 flies over Home #10 for a big contested grab h=5.7",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "03_mark.replay",
+  "from": 41,
+  "to": 126,
+  "rig": "side",
+  "subject": [
+   "Away #15",
+   "Home #10"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c04",
+  "situation": "cand_12-11_06",
+  "description": "Away #1 flies over Home #13 for a big contested grab h=5.1",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "06_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #1",
+   "Home #13"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c05",
+  "situation": "cand_12-11_07",
+  "description": "Home #10 flies over Away #18 for a big contested grab h=5.1",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "07_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #10",
+   "Away #18"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c06",
+  "situation": "cand_12-11_09",
+  "description": "Home #4 flies over Away #4 for a big contested grab h=4.2",
+  "match": "2026-12-11_133221_Home-v-Away",
+  "replay": "09_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Home #4",
+   "Away #4"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c07",
+  "situation": "cand_12-13_01",
+  "description": "Home #16 flies over Away #5 for a big contested grab h=7.5",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "01_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #16",
+   "Away #5"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c08",
+  "situation": "cand_12-13_02",
+  "description": "Home #12 flies over Away #12 for a big contested grab h=6.9",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "02_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #12",
+   "Away #12"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c09",
+  "situation": "cand_12-13_03",
+  "description": "Home #13 flies over Away #8 for a big contested grab h=6.4",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "03_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Home #13",
+   "Away #8"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c10",
+  "situation": "cand_12-13_04",
+  "description": "Home #13 flies over Away #8 for a big contested grab h=5.9",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "04_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #13",
+   "Away #8"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c11",
+  "situation": "cand_12-13_05",
+  "description": "Home #17 flies over Away #6 for a big contested grab h=5.8",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "05_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #17",
+   "Away #6"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c12",
+  "situation": "cand_12-13_06",
+  "description": "Home #17 flies over Away #6 for a big contested grab h=5.6",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "06_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Home #17",
+   "Away #6"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c13",
+  "situation": "cand_12-13_07",
+  "description": "Away #13 flies over Home #8 for a big contested grab h=5.2",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "07_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #13",
+   "Home #8"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c14",
+  "situation": "cand_12-13_09",
+  "description": "Away #8 flies over Home #13 for a big contested grab h=5.1",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "09_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #8",
+   "Home #13"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c15",
+  "situation": "cand_12-13_12",
+  "description": "Away #4 flies over Home #3 for a big contested grab h=4.7",
+  "match": "2026-12-13_155559_Home-v-Away",
+  "replay": "12_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Away #4",
+   "Home #3"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c16",
+  "situation": "cand_12-17_01",
+  "description": "Home #16 flies over Away #5 for a big contested grab h=6.4",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "01_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #16",
+   "Away #5"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c17",
+  "situation": "cand_12-17_02",
+  "description": "Home #1 flies over Away #9 for a big contested grab h=5.3",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "02_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #9"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c18",
+  "situation": "cand_12-17_03",
+  "description": "Away #15 flies over Home #10 for a big contested grab h=6.0",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "03_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #15",
+   "Home #10"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c19",
+  "situation": "cand_12-17_04",
+  "description": "Away #5 flies over Home #17 for a big contested grab h=6.0",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "04_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #5",
+   "Home #17"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c20",
+  "situation": "cand_12-17_05",
+  "description": "Away #1 flies over Home #4 for a big contested grab h=5.4",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "05_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Away #1",
+   "Home #4"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c21",
+  "situation": "cand_12-17_06",
+  "description": "Away #17 flies over Home #6 for a big contested grab h=4.7",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "06_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #17",
+   "Home #6"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c22",
+  "situation": "cand_12-17_07",
+  "description": "Away #5 flies over Home #17 for a big contested grab h=4.9",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "07_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #5",
+   "Home #17"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c23",
+  "situation": "cand_12-17_08",
+  "description": "Home #1 flies over Away #5 for a big contested grab h=4.0",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "08_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #1",
+   "Away #5"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c24",
+  "situation": "cand_12-17_15",
+  "description": "Away #1 flies over Home #3 for a big contested grab h=3.8",
+  "match": "2026-12-17_074834_Home-v-Away",
+  "replay": "15_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Away #1",
+   "Home #3"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c25",
+  "situation": "cand_12-17_01",
+  "description": "Home #16 flies over Away #5 for a big contested grab h=6.7",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "01_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #16",
+   "Away #5"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c26",
+  "situation": "cand_12-17_02",
+  "description": "Away #5 flies over Home #16 for a big contested grab h=6.1",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "02_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Away #5",
+   "Home #16"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c27",
+  "situation": "cand_12-17_03",
+  "description": "Away #1 flies over Home #4 for a big contested grab h=5.9",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "03_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Away #1",
+   "Home #4"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c28",
+  "situation": "cand_12-17_04",
+  "description": "Away #5 flies over Home #16 for a big contested grab h=5.9",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "04_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #5",
+   "Home #16"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c29",
+  "situation": "cand_12-17_05",
+  "description": "Away #9 flies over Home #14 for a big contested grab h=5.9",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "05_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #9",
+   "Home #14"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c30",
+  "situation": "cand_12-17_06",
+  "description": "Away #2 flies over Home #2 for a big contested grab h=5.7",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "06_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Away #2",
+   "Home #2"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c31",
+  "situation": "cand_12-17_08",
+  "description": "Away #3 flies over Home #2 for a big contested grab h=5.9",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "08_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Away #3",
+   "Home #2"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c32",
+  "situation": "cand_12-17_09",
+  "description": "Home #17 flies over Away #6 for a big contested grab h=4.1",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "09_mark.replay",
+  "from": 49,
+  "to": 134,
+  "rig": "side",
+  "subject": [
+   "Home #17",
+   "Away #6"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ },
+ {
+  "id": "c33",
+  "situation": "cand_12-17_10",
+  "description": "Home #11 flies over Away #11 for a big contested grab h=4.0",
+  "match": "2026-12-17_194438_Home-v-Away",
+  "replay": "10_mark.replay",
+  "from": 50,
+  "to": 135,
+  "rig": "side",
+  "subject": [
+   "Home #11",
+   "Away #11"
+  ],
+  "field": "oval1",
+  "fov": 26,
+  "frac": 0.4,
+  "side": 1.0,
+  "height": 1.6
+ }
+]

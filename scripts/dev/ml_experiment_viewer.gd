@@ -345,7 +345,7 @@ func _build_ga_stage() -> Control:
 	scroll.add_child(page)
 
 	var out := _results_page()
-	page.add_child(UIStyle.dev_caption("Genome: w_speed, w_angle, w_weight (bias fixed). Scored against a fixed 5-point scenario ladder, not one input. APPLY, then the MODEL page's SAVE TO MATCHES, to use a result in matches.", true))
+	page.add_child(UIStyle.dev_caption("Genome: w_speed, w_angle, w_stamina (bias fixed). Scored against a fixed 5-point scenario ladder, not one input. APPLY, then the MODEL page's SAVE TO MATCHES, to use a result in matches.", true))
 
 	page.add_child(UIStyle.dev_heading("Parameters"))
 	var pop_box := _spinbox_row(page, "Pop.", 10, 200, 10, 40)
@@ -416,14 +416,14 @@ func _build_ga_stage() -> Control:
 		var best: Dictionary = result.best_genome
 		var f: Dictionary = result.best_fitness
 
-		genome_label.text = "w_speed  %5.2f\nw_angle  %5.2f\nw_weight %5.2f" % [best.w_speed, best.w_angle, best.w_stamina]
+		genome_label.text = "w_speed   %5.2f\nw_angle   %5.2f\nw_stamina %5.2f" % [best.w_speed, best.w_angle, best.w_stamina]
 		score_card.value_label.text = "%.3f" % f.score
 		success_card.value_label.text = "%.1f%%" % (f.mean_success * 100.0)
 
 		var ladder_text := "LADDER (all 3 inputs move together): "
 		for i in TackleGAScript.LADDER.size():
 			ladder_text += "%s %.1f%%   " % [TackleGAScript.LADDER[i].name, f.p_breaks[i] * 100.0]
-		ladder_text += "\nPER-AXIS swing (other two held at midpoint): dspeed %.2f   angle %.2f   weight %.2f" % [
+		ladder_text += "\nPER-AXIS swing (other two held at midpoint): dspeed %.2f   angle %.2f   stamina %.2f" % [
 			f.axis_spreads.dspeed, f.axis_spreads.angle, f.axis_spreads.stamina]
 		ladder_label.text = ladder_text
 
@@ -694,11 +694,12 @@ func _build_placeholder_stage(stage_name: String, fixes: String, body: String) -
 
 ## Returns the slider set so the sweep page can read them.
 func _build_model_page(page: VBoxContainer) -> Dictionary:
-	# The third input used to be stamina, which nothing in a match has; it's
-	# the tackler ÷ carrier weight ratio now (1.0 = even), the slot matches
-	# feed it from (TackleBalance). The weights start at whatever matches
-	# currently use — SAVE TO MATCHES below writes them back.
-	page.add_child(UIStyle.dev_caption("P(break) = σ(w₁·Δspeed + w₂·angle + w₃·weight + b)\nSuccess = 1 − P(break)"))
+	# The third input is labelled stamina, as in the original maths (and the
+	# GA, which evolved w_stamina on stamina-style scenarios). Note matches
+	# still feed this slot the tackler ÷ carrier weight ratio
+	# (TackleBalance.balance_loss), not stamina. The weights start at whatever
+	# matches currently use — SAVE TO MATCHES below writes them back.
+	page.add_child(UIStyle.dev_caption("P(break) = σ(w₁·Δspeed + w₂·angle + w₃·stamina + b)\nSuccess = 1 − P(break)"))
 
 	_experiment_z_label = UIStyle.dev_readout("")
 	_lr_results.add_child(_experiment_z_label)
@@ -706,13 +707,13 @@ func _build_model_page(page: VBoxContainer) -> Dictionary:
 	page.add_child(UIStyle.dev_heading("Inputs"))
 	var dspeed := _slider_row(page, "Δspeed", -2.0, 4.0, 0.1, 0.7)
 	var angle := _slider_row(page, "Angle", -2.0, 2.0, 0.1, 0.7)
-	var stamina := _slider_row(page, "Weight ratio", 0.0, 2.0, 0.1, 1.0)
+	var stamina := _slider_row(page, "Stamina", 0.0, 2.0, 0.1, 1.0)
 
 	var live: Dictionary = TackleBalance.weights()
 	page.add_child(UIStyle.dev_heading("Weights"))
 	var w1 := _slider_row(page, "w₁ speed", 0.0, 12.0, 0.5, live.w_speed)
 	var w2 := _slider_row(page, "w₂ angle", 0.0, 8.0, 0.2, live.w_angle)
-	var w3 := _slider_row(page, "w₃ weight", 0.0, 6.0, 0.2, live.w_stamina)
+	var w3 := _slider_row(page, "w₃ stamina", 0.0, 6.0, 0.2, live.w_stamina)
 	var bias := _slider_row(page, "b bias", -10.0, 2.0, 0.2, live.bias)
 
 	# Matches don't roll this — they evaluate the same σ on the real hit's

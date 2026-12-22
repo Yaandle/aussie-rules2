@@ -44,6 +44,13 @@ static var return_scene := DASHBOARD_SCENE
 var _busy := false
 var _elapsed := 0.0
 var _result: Dictionary = {}
+## The selectable buttons, top to bottom: [{panel, action}]. EXPORT MATCH DATA and
+## OPEN FOLDER sit above RETURN TO MENU when MatchRecorder kept this match
+## (only straight after it: not when LAST MATCH reopens an older result).
+var _buttons: Array[Dictionary] = []
+var _selected := 0
+var _status_label: Label
+var _awaiting_export := false
 
 
 func _ready() -> void:
@@ -97,17 +104,34 @@ func _ready() -> void:
 	column.add_child(_build_leaderboard("TOP GOALKICKERS", _entries("goals")))
 	column.add_child(_build_rule())
 	column.add_child(_build_leaderboard("TOP DISPOSALS", _entries("disposals")))
-	column.add_child(_build_return_button())
+	var offer_export := MatchRecorder.has_match() and return_scene == DASHBOARD_SCENE
+	if offer_export:
+		column.add_child(_build_button("EXPORT MATCH DATA", _export))
+		column.add_child(_build_button("OPEN FOLDER", MatchRecorder.open_folder))
+	column.add_child(_build_button("RETURN TO MENU", _return_to_dashboard))
+	_selected = _buttons.size() - 1
+	_refresh_buttons()
+	if offer_export:
+		_status_label = CareerTheme.label("", SoftBrutalist.SIZE_CAPTION, CareerTheme.PANEL_TEXT)
+		_status_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		_status_label.custom_minimum_size = Vector2(0.0, 48.0)
+		column.add_child(_status_label)
+		_update_status()
 
 	# Control legend (hint bar).
 	var hints := DeviceHintBar.new()
 	# The default label colour is for cream panels; this screen's ground is dark.
 	hints.label_colour = CareerTheme.TEXT_MUTED
 	column.add_child(hints)
+	var choose: Array = [{"keys": "Up / Down", "label": "Move"}] if offer_export else []
+	var choose_pad: Array = [{"keys": "D-pad", "label": "Move"}] if offer_export else []
+	hints.add_theme_constant_override(&"separation", 14)
 	hints.set_hint_sets({
-		InputManager.Device.KEYBOARD: [{"keys": "Enter / Esc", "label": "Return to menu"}]
+		InputManager.Device.KEYBOARD: choose + [{"keys": "Enter", "label": "Select"},
+			{"keys": "Esc", "label": "Menu"}]
 			+ HighlightsScreen.offer_hints(InputManager.Device.KEYBOARD),
-		InputManager.Device.GAMEPAD: [{"keys": "A / B", "label": "Return to menu"}]
+		InputManager.Device.GAMEPAD: choose_pad + [{"keys": "A", "label": "Select"},
+			{"keys": "B", "label": "Menu"}]
 			+ HighlightsScreen.offer_hints(InputManager.Device.GAMEPAD),
 	})
 
@@ -191,38 +215,63 @@ func _build_leaderboard(title: String, entries: Array[Dictionary]) -> Control:
 	return column
 
 
-func _build_return_button() -> Control:
+## One full-width button; the selected one is drawn lighter, as the old single
+## return button was on hover. `action` runs on a click or on accept.
+func _build_button(text: String, action: Callable) -> Control:
+	var index := _buttons.size()
 	var panel := Panel.new()
 	panel.custom_minimum_size = Vector2(0.0, 48.0)
-	panel.add_theme_stylebox_override(&"panel", CareerTheme.panel_style(CareerTheme.POSITIVE))
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	panel.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-				and _input_ready():
-			_return_to_dashboard())
-	# Hover feedback — this was a static Panel with no state change at all
-	# before, only reachable via the global
-	# ui_accept/pause fallback with nothing on screen showing it was the
-	# control that would respond.
+				and _input_ready() and not _busy:
+			_selected = index
+			_refresh_buttons()
+			_press())
 	panel.mouse_entered.connect(func() -> void:
-		panel.add_theme_stylebox_override(&"panel",
-			CareerTheme.panel_style(CareerTheme.POSITIVE.lightened(0.15), Color.BLACK, 2)))
-	panel.mouse_exited.connect(func() -> void:
-		panel.add_theme_stylebox_override(&"panel", CareerTheme.panel_style(CareerTheme.POSITIVE)))
+		_selected = index
+		_refresh_buttons())
+	_buttons.append({"panel": panel, "action": action})
 
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(centre)
-	centre.add_child(CareerTheme.label("RETURN TO MENU", SoftBrutalist.SIZE_BODY,
+	centre.add_child(CareerTheme.label(text, SoftBrutalist.SIZE_BODY,
 		CareerTheme.TEXT, SoftBrutalist.WEIGHT_BOLD, 1))
-
 	return panel
+
+
+func _refresh_buttons() -> void:
+	for i in _buttons.size():
+		var style := CareerTheme.panel_style(CareerTheme.POSITIVE.lightened(0.15), Color.BLACK, 2) \
+			if i == _selected else CareerTheme.panel_style(CareerTheme.POSITIVE)
+		(_buttons[i]["panel"] as Panel).add_theme_stylebox_override(&"panel", style)
+
+
+func _press() -> void:
+	(_buttons[_selected]["action"] as Callable).call()
+
+
+func _export() -> void:
+	MatchRecorder.export_last()
+	_awaiting_export = true
+	_update_status()
+
+
+func _update_status() -> void:
+	if _status_label != null:
+		_status_label.text = MatchRecorder.status_line()
+	if _awaiting_export and not MatchRecorder.is_busy():
+		_awaiting_export = false
+		ExportToast.show_on(self, "MATCH DATA EXPORTED" if MatchRecorder.last_error == OK
+			else "EXPORT FAILED")
 
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	_update_status()
 
 
 func _input_ready() -> bool:
@@ -235,8 +284,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if HighlightsScreen.is_open_request(event):
 		_busy = HighlightsScreen.open_from(scene_file_path)
 		return
-	if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"pause") \
-			or event.is_action_pressed(&"decline"):
+	if event.is_action_pressed(&"ui_up"):
+		_selected = maxi(_selected - 1, 0)
+		_refresh_buttons()
+	elif event.is_action_pressed(&"ui_down"):
+		_selected = mini(_selected + 1, _buttons.size() - 1)
+		_refresh_buttons()
+	elif event.is_action_pressed(&"ui_accept"):
+		_press()
+	elif event.is_action_pressed(&"pause") or event.is_action_pressed(&"decline"):
 		_return_to_dashboard()
 
 

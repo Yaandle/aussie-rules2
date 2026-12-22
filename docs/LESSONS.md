@@ -61,8 +61,10 @@ change should fit them.
   models are recoloured by Blender material name (`Shirt`/`Jersey`, `Short`,
   `Shoe`/`Boot`, `Sock`, `Skin`), so keep those words in new exports.
 - **Field dressing is a setting, not a scene edit.** `Settings.field_style`
-  picks Field 1, the park (`scenes/field/park_environment.tscn`), or Field 2,
-  the bush oval (`oval1_environment.tscn`), on Field instances with
+  picks Field 1, the park (`scenes/field/park_environment.tscn`), Field 2,
+  the bush oval (`oval1_environment.tscn`) or Field 3, the regional oval with
+  stands (`regional_environment.tscn`; `docs/FIELD_TIERS.md` has the tier plan,
+  the reusable `stand_kit.py` and how to add the next tier), on Field instances with
   `follow_field_style`. Lines, posts and collision never change with it.
   Menu backdrops still build `field.gd`'s generated field.
 - **Field props are generated in Blender and batched in Godot.** The scripts
@@ -86,6 +88,27 @@ change should fit them.
   kick crosses an arm's reach in about 0.1 s and then hits the chest, so
   the Running tap opens a catch window like the Aggressive leap's. Probe
   marks with presses off the cue, not just on it.
+- **A kick that reaches you is a take, and a take of a live 15 m kick is a mark.**
+  `_try_gather` (the walk-over pickup) used to take an airborne kick without
+  asking, so a catch with A not quite on time was a plain pickup and no mark
+  (`MARK_PASSIVE_TAKE_IS_MARK` routes it through the Safe contest). A is the
+  conservative tier: `MARK_SAFE_CONTEST_BIAS` gives it the edge in a pack.
+- **A mark's protected zone replaces the 10 m freeze.** `_apply_protected_zone`
+  walks anyone but the kicker and the man on the mark out of the semicircle
+  behind the kicker and 5 m round him. Set the velocity outright: locomotion
+  rebuilds it from the stick every tick, so an eased push never wins. Freezing
+  the crowd locked the human's own player. `mark_stoppage_check` pins it.
+- **The A-mark dive and the knee secure are built per rig, not procedurally.**
+  `MARK_SAFE_DIVE` / `MARK_SAFE_KNEE` have procedural clips in
+  `humanoid_animations.gd`, but those write absolute rotations meant for identity
+  rests and come out as a flip on an imported skeleton (Builds 6-9; seen 2026-12-22).
+  On an imported rig `MarkVariants` bends the authored `smother_dive` and `mark_safe`
+  instead (specs with `replaces_action_clip`, `stretch` to the action's length) and
+  `PlayerAnimation._build_merged_library` swaps them over the procedural fallback.
+  Any new action needs the same, and a look: `scenes/dev/mark_dive_shots.tscn`
+  (`--clip=<ACTION>` plays one in place). The dive is human-only
+  (`MARK_DIVE_ENABLED`); the knee rolls (`MARK_KNEE_CHANCE`), a flourish after the
+  catch is decided, not a contest.
 - **The ruckmen can't mark the throw-up.** `_mark_attempt_blocked` blocks
   anyone in a live ruck contest. When Safe reach grew, an AI ruckman
   holding A caught the umpire's toss and the stoppage looped.
@@ -135,6 +158,10 @@ change should fit them.
   Correct it after the slide by the other body's velocity, not just the hit
   (`_exchange_contact_momentum`), and leave bodies whose velocity is set
   afresh every tick (dashes, dives) out of it, or they pump momentum in.
+  A wall met within `wall_min_slide_angle` of square (another player's back
+  dead ahead) stops the body dead, sideways and all, and that player is
+  *not* in the slide collision list: only `is_on_wall()` and
+  `get_wall_normal()` say so, so look the player up along the normal.
 - **Freezing a player's physics process freezes their ragdoll too.**
   Kick-to-kick froze the rival the frame a tutorial step cleared, and the
   tackle is what cleared it. The carrier's ragdoll sat mid-build, standing
@@ -309,6 +336,35 @@ change should fit them.
   putting it back tears its joints, 243-323 rad/s). The joints themselves are
   built once, at rest, in `build()`: never rebuild one at a pose, its limits
   would move with it.
+- **A catch is decided long before the hands are there (2026-12-22).**
+  `_finish_mark_catch` fires when the ball is inside a tier's reach of
+  `CatchPoint` (1.1-1.2 m); the mark clip then raises the hands from wherever
+  they were, so the ball arrived 0.8 m off the line the hands were on and
+  covered 15-42 m/s relative to the body (`mark_hands_check`). `CatchReach`
+  (Build 9, visual only) reaches both arms for the *flight* in the last half
+  second, so who wins the mark never moves. Aim at the first point the ball
+  is inside the arms' comfortable reach of the shoulders, not at its closest
+  approach to the `CatchPoint` (that put the hands on the face for a steep
+  drop). Two traps: `Ball.attach_to` copies `BallHold`'s transform, but the
+  ball only follows `BallHold` in its own physics tick while `BallHold` is
+  placed on render frames, so the ball showed in the hands for a tick and
+  jumped back 0.6 m (place `BallHold` at the ball first, `note_catch`); and
+  the mark clips' cradle crosses the forearms with the ball beside the head,
+  so the take needs a "secure" phase that draws the hands down to the carry hold
+  on the chest. Aim it at the ball while the catch is still gliding in, not at
+  the hold from the first frame, or the hands are at the chest while the ball is
+  still beside the head.
+- **A loose ball was taken 1.1-1.7 m from the hands, in one tick (2026-12-22).**
+  `_try_gather` and `_update_ground_pickup` call `_complete_gather` the moment
+  the ball is in reach, which puts it on the hold at the chest with no clip and
+  no glide (`gather_shots`: the ball moved 1.1-1.7 m in the body's frame on the
+  take frame). The take stays instant, it decides who has the ball; Build 9
+  shows it (`Tuning.GATHER_SCOOP`): `note_gather` starts the catch flight, the
+  trunk tips forward and the hips drop with the ankles left where they are (the
+  brake posture's solve the other way round), and CatchReach's scoop pose (palms
+  up, fingers forward) puts the hands on the ball where it lies. The hands and
+  the gliding ball chase each other, so aim the hands at the ball's own glide
+  position (`_catch_pos`), never straight at the hold.
 
 ## Verification that works here
 
@@ -465,6 +521,10 @@ change should fit them.
   itself curls the player's run as it turns. The chase rig's automatic view
   holds the steering frame while the move stick is steady
   (`BroadcastCamera.steer_forward`); keep that if the auto view changes.
+  FULL_SIDE reads the stick on the ground, not through the lens (up = far
+  touchline, `_side_steer_yaw`), and a switch swing latches the frame once at
+  its destination. `chase_camera_audit --mode=side` prints `SIDE_FRAME`;
+  `steer_probe` prints per-frame frame jumps.
   Measure the chase camera with `scenes/dev/chase_camera_audit.tscn`.
 - Use `Ball.predicted_drop(height)` (drag, the landing shadow's model) for
   anything that picks players by where a kick comes down.
@@ -488,6 +548,7 @@ change should fit them.
 - **Lay a locomotion clip out by its own sweep speed (2026-12-12).** A stance foot stays put only if the clip's foot sweeps at the body's speed, and the blend is barycentric, so `PlayerAnimation._side_geometry` puts each back and side clip at (its sweep / `SPRINT_SPEED`) along the way it travels, repeats it out to `LOCO_SIDE_HULL`, and plays it faster only past the ring (cap `LOCO_SIDE_MAX_RATE`): any point inside the ring then sweeps exactly the body's speed. A slow clip (1.1 m/s under a 4 m/s body) cannot be rescued by stride rate (3.4x). `anim_audit` slip counts touchdown and lift-off frames too, so judge a row against jog 0.32 and sprint 0.76, not 0. Moving which clips sit where moves Build 8's tackle rows (ragdolls are built from the pose, so it is chaotic, no outcome flipped): regenerate the baseline and say so.
 - **An additive crouch on an already crouched clip is a squat (2026-12-12).** The shepherd stance's 32 degree leg bend plus the lowest-foot hips drop suits the upright forward clips; on the new back and side clips (knees 32-99 degrees already) it gave 28 cm of hip bob, and scaling it down only moved the bob around. Over those clips `_crouch_on_ankles` lowers the hips by a constant (`LOCO_SIDE_SHEPHERD_DROP`) and solves the legs back to the clip's own ankles (`FootPlanter.place_ankle`).
 - **Measure a new AI behaviour on the box score as well as the positions (2026-12-14).** The first off-ball flow looked right on every position number (defenders standing 85% to 25%, facing the ball 30% to 95%) and had cut an all-AI 300 s match from 35 kicks and 22 tackles to 4 to 21 kicks and 35 to 49 tackles: a man shadowed at 2 m was tackled the frame the ball arrived, every contest became a ball-up and every player went to the pack. `scenes/dev/off_ball_check.tscn` (seed, seconds, `--flow=0|1`, the `AIBrain.flow_*` numbers as switches) prints both on one line; a change is judged on kicks, tackles per kick, goals and marks per disposal first. What fixed it: a press delay (`AI_FLOW_PRESS_DELAY`, 0.7 s), a 3.5 m gap, weaker ball pulls, and handballs only inside 10 m when unpressured. Then scoring fell from 3.5 to 2.0 shots in 300 s: a man shadowing goal-side sits inside the 4 m `AI_PRESSURE_RADIUS` all the time, so no marked forward could shoot; a carrier is now pressured only by a man inside `AI_FLOW_PRESSURE_RADIUS` (3 m) and scoring came back. Any new defender behaviour needs that shot count checked. Run seeds in parallel processes (`--seed=N`), 150 s each is enough to rank settings, 300 s on six seeds to confirm.
+- **A seed's box score is chaos, not a fixture (2026-12-19).** One extra call that touched a player's state, inside a debug print, moved a Build 9 seed from 5 tackles to 10, and the same config rerun moved another from 7 to 9. Judge a contact or tackle change on sums over 12 seeds or more (`off_ball_check --model=`), and split a change into its parts with temporary switches before blaming one: the contact-momentum rework's tackle drop came from one of its three parts only (`docs/MOTOR_CONTROL_AUDIT.md` §15d).
 - **Closing the gap between the teams costs pass retention, and it was never in the position numbers (2026-12-14).** `ai_flow_check` (next gatherer of each targeted pass) read 70% kept, 26% turnovers with the old AI and 54% and 43% with the shadowing flow (59% and 36% with the matchups off). The ball is first gathered about 10 m from the named receiver either way, so it is not worse kicking, it is more opponents standing in that 10 m: the old 70% came from defenders who stood still 86% of the time. A wider shadow gap, a reaction lag, open-over-forward disposal weights, a bigger or smaller pressure radius, no second man at the ball and no handball gate each moved it by less than the noise (three seeds of 300 s, about 5 points); only dropping the matchups did. So the matchups are their own switch (`AI_FLOW_MATCHUPS`, off) and the next AI item is where a kick lands, not more tuning of the shadow. Judge a defender change on retention as well as the box score.
 - **A brain that wants the body turned needs a hook, not a heading (2026-12-14).** A standing AI player faced whatever his last step left. `PlayerBrain.look_direction(controller)` (zero = no opinion) is read by `PlayerController._update_facing` only when no action is running and the player is not on the mark; `AIBrain` sets it with hysteresis (face the ball below 2.2 m/s, release above 3.2) so a player does not flip between facing the ball and his heading.
 - **Screen tours: free nothing, wait for the wipe (2026-12-14).** `scripts/dev/ui_tour.gd` sets `get_tree().current_scene = null` so a screen that redirects with `change_scene_to_file` (the season summary with no season) cannot free the tour, and waits for `SceneWipe._tween` to end before the capture (a half-faded wipe read as a black screen). Capture the game window's own pixels (`get_viewport().get_texture().get_image()`), never the desktop. `--press=ui_down:10` scrolls a long list before the shot.
@@ -496,3 +557,5 @@ change should fit them.
 - **`is_protected()` does not mean "took a mark" (2026-12-15).** A free kick, a protected kick-in and an out on the full grant the same protection as a mark (`_award_possession_at`), so the siren kick fired for all of them (playtest: "keeps coming up"). Ask `can_take_goal_kick` (the `_legal_mark_set_shot` latch plus range) for "marked and in set-shot range"; `siren_kick_check` has each case, and its old-gate run fails five of them.
 - **A tackle press is the tackler's to keep, not the frame's (2026-12-17).** B tackled only on frames it was still held with the carrier already inside 1.4 m, and its InputManager buffer was spent the frame after the press whatever the range; X's buffer was lost to any block longer than 0.12 s. `tackle_press_check` (a real HumanBrain, real `Input.action_press` on every action bound to the pad button) found 22 of 80 presses with the carrier coming into reach doing nothing: B a beat early (2.6-3.4 m) and any press during a stun. The press is now latched on `HumanBrain` (it moves with a switch), waits out a block up to `TACKLE_PRESS_BLOCK_HOLD` and then `TACKLE_PRESS_BUFFER` for reach; a free kick still comes only from the press itself. Not latched while carrying (B kicks, X handballs) or for an X spent on a running mark. The AI path is untouched, so all-AI box scores are identical before and after; any human-input change needs a check that drives the real buttons, because all-AI matches can't see it.
 - **Judge a camera change on the frames it owns, and expect the matches to differ (2026-12-17).** The same seed gives a different all-AI match once the 3rd-person camera behaves differently, so whole-run shake numbers (swamped by restart glides and the ruck framing's swings) can't compare an old and a new automatic view. `chase_camera_audit` now prints CHASE_OWN (shake only on frames with no switch swing, glide or restart) and CHASE_TARGET (view against ball or goals, settle time after a target change, how far `steer_forward` followed the turn); run six seeds of 90 s (`--seed=N`, `--worst=N` lists the worst frames and the rig's state). A faster swing is lens acceleration by geometry (the lens orbits ~9 m out), so cap the swing's acceleration (`CAM_AUTO_TARGET_MAX_ACCEL`) rather than lowering the spring: that kept the shake p99 under ~100 with no overshoot. Zero the automatic swing's speed on any frame something else turns the view, or it resumes with speed banked from before a ruck.
+- **Match export (2026-12-22): `MatchRecorder` listens, `FullGame.match_event` reports FullGame's own decisions.** The recorder connects to PlayerController's signals before FullGame's own handlers (they flip the phase to STOPPAGE), samples bodies at 10 Hz of accumulated physics delta (a paused tree adds nothing), and writes JSON from a worker thread through a `.tmp` rename. `match_export_sim.tscn` plays a short all-AI match and exports it; `match_export_selftest.tscn` checks the file (ids, frame width, t, bounds, score counts, 12 m/s except around the game's own teleports). Gotcha: launched from the Claude desktop app, `DirAccess.make_dir*` through the `user://` junction fails with error 32 while the junction's real target path works, so both dev scenes write to `<project>/userdata/match_exports` (`MatchRecorder.export_dir`).
+- **The move stick's frame must never jump (3rd person, 2026-12-22).** `BroadcastCamera.steer_forward()` is what `HumanBrain` reads the stick against. It is held while the automatic swing turns the view with a steady stick; when the swing ended it used to snap to the camera (a 40-180 degree flip of the run direction). Now a modest gap eases at `CAM_STEER_CATCHUP_RATE`, a gap past `CAM_STEER_HOLD_ANGLE` is held, and switches, recentres, set shots and goal-kick sweeps resync (`_steer_resync`). Measure with `scenes/dev/steer_probe.tscn -- --stick=up|diag|right [--mode=side]`: `STEER_FRAME jumps>1.5deg` should be 0 outside a switch swing.

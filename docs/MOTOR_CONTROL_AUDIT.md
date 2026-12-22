@@ -1361,3 +1361,90 @@ Build 9's sweep is identical to before (tackles never step); new
 * Running: a head-on 400 N·s on a runner is now one step and he runs on. That
   may be too forgiving; the tackle, not a knock, is what puts a runner down.
 * Numbers are unplaytested feel guesses.
+
+## 15. Contact momentum, the hip-and-shoulder and the Lunge's commitment (2026-12-19, Build 9 only)
+
+The Build 9 brief asked for X and B to be different tools: X the wrap (a big
+commitment, a long recovery), B the bump (a burst and a shoulder, quick to
+recover from, a cheap miss), neither better everywhere, physics deciding.
+`scenes/dev/tackle_style_check.tscn` runs X and B on the same run-ins
+(head-on, side, chase, jog and sprint, late, early, out of reach, pulling
+away) and prints the outcome, both bodies' state, time to control and the
+contact's numbers (`--only=`, `--trace`, `--model=`).
+
+### 15a. What was wrong (measured)
+
+* **A capsule touch stopped a runner dead.** `move_and_slide` treats another
+  player's capsule as a static wall, and locomotion reads its speed back from
+  the velocity, so a chaser who reached a carrier's back went 8.4 -> 0 m/s and
+  his reacting trunk whipped the arms to 304 rad/s. Square on (inside
+  `wall_min_slide_angle`) the stop takes the sideways speed too, and that
+  player isn't in the slide collision list at all (only `is_on_wall()`).
+* **B on a carrier was the Slide**, a dive with a 1.3 s whiff, so X and B were
+  two tackles; nothing was a bump.
+* **X's miss cost nothing**: a whiff set the 0.4 s tap cooldown, and a broken
+  tackle left the tackler free 0.02 s after the carrier ran off.
+
+### 15b. What changed (each behind its own switch)
+
+* `CONTACT_MOMENTUM`: after the slide the two bodies trade momentum along the
+  contact (a hit, closing >= `CONTACT_MOMENTUM_MIN_CLOSING`) or the mover just
+  keeps up with a body going away (a touch); the struck body takes its share
+  through `absorb_contact` (against its run off the velocity, with it as a
+  recovery step, `CONTACT_MOMENTUM_BRACE` braced). The square-on stop finds
+  its player along the wall normal (`CONTACT_MOMENTUM_WALL_REACH`) and gives
+  back the run's sideways speed (Build 9 AI v AI, 12 seeds x 150 s: 0.24
+  tackles a kick; seeds 1-6, 42 tackles in 142 kicks before, 36 in 155 after,
+  inside the seed noise below).
+  Driven motions (dashes, dives, the walk-back) are left out: they set their
+  velocity afresh every tick.
+* `B_BUTTON_BUMP`: a human's B on a carrier within `SHOULDER_BUMP_RANGE` is a
+  burst (an acceleration toward a point `SHOULDER_BUMP_LEAD` of the way to the
+  intercept, not a set speed) and, within `SHOULDER_BUMP_REACH`, a restitution
+  hit. TackleBalance's b and the common velocity (drive) decide: floored (ball
+  spilled, play on), rattled (stun, ball kept) or moved, and for the bumper
+  ran on, stumbled, or fell (only off a collision he clearly lost). A miss is
+  `SHOULDER_BUMP_MISS_STUN` carried on at `COMMITTED_STUN_BRAKE`.
+* `LUNGE_COMMIT`: a whiffed Lunge carries the body on past (the standing
+  stumble, `TACKLE_LUNGE_WHIFF_CARRY`) and costs `TACKLE_LUNGE_WHIFF_STUN`; a
+  broken one `TACKLE_LUNGE_BROKEN_STUN`. A committed stun brakes at
+  `COMMITTED_STUN_BRAKE` (5 m/s^2), not `BRAKING` (14): stopping the legs under
+  a trunk still reacting threw it (105 rad/s, down).
+
+### 15c. Numbers (tackle_style_check, Build 9; old = B the Slide, no commitment)
+
+| run-in | X old -> new | B old (Slide) -> new (bump) |
+| -- | -- | -- |
+| head-on, jog | fall | sling, 69 rad/s -> carrier rattled, both stumble, 25 |
+| head-on, sprint | stand | sling -> the 8.4 m/s carrier runs the bumper over |
+| side, jog | wrap | sling, 75 -> floored, bumper runs on (free 0.02 s) |
+| side, sprint | fall | stand, 52 -> rattled, both stumble |
+| chase, jog | broken: free 0.02 s, down, 52 -> free 0.70 s, 35 | whiff, free 1.30 s -> moved, runs on, 29 |
+| late, side sprint | fall | stand, 61 -> rattled, bumper down (run into side-on) |
+| pressed early | - | stand, 180 -> floored, bumper stumbles, 14 |
+| pulling away | whiff, free 0.02 s -> 1.00 s | whiff, free 1.30 s -> 0.47 s |
+
+Every B arm spin is now under 44 rad/s (the Slide's reached 180).
+
+### 15d. Not verified, and left
+
+* None of it played. Whether the burst reads as a hip-and-shoulder and not a
+  lunge, and whether the misses feel fair, needs your eyes. Checklist.
+* The AI still tackles with the Slide and never bumps.
+* "Late" B: the bumper is still run into side-on (in 1.1 of 5.3 m/s) and goes
+  down. A shoulder that arrives late should probably be a foul, not a fall.
+* The bumper has no shoulder pose: the hit is the capsule and the trunk's
+  reaction. An authored shoulder-drop clip would sell it.
+* **Separating contacts.** A body that touches one going away faster is
+  left as the slide has it (stopped along the line between them, for that
+  tick). Giving it back its own pace is the right physics, but with the
+  square-on fix it took Build 9 AI tackles to 0.22 a kick (12 seeds x 150 s;
+  real AFL 0.29-0.30), and towing it at the faster one's pace kept 0.30.
+  A trace of one seed showed why: 8 of 12 AI Slides "missed" with the
+  capsules touching, the tackler moving on with the carrier, read as no
+  closing speed, or from straight behind past the gate's 160 degrees. A
+  standing step measured onto the man instead of over the ground didn't move
+  the count. The tackle from behind (the Slide's gate and the break model) is
+  what has to change before separating contacts can be made physical. The
+  runs are chaotic: one extra state-touching call in a debug print moved a
+  seed from 5 tackles to 10, so compare sums over many seeds, never one.
