@@ -734,6 +734,13 @@ const CAM_AUTO_BALL_MIN_DIST := 8.0        # m; a ball coming down nearer isn't 
 const CAM_AUTO_BALL_MAX_ANGLE := 100.0     # deg; nor one coming down behind the view
 const CAM_AUTO_BALL_WEIGHT := 0.7          # share of the look a ball in the air takes
 const CAM_STEER_RELOCK_ANGLE := 35.0       # deg the move stick turns before it re-reads the camera
+## After the automatic swing ends with the move stick steady, the stick's frame
+## closes on the camera at this rate (deg/s) instead of snapping; a gap over
+## CAM_STEER_HOLD_ANGLE is held. Under the player's own turn
+## cap on purpose: the curve is the camera's doing, so it must be gentler than a
+## deliberate turn. Unplaytested feel guesses.
+const CAM_STEER_CATCHUP_RATE := 70.0
+const CAM_STEER_HOLD_ANGLE := 120.0   # deg; a bigger gap is held (he keeps his line), not eased or snapped
 
 ## The target-seeking automatic view (2026-12-17 playtest: "in 3rd person I'm
 ## always turning the camera with the right stick"; BroadcastCamera's

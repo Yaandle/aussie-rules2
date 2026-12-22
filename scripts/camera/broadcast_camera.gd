@@ -144,6 +144,9 @@ var _probe: PhysicsShapeQueryParameters3D
 ## held while the automatic swing turns and the stick doesn't.
 var _steer_yaw := 0.0
 var _steer_move := Vector2.ZERO
+## True on a frame the player is turning the view himself (right stick or mouse):
+## the move stick's frame follows it at once, not at CAM_STEER_CATCHUP_RATE.
+var _looking_now := false
 ## A switch to a nearby player glides there (CAM_SWITCH_GLIDE_*) instead
 ## of cutting: the seconds of quick focus spring left.
 var _glide_timer := 0.0
@@ -180,6 +183,7 @@ func _process(delta: float) -> void:
 		return
 	_switch_timer = maxf(0.0, _switch_timer - delta)
 	_auto_driving = false
+	_looking_now = false
 	if target is CharacterBody3D:
 		var v := (target as CharacterBody3D).velocity
 		_vel_smooth = _vel_smooth.lerp(Vector3(v.x, 0.0, v.z), 1.0 - exp(-Tuning.CAM_VEL_SMOOTH_RATE * delta))
@@ -219,7 +223,7 @@ func _process(delta: float) -> void:
 		_update_fov(delta)
 		_update_arm_length(delta)
 	_clamp_camera_height()
-	_update_steer()
+	_update_steer(delta)
 
 
 ## Switches the rig's behaviour. Safe to call at any time, including
@@ -280,6 +284,7 @@ func exit_dialogue() -> void:
 ## Snap the view round to look where the player is looking, and drop the
 ## focus straight back onto them — "camera, get back on me".
 func recenter() -> void:
+	_steer_resync()
 	if not is_instance_valid(target):
 		return
 	var forward := -target.global_transform.basis.z
@@ -314,6 +319,7 @@ func recenter() -> void:
 ## teleport. FULL_SIDE recomputes its own rig position from `target` every
 ## frame, so setting `target` here is all that mode needs.
 func switch_target(new_target: Node3D) -> void:
+	_steer_resync()
 	target = new_target
 	_ball_weight = 0.0
 	if mode == Mode.FULL_SIDE:
@@ -493,6 +499,7 @@ func _update_rotation(delta: float) -> void:
 
 	if looking:
 		# The player is looking: theirs at once, the automatic view out.
+		_looking_now = true
 		_look_idle = 0.0
 		_auto = 0.0
 		_yaw_vel = 0.0
@@ -680,21 +687,49 @@ func _auto_idle() -> void:
 ## is held within CAM_STEER_RELOCK_ANGLE of where it was, it keeps the
 ## direction it had: holding right, the player keeps running the way they
 ## were going as the camera comes round behind them, instead of curling
-## round with it. Letting go, turning the stick, or looking resyncs it.
+## round with it.
+##
+## When the swing ends with the stick still steady, the frame used to snap to the
+## camera in one frame, so the run direction jumped by however far the camera had
+## turned (measured 2026-12-22, scenes/dev/steer_probe: 40-80 degrees at once, and
+## 136-179 when the swing had carried the view round to the goals behind a run). It
+## now closes a modest gap at CAM_STEER_CATCHUP_RATE, a gentle curve, and a gap past
+## CAM_STEER_HOLD_ANGLE is simply held: he keeps running the way the stick was
+## pushed until he lets go or turns it (a run at the lens is his choice, not a
+## reason to reverse him). It re-syncs at once when the move stick is let go or
+## turned past the relock angle (a new intent), when he looks round himself, and on
+## any real camera cut or swing (a switch, a recentre, the set shot, the goal-kick
+## sweep: _steer_resync), where the stick must read against what he now sees.
 func steer_forward() -> Vector3:
 	return Vector3(-sin(_steer_yaw), 0.0, -cos(_steer_yaw))
 
 
-func _update_steer() -> void:
+## Forget the held frame: the next _update_steer reads the camera as it is.
+func _steer_resync() -> void:
+	_steer_move = Vector2.ZERO
+
+
+func _update_steer(delta: float) -> void:
 	var flat := -_camera.global_transform.basis.z
 	var cam_yaw := atan2(-flat.x, -flat.z) if Vector2(flat.x, flat.z).length_squared() > 0.000001 else _steer_yaw
 	var move := InputManager.get_move_vector()
-	var held := mode == Mode.CHASE and _auto_driving and move.length() > 0.3 \
-		and _steer_move.length() > 0.3 \
+	var cutting := _switch_timer > 0.0 or _glide_timer > 0.0 or _goal_kick_sweep > 0.0 \
+		or _in_goal_shot_override or _is_target_aiming() or _is_target_ruck_contesting()
+	var steady := mode == Mode.CHASE and not cutting and move.length() > 0.3 and _steer_move.length() > 0.3 \
 		and absf(_steer_move.angle_to(move)) < deg_to_rad(Tuning.CAM_STEER_RELOCK_ANGLE)
-	if not held:
-		_steer_yaw = cam_yaw
-		_steer_move = move
+	if steady and _auto_driving:
+		return   # the swing is turning the view: keep the frame he was running in
+	if steady and not _looking_now:
+		var gap := angle_difference(_steer_yaw, cam_yaw)
+		if absf(gap) > deg_to_rad(Tuning.CAM_STEER_HOLD_ANGLE):
+			return   # carried well round: he keeps his line
+		var step := deg_to_rad(Tuning.CAM_STEER_CATCHUP_RATE) * delta
+		_steer_yaw += clampf(gap, -step, step)
+		if absf(angle_difference(_steer_yaw, cam_yaw)) < 0.002:
+			_steer_move = move
+		return
+	_steer_yaw = cam_yaw
+	_steer_move = move
 
 
 func _ease_toward_switch_target(delta: float) -> void:
