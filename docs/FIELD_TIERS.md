@@ -116,6 +116,25 @@ what the lens sees, so read them as "about the same", not a benchmark.
 | Field 2, bush | 475 | 409k | 580 | 463k |
 | Field 3, regional | 431 | 282k | 621 | 359k |
 
+**Fill-out pass (2026-12-22):** after the user asked for a less empty surround, the layout went
+from 520 to 1550 objects (more oaks and gums in bands out to 330 m, an avenue along the road
+and entry paths, hedges along both sides of the outer fence, shrubs, ~66 bush clumps with a
+low-planted south foreground, flower beds, tussocks, rocks and logs, a rougher grass band and
+more turf patches). Re-measured the same way, `--nohud`, whole 40 s run (34 s chase):
+
+| Ground | FULL_SIDE draws | FULL_SIDE prims | FULL_SIDE GPU | CHASE draws | CHASE prims |
+|---|---|---|---|---|---|
+| Field 1, park | 452 | 591k | 6.3 ms | | |
+| Field 2, bush | 494 | 432k | 7.1 ms | | |
+| Field 3, regional, filled | 631 | 472k | 8.6 ms | 538 | 460k |
+
+Draw calls are the cost to watch: each distinct mesh is one MultiMesh per layer (near and
+`Far*`), so a new species costs ~2-3 draws per layer per pass. The first fill-out cost 790+
+draws and 11 ms; it was brought down by keeping the far bands to the two cheap oaks (244
+triangles, 4 surfaces), putting all knee-high floor clutter on the no-shadow `Far*` layer,
+and dropping the berry/lavender/dark-oak variants that were only a few instances each.
+Chase GPU stays noisy (13-20 ms in these runs on every ground), so make no claim there.
+
 FULL_SIDE GPU was 6.9 ms (regional), 7.4 (park), 8.0 (bush); CHASE 5.9-15 ms on all
 three with no pattern, so no claim there. Field 3's data: 33 layout meshes / 141 surfaces
 (each a MultiMesh draw per pass, shadows included), 95k triangles instanced, the advertising

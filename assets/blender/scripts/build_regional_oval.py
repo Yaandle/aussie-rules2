@@ -82,7 +82,7 @@ LINE = kit.material("RegBayLine", "#EEEAE0")
 ground = kit.collection("Ground")
 
 g = kit.MeshBuilder()
-g.ngon([(-600, -600), (600, -600), (600, 600), (-600, 600)], -0.06, GRASS)
+g.ngon([(-3000, -3000), (3000, -3000), (3000, 3000), (-3000, 3000)], -0.06, GRASS)
 ground.objects.link(bpy.data.objects.new("Grass_Outer", g.build("Reg_GrassOuter")))
 
 # A mown surround out past the outer fence.
@@ -165,6 +165,34 @@ while placed < 220:
         corners.append((c.x + math.cos(ang) * rad, c.y + math.sin(ang) * rad))
     tufts.ngon(corners, -0.045, TUFT_DARK if scatter.rng.random() < 0.65 else TUFT_LIGHT)
     placed += 1
+# 2026-12-22 fill-out pass (append-only: its own RNG, after the seeded one above, so
+# nothing the first pass placed moves). More patches, nearer in and further out, and a
+# band of rougher, longer grass beyond the mown surround so the lawn has an edge.
+fill_rng = kit.random.Random(1222)
+TUFT_ROUGH = kit.material("RegTuftRough", "#76983F")
+placed = 0
+while placed < 420:
+    r = fill_rng.uniform(6.0, 260.0)
+    c = kit.ellipse_point(r, fill_rng.uniform(0.0, math.tau))
+    size = min(6.0, fill_rng.uniform(1.5, 4.5) * (1.0 + r / 300.0))
+    if not scatter.clear_of_paths(c, 4.0 + size) or (CAR_X0 - 6 < c.x < CAR_X1 + 6 and CAR_Y0 - 6 < c.y < CAR_Y1 + 6):
+        continue
+    if r < 10.0 and 60 < math.degrees(math.atan2(c.y, c.x)) % 360 < 120:
+        continue                      # not on the concourse in front of the stand
+    corners = []
+    for s_ in range(7):
+        ang = math.tau * s_ / 7 + fill_rng.uniform(-0.3, 0.3)
+        rad = size * fill_rng.uniform(0.55, 1.0)
+        corners.append((c.x + math.cos(ang) * rad, c.y + math.sin(ang) * rad))
+    tufts.ngon(corners, -0.044, fill_rng.choice((TUFT_DARK, TUFT_LIGHT, TUFT_ROUGH)))
+    placed += 1
+rough = kit.MeshBuilder()
+ring_in = [tuple(kit.ellipse_point(47.0, math.tau * i / 160)) for i in range(160)]
+for i in range(160):
+    a0, a1 = kit.ellipse_point(47.0, math.tau * i / 160), kit.ellipse_point(47.0, math.tau * (i + 1) / 160)
+    b0, b1 = kit.ellipse_point(70.0, math.tau * i / 160), kit.ellipse_point(70.0, math.tau * (i + 1) / 160)
+    rough.ngon([tuple(a0), tuple(a1), tuple(b1), tuple(b0)], -0.048, TUFT_ROUGH)
+ground.objects.link(bpy.data.objects.new("Grass_Rough", rough.build("Reg_GrassRough")))
 ground.objects.link(bpy.data.objects.new("Grass_Patches", tufts.build("Reg_Tufts")))
 
 # ── The boundary run: advertising boards on posts ────────────────────
@@ -232,6 +260,8 @@ lib = kit.link_meshes(kit.PROPS_BLEND, [
     "Prop_OakA", "Prop_OakB", "Prop_OakSpread", "Prop_OakDarkA", "Prop_Gum", "Prop_PlayerShelter",
     "Prop_Bin", "Prop_Bubbler", "Prop_ParkBench", "Prop_PicnicTable", "Prop_BikeRack",
     "Prop_BushGreen", "Prop_BushDark", "Prop_FlowerPatch", "Prop_ShrubTall",
+    "Prop_BushBerry", "Prop_BushYellow",
+    "Prop_Tussock", "Prop_Rock", "Prop_Log",
 ])
 
 meshes = {
@@ -400,6 +430,185 @@ inside = scatter_trees("", 16, 20.0, 36.0, 4000)
 belt = scatter_trees("", 84, 44.0, 70.0, 12000)
 far = scatter_trees("Far", 70, 72.0, 140.0, 9000)
 print("trees: %d inside, %d belt, %d far; %d perimeter bays; %d cars" % (inside, belt, far, fence_n, n_cars))
+
+# ── 2026-12-22 fill-out pass ─────────────────────────────────────────
+# Playtest note: "doesn't look so dead outside of what we already have". Append-only,
+# its own RNG, spaced against everything above (sc.taken), so the trees placed before
+# stay where they were. Adds, in order: a denser tree belt and a middle band, a far band
+# and a distant treeline (all Far*: no shadows), an avenue along the road and the entry
+# paths, hedges along both sides of the outer fence, shrubs and garden beds round the
+# buildings, bush clumps, and rocks, logs and tussocks in the long grass outside.
+# Plants over 3 m on the south wing are dropped by OvalEnvironment when the broadcast
+# camera is on; the bushes, hedges and tussocks are under that and stay, so the south
+# foreground is filled by them.
+ext = kit.random.Random(1222)
+added = {}
+
+
+def add(name, mesh_name, pos, yaw, scale=1.0, far=False):
+    n = added.get(mesh_name, 0)
+    added[mesh_name] = n + 1
+    return kit.place(layout, "%s%s_x%03d" % ("Far" if far else "", name, n), lib[mesh_name], pos, yaw, scale)
+
+
+TREES2 = [("Prop_OakA", 0.2), ("Prop_OakB", 0.2), ("Prop_OakSpread", 0.12), ("Prop_OakDarkA", 0.08),
+          ("Prop_OakDarkA", 0.1), ("Prop_OakSpread", 0.1), ("Prop_Gum", 0.14)]
+# The far bands use the two cheap oaks only (244 triangles against a gum's 348 in six
+# draws): at 80 m and more nobody tells them apart.
+TREES_FAR = [("Prop_OakA", 0.5), ("Prop_OakB", 0.5)]
+
+
+def more_trees(count, lo, hi, tries, far, lo_scale=0.95, hi_scale=1.3):
+    n = 0
+    for _ in range(tries):
+        if n >= count:
+            break
+        pos = kit.ellipse_point(ext.uniform(lo, hi), ext.uniform(0.0, math.tau))
+        far = far or (lo + hi) * 0.5 > 56.0
+        kind = kit.pick(ext, TREES_FAR if far else TREES2)
+        radius = 3.4 if kind == "Prop_Gum" else (5.4 if "Spread" in kind else 4.4)
+        if sc.try_place(pos, radius, 7.0):
+            add(kind.replace("Prop_", ""), kind, pos, ext.uniform(0, math.tau), ext.uniform(lo_scale, hi_scale), far)
+            n += 1
+    return n
+
+
+# An avenue of oaks along the road and the two entry paths, both sides, ~16 m apart.
+avenue = 0
+for spine, step, side in ((ROAD, 16.0, 9.5), (PATH_SPINES[0], 18.0, 6.5), (PATH_SPINES[1], 18.0, 6.5)):
+    acc = 0.0
+    for a, b_ in zip(spine, spine[1:]):
+        seg = (b_ - a)
+        acc += seg.length
+        if acc < step or (a.x ** 2 / 131.5 ** 2 + a.y ** 2 / 116.5 ** 2) < 1.15:
+            continue
+        acc = 0.0
+        nrm = Vector((-seg.y, seg.x)).normalized()
+        for sgn in (-1, 1):
+            pos = a + nrm * side * sgn
+            if sc.try_place(pos, 4.0, 3.0):
+                add("Avenue" + ("Oak" if ext.random() < 0.75 else "Gum"), "Prop_OakB" if ext.random() < 0.5 else "Prop_OakA",
+                    pos, ext.uniform(0, math.tau), ext.uniform(1.0, 1.25))
+                avenue += 1
+
+mid = more_trees(34, 18.0, 38.0, 8000, False)
+belt2 = more_trees(50, 42.0, 76.0, 16000, False)
+far2 = more_trees(60, 76.0, 190.0, 20000, True, 1.0, 1.5)
+horizon = more_trees(60, 190.0, 330.0, 24000, True, 1.4, 2.0)
+
+# Hedges both sides of the outer fence: a clump of 2-4 dark/green bushes every 4-9 m.
+R_IN, R_OUT = sk.Ring(37.6), sk.Ring(42.6)
+hedge_gates = [sk.Ring(37.6).s_at_theta(d) for d in (0.0, 180.0, 270.0)]
+hedges = 0
+for ring, sides in ((R_IN, 1), (R_OUT, 2)):
+    s_ = 0.0
+    while s_ < ring.length:
+        s_ += ext.uniform(4.0, 9.0) if sides == 1 else ext.uniform(5.0, 12.0)
+        if any(min(abs(s_ - g_), ring.length - abs(s_ - g_)) < 8.0 for g_ in hedge_gates):
+            continue
+        base = ring.at(s_)[0]
+        # Skip the north-wing frontage: the stand and buildings back onto the inner side.
+        for _ in range(ext.randint(1, 3)):
+            pos = base + Vector((ext.uniform(-1.6, 1.6), ext.uniform(-1.6, 1.6)))
+            kind = kit.pick(ext, [("Prop_BushDark", 0.55), ("Prop_BushGreen", 0.45)])
+            if sc.try_place(pos, 1.0, 4.0):
+                add("Hedge", kind, pos, ext.uniform(0, math.tau), ext.uniform(1.1, 1.7), far=sides == 2)
+                hedges += 1
+
+# Tall shrubs in a loose band behind the stand and the buildings, and scattered round the ground.
+shrubs = 0
+for lo, hi, count in ((20.0, 34.0, 30), (44.0, 90.0, 30)):
+    n = 0
+    for _ in range(9000):
+        if n >= count:
+            break
+        pos = kit.ellipse_point(ext.uniform(lo, hi), ext.uniform(0.0, math.tau))
+        if sc.try_place(pos, 1.5, 5.0):
+            add("Shrub", "Prop_ShrubTall", pos, ext.uniform(0, math.tau), ext.uniform(0.9, 1.4))
+            n += 1
+    shrubs += n
+
+# Bush clumps (4-7 bushes, mixed species) round the ground and out in the paddock.
+clumps = 0
+bushes = 0
+SPECIES = [("Prop_BushGreen", 0.42), ("Prop_BushDark", 0.38), ("Prop_BushBerry", 0.08), ("Prop_BushYellow", 0.12)]
+for _ in range(9000):
+    if clumps >= 40:
+        break
+    centre = kit.ellipse_point(ext.uniform(14.0, 130.0), ext.uniform(0.0, math.tau))
+    if not sc.free(centre, 2.0, 6.0):
+        continue
+    clumps += 1
+    for _ in range(ext.randint(4, 7)):
+        for _ in range(20):
+            a_ = ext.uniform(0, math.tau)
+            d_ = ext.uniform(0.0, 4.4)
+            pos = (centre.x + math.cos(a_) * d_, centre.y + math.sin(a_) * d_)
+            if sc.try_place(pos, 0.9, 5.0):
+                add("BushClump", kit.pick(ext, SPECIES), pos, ext.uniform(0, math.tau), ext.uniform(1.0, 1.8),
+                    far=Vector(pos).length > 125.0)
+                bushes += 1
+                break
+
+# The south wing needs its own low planting: the broadcast camera drops every tree there, so
+# the foreground below its lens is only what stays under 3 m. More clumps and shrubs on the
+# south half (angles 195-345 degrees), and a few knee-high flower beds along the outer fence.
+south = 0
+for _ in range(9000):
+    if south >= 26:
+        break
+    centre = kit.ellipse_point(ext.uniform(12.0, 70.0), math.radians(ext.uniform(195.0, 345.0)))
+    if not sc.free(centre, 2.0, 6.0):
+        continue
+    south += 1
+    for _ in range(ext.randint(3, 6)):
+        for _ in range(20):
+            a_ = ext.uniform(0, math.tau)
+            d_ = ext.uniform(0.0, 4.0)
+            pos = (centre.x + math.cos(a_) * d_, centre.y + math.sin(a_) * d_)
+            if sc.try_place(pos, 0.9, 5.0):
+                add("SouthClump", kit.pick(ext, SPECIES), pos, ext.uniform(0, math.tau), ext.uniform(0.9, 1.5),
+                    far=Vector(pos).length > 125.0)
+                bushes += 1
+                break
+clumps += south
+
+# Garden beds: flower patches in the concourse corners, at the gates and round the clubhouse.
+beds = 0
+for tag, ring_off, deg in (("Bed", 12.0, 36.0), ("Bed", 12.0, 40.0), ("Bed", 13.0, 142.0), ("Bed", 13.0, 146.0),
+                           ("Bed", 20.0, 3.0), ("Bed", 20.0, 357.0), ("Bed", 20.0, 183.0), ("Bed", 20.0, 177.0),
+                           ("Bed", 20.0, 273.0), ("Bed", 20.0, 267.0)):
+    pos = sk.Ring(ring_off).at_theta(deg)[0]
+    if sc.try_place(pos, 1.6, 3.0):
+        add("FlowerBed", "Prop_FlowerPatch", pos, ext.uniform(0, math.tau), ext.uniform(1.2, 1.8))
+        beds += 1
+for x in (-16.0, -12.0, 12.0, 16.0):
+    q = to_world(club_pos, club_yaw, x, -9.0)
+    add("FlowerBed", "Prop_FlowerPatch", q, ext.uniform(0, math.tau), 1.5)
+    beds += 1
+
+# The long grass outside the fence: tussocks, rocks (in twos and threes) and a few fallen logs.
+floor = {"Prop_Tussock": 0, "Prop_Rock": 0, "Prop_Log": 0}
+for kind, count, lo, hi, radius, scales in (("Prop_Tussock", 130, 12.0, 150.0, 0.7, (0.9, 1.5)),
+                                            ("Prop_Rock", 40, 44.0, 150.0, 1.0, (0.6, 1.5)),
+                                            ("Prop_Log", 12, 48.0, 140.0, 2.2, (0.8, 1.2))):
+    for _ in range(12000):
+        if floor[kind] >= count:
+            break
+        pos = kit.ellipse_point(ext.uniform(lo, hi), ext.uniform(0.0, math.tau))
+        if sc.try_place(pos, radius, 4.0):
+            add(kind.replace("Prop_", ""), kind, pos, ext.uniform(0, math.tau), ext.uniform(*scales), far=True)   # all floor clutter is knee-high: one no-shadow layer each
+            floor[kind] += 1
+            if kind == "Prop_Rock":
+                for _ in range(ext.randint(0, 2)):
+                    a_ = ext.uniform(0, math.tau)
+                    q = (pos.x + math.cos(a_) * 1.6, pos.y + math.sin(a_) * 1.6)
+                    if sc.try_place(q, 0.6, 4.0):
+                        add("Rock", "Prop_Rock", q, ext.uniform(0, math.tau), ext.uniform(0.4, 0.8), far=True)
+
+print("fill-out: %d avenue oaks, trees %d mid / %d belt / %d far / %d horizon, %d hedge bushes, %d shrubs, "
+      "%d bush-clump bushes in %d clumps, %d beds, floor %s"
+      % (avenue, mid, belt2, far2, horizon, hedges, shrubs, bushes, clumps, beds, floor))
 print("layout objects:", len(layout.objects))
 
 bpy.ops.wm.save_mainfile()
