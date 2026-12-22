@@ -223,6 +223,51 @@ The mark clips themselves are unchanged: their cradle still crosses the
 forearms over the chest, and the Y clip's take-off still swings the hands
 through the face; CatchReach covers both while a ball is in play.
 
+## Cosmetic pass 1 (2026-12-22)
+
+Measured against the reference (`docs/review/9thbuild/cosmetic/`: `before_*` and
+`after_*` are Blender sheets and close-ups, `after_game_*` the game's lighting). The difference list, biggest first, and what was done:
+
+| Difference | Done |
+|---|---|
+| Face: flat block, no brow ridge, eyes level with the skin, the jaw as wide as the cheeks | brow ridge, eye sockets and cheekbones pushed (`FACE_OUT`), the jaw tapers (jaw .070, chin .076, mouth .088 half-widths: widths must grow upward ring by ring, a chin narrower than the jaw below it made terraces in the game), head ~6% wider from the lips up (ears, eyes and brows moved out with it), nose bridge stronger |
+| Hair: a straight bowl-cut fringe, a hard step above the ear, flat top | an arched front hairline, sideburns that run down in front of the ear, a smoother drop to the nape, more volume and lift at the front (`HAIRLINE`, `HAIR_TOP`) |
+| Neck a thin column, no trapezius slope | neck rings 11-12% wider and deeper (80 against the reference's 83 px, was 71), the strap beside the neck raised 1-2 cm so the shoulder line slopes up into it |
+| Knees: no kneecap or tendon | a rounded patella (11 mm) with the quad tendon above and the tibial tuberosity below |
+| Boots: a plain slipper | a raised lace strip up the instep (grey `studs` slot) |
+| Forearms thin | thicker at the top of the forearm (`ARM` row 0.425) |
+
+Tried and backed out: thicker upper arms and deltoids (biceps and deltoid +4-6
+mm) put the idle's upper arm 18-21 mm into the lat in the game (arm_clearance:
+it was 3 mm) and start-stop 15 mm. Any bulk added to the upper arm needs
+`fix_9thbuild_arm_clearance.py` re-run from a fresh rig (`--force` on top of
+the old keys would add a second `BASE_LIFT_DEG`). Final in-game clearance with the kept
+changes (`arm_clearance.tscn` + `arm_clearance.py`): idle 4.3 mm, start-stop 1.7, weave 3.1,
+every other move 0 (before: 3, 3.5, 3, 0). Frame cost, `model_cost` stress x36: 4.08 ms
+frame / 3.54 ms GPU / 181 draws, the same as Build 8's 4.07 / 3.60 / 181 (the body gained 4
+triangles).
+
+Clip audit on Build 9 (`tools/blender/audit_8thbuild_motion.py` through a wrapper
+that points it at `B9_Body`, and `scenes/dev/anim_audit.tscn --model=9thbuild`):
+no elbow or knee bends the wrong way in any clip, no boot or body below the turf
+beyond the studs' 14 mm, and no pop in the exported clips (the fastest bone turn
+is 56 rad/s, `tackle_held`'s forearm; a sprint arm swing is ~10-30). The Blender
+audit's 188-380 rad/s peaks for `handball`, `kick`, `mark_*` and `smother_dive`
+are Blender's own interpolation between two keys whose quaternions have opposite
+signs, not in the exported glTF (the Godot numbers above are the ones to trust).
+Forearm off-axis (how far the forearm leaves the elbow's hinge plane): run 19
+degrees, `tackled` 21, `getup_face_down` 45 on its first frame; Build 8 has 29,
+16 and 21, so none of these is new.
+
+Still different from the reference, in order: the face is still patches (eyes,
+brow, mouth) on a 13-column head, so no lips, no eyelids; the deltoid is a
+boxier cap than the reference's round one (see the arm note above); hands are
+about right but small; the boots' shine in the game's kit is the shared shader's
+roughness 0.45 (a blue-white sheen on dark boots), the same on every build;
+there is a stipple of shadow acne on surfaces turned from the sun (guernsey side,
+calf) in `build_compare`'s lighting, which is the sun's bias settings, not the
+model.
+
 ## Not done, and known differences
 
 * Not the default model, and not seen in a match by the user yet

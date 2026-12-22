@@ -253,3 +253,8 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] CPU takes a mark near your player: you can move at once (not locked), and you and everyone else are walked out of the semicircle behind the kicker (10 m) and 5 m round him, except the one man on the mark. Pass = nobody stands next to the kicker, nobody freezes. `PROTECTED_ZONE=false` is the old 10 m freeze.
 - [ ] Take a mark and hold sprint plus the stick while he walks back. Pass = the walk-back ends at once and you run on; the man on the mark is freed and the zone goes. A set shot you have lined up is cancelled too.
 - 3rd-person stick frame (2026-12-22): hold the move stick steady and sprint while the camera swings round to the goals or ball. The run should keep its line (no sudden reversal or swerve when the swing ends). Let go and push again: the stick reads against the view. After a player switch the stick follows the new view at once.
+
+## Build 9 look (2026-12-22, cosmetic pass 1; Build 9 only, not the default)
+- [ ] Pick Build 9 (Body Lab's BUILD 9, or the model setting) and look at a player from the chase camera and from the broadcast camera. Pass = the head reads as a face (brow, nose, jaw) not a box, the hair has a swept front and sideburns, the neck is thick enough for the shoulders, the knees show a kneecap in a jog, and the boots show a pale lace strip on the instep. Fail = any of that reads as a blemish at match distance (the lace strip too bright, the brow too heavy), or a player's head looks too large against 36 on the field. Tell me which.
+- [ ] Same player in a tackle, a mark with a dive, a kick and a get-up. Pass = no collapsed shoulder, no limb through the body, no knee bending backwards. Fail = note the clip and the moment.
+
