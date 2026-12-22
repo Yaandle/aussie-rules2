@@ -57,9 +57,14 @@ enum Team { HOME, AWAY, NONE }
 ## TACKLE_SLING: the tackler's beat on a Slide that knocks the carrier over
 ## (_slide_connect): wrap at the chest, twist and drive down to the left, then
 ## rise; the carrier's ragdoll is pushed the way the swing throws.
+## MARK_SAFE_DIVE: an A mark's full-stretch dive for a ball just out of reach
+## (_maybe_safe_mark_dive); the catch is graded mid-clip across its contact, like
+## MARK_AGGRESSIVE's leap. MARK_SAFE_KNEE: an A mark taken and secured on one
+## knee when the man is open (_should_kneel_secure); cosmetic once the catch is
+## decided, like MARK_SAFE.
 enum Action { NONE, KICK, HANDBALL, BOUNCE, MARK_SAFE, MARK_RUNNING, MARK_AGGRESSIVE, HIT_OUT,
 	MARK_SAFE_MISS, MARK_RUNNING_MISS, TACKLED, TACKLE_GRAB, SMOTHERED, SMOTHER_DIVE,
-	TACKLE_HELD, TACKLE_TAKEDOWN, KNOCKED_BACK, TACKLE_SLING }
+	TACKLE_HELD, TACKLE_TAKEDOWN, KNOCKED_BACK, TACKLE_SLING, MARK_SAFE_DIVE, MARK_SAFE_KNEE }
 
 
 # ── Ground geometry (metres) ─────────────────────────────────────────
@@ -512,6 +517,7 @@ const ACTION_DURATION := {
 	Action.TACKLED: 1.3, Action.TACKLE_GRAB: 1.0, Action.SMOTHERED: 0.45,
 	Action.SMOTHER_DIVE: 0.55, Action.TACKLE_HELD: 1.0, Action.TACKLE_TAKEDOWN: 1.3,
 	Action.KNOCKED_BACK: 1.3, Action.TACKLE_SLING: 1.0,
+	Action.MARK_SAFE_DIVE: 0.72, Action.MARK_SAFE_KNEE: 0.85,
 }
 const ACTION_CONTACT := {
 	Action.NONE: 0.0,
@@ -522,6 +528,7 @@ const ACTION_CONTACT := {
 	Action.TACKLED: 0.30, Action.TACKLE_GRAB: 0.40, Action.SMOTHERED: 0.12,
 	Action.SMOTHER_DIVE: 0.38, Action.TACKLE_HELD: 0.27, Action.TACKLE_TAKEDOWN: 0.30,
 	Action.KNOCKED_BACK: 0.30, Action.TACKLE_SLING: 0.12,
+	Action.MARK_SAFE_DIVE: 0.39, Action.MARK_SAFE_KNEE: 0.10,
 }
 
 # Aussie Rules rule: a player running with the ball must bounce or touch it to
@@ -2284,6 +2291,51 @@ const MARK_AGGRESSIVE_JUMP_SPEED := 4.0    # m/s
 ## v^2 = 2*g*h -> ~0.16m of lift, a hop not a jump.
 const MARK_SAFE_HOP_SPEED := 1.8           # m/s
 
+## The A-mark dive (2026-12-22: "if the ball is just out of reach and my player
+## needs to dive it should dive out to take it"). While A is held and the ball's
+## flight, run forward, comes closest to the body between MARK_DIVE_MIN_DISTANCE
+## and MARK_DIVE_MAX_DISTANCE away (too far for the hands or the hop) at a
+## catchable height, with MARK_DIVE_MIN_LEAD to MARK_DIVE_LEAD seconds to go, the
+## player dives at that point. The catch is graded across the clip's contact
+## (MARK_DIVE_CATCH_WINDOW either side) as the hands would meet the ball at the
+## end of the stretch (MARK_DIVE_HANDS_FORWARD / _DROP from the CatchPoint,
+## MARK_DIVE_REACH round them), against the same contest as any A mark. A dive
+## that comes up short is a miss and he is down for the clip: the cost of
+## committing. Human-controlled players only; false turns it off.
+## All unplaytested feel guesses.
+const MARK_DIVE_ENABLED := true
+const MARK_DIVE_MIN_DISTANCE := 1.5        # m, flat, from the body to where the ball passes
+const MARK_DIVE_MAX_DISTANCE := 3.4        # m
+const MARK_DIVE_MIN_HEIGHT := 0.3          # m above the feet, lowest ball a dive scoops
+const MARK_DIVE_MAX_HEIGHT := 1.85         # m, higher is the hop's or Y's
+const MARK_DIVE_LEAD := 0.50               # s before the pass the dive launches
+const MARK_DIVE_MIN_LEAD := 0.12           # s, later than this is too late to leave the ground
+const MARK_DIVE_LOOKAHEAD := 0.7           # s of flight read ahead
+const MARK_DIVE_SPEED_MIN := 3.5           # m/s
+const MARK_DIVE_SPEED_MAX := 9.0           # m/s, under SPRINT + a push, over SMOTHER_DIVE_SPEED
+const MARK_DIVE_HOP_SPEED := 2.0           # m/s up, the take-off, ~0.2 m
+const MARK_DIVE_HANDS_FORWARD := 0.7       # m the stretched hands are beyond the CatchPoint
+const MARK_DIVE_HANDS_DROP := 0.5          # m below it
+const MARK_DIVE_REACH := 1.25              # m round those hands
+const MARK_DIVE_CATCH_WINDOW := 0.2        # s either side of ACTION_CONTACT
+const MARK_DIVE_COOLDOWN := 1.5            # s, not a spam move
+## Facing may be this far (dot) behind the dive: no diving backwards.
+const MARK_DIVE_MIN_FACING_DOT := -0.35
+
+## The take-a-knee secure (2026-12-22: "if I am open with no one on me it might
+## trigger the take a knee secure, not every time just sometimes"). A human's
+## standing A mark that is a legal mark, taken at body height with nobody within
+## MARK_KNEE_OPEN_RADIUS, is secured on one knee MARK_KNEE_CHANCE of the time. It
+## is a flourish, not a contest, so it rolls (PlayerController._should_kneel_
+## secure): the catch is already decided and nothing it does changes who got the
+## ball. The cost of the safety is he stays down for the clip (the walk-back
+## starts after it). false turns it off. Unplaytested feel guesses.
+const MARK_KNEE_SECURE := true
+const MARK_KNEE_CHANCE := 0.4
+const MARK_KNEE_OPEN_RADIUS := 9.0         # m, no opponent nearer than this
+const MARK_KNEE_MAX_SPEED := 3.5           # m/s, not out of a run
+const MARK_KNEE_MAX_BALL_HEIGHT := 1.75    # m above the feet, higher is a jump or a reach
+
 # How far out an airborne ball has to be before an aggressive attempt is
 # even considered live — no point committing to a leap for a ball still the
 # length of the ground away.
@@ -3353,6 +3405,10 @@ static func action_speed_scale(action: Action) -> float:
 			return MARK_RUNNING_SPEED_SCALE
 		Action.MARK_AGGRESSIVE, Action.HIT_OUT:
 			return MARK_AGGRESSIVE_SPEED_SCALE
+		Action.MARK_SAFE_DIVE, Action.MARK_SAFE_KNEE:
+			# Down on the ground or a knee: the dive's own slide is driven by
+			# PlayerController._mark_dive_timer, not by this scale.
+			return 0.0
 		Action.TACKLED:
 			# Redundant with _stun_timer (which already forces gait to 0 for
 			# this action's entire duration — see TACKLE_STUN_DURATION's own

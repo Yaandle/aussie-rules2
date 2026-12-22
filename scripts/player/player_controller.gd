@@ -265,6 +265,20 @@ var _mark_safe_planted := false
 ## A held Safe mark's one hop at a ball going over the hands (see
 ## _maybe_safe_mark_jump). Cleared once the hold ends with the feet down.
 var _mark_safe_jumped := false
+## The A-mark dive (Tuning's MARK_DIVE_*, _maybe_safe_mark_dive): the slide's
+## remaining and total seconds, its direction and launch speed, and the
+## cooldown before another. The slide owns the body while the timer runs.
+var _mark_dive_timer := 0.0
+var _mark_dive_total := 0.0
+var _mark_dive_dir := Vector3.FORWARD
+var _mark_dive_speed := 0.0
+var _mark_dive_cooldown := 0.0
+## Seconds the walk-back waits after a mark taken down on a knee or in a dive
+## (_complete_mark, _complete_dive_catch): he stays put for the clip.
+var _mark_retreat_hold := 0.0
+## Test hook: a roll in 0..1 for the knee secure instead of randf(), so a check
+## can pick "sometimes" and "not this time". -1 = roll for real.
+var knee_roll_override := -1.0
 ## Seconds left of a Running mark's catch window, opened by the tap (see
 ## _attempt_running_mark). 0 when no tap is live.
 var _running_mark_window := 0.0
@@ -715,6 +729,7 @@ func _physics_process(delta: float) -> void:
 	_slide_dive_cooldown = _tick_down(_slide_dive_cooldown, delta)
 	_lunge_tap_cooldown = _tick_down(_lunge_tap_cooldown, delta)
 	_smother_dive_cooldown = _tick_down(_smother_dive_cooldown, delta)
+	_mark_dive_cooldown = _tick_down(_mark_dive_cooldown, delta)
 	_intercept_cooldown = _tick_down(_intercept_cooldown, delta)
 	_possession_held_seconds = _possession_held_seconds + delta if is_carrying() else 0.0
 	if _is_ruck_contestant:
@@ -908,6 +923,19 @@ func _update_locomotion(delta: float) -> void:
 		_step_sling_plant(delta)
 		return
 
+	# The A-mark dive's slide owns the body the same way (_begin_safe_mark_dive):
+	# a launch along the dive direction that eases off as he goes down. Before
+	# the walk-back below so a dive that catches keeps sliding while the walk-back
+	# waits (_mark_retreat_hold) for him to get up.
+	if _mark_dive_timer > 0.0:
+		_mark_dive_timer = _tick_down(_mark_dive_timer, delta)
+		var slid := 1.0 - _mark_dive_timer / maxf(_mark_dive_total, 0.01)
+		_heading = _mark_dive_dir
+		_speed = lerpf(_mark_dive_speed, _mark_dive_speed * 0.25, slid)
+		velocity.x = _heading.x * _speed
+		velocity.z = _heading.z * _speed
+		return
+
 	# Walking back off a legal mark (Tuning.MARK_RETREAT_DISTANCE) owns the
 	# body the same way. _heading is snapped to the attacking goal once, in
 	# _begin_mark_retreat() — not touched here every frame — so the body
@@ -917,6 +945,14 @@ func _update_locomotion(delta: float) -> void:
 	# retired at the intended rate rather than by measured displacement,
 	# so being blocked by the fence or another body can't leave the
 	# retreat running forever.
+	if _mark_retreat_remaining > 0.0 and _mark_retreat_hold > 0.0:
+		# Down on a knee, or lying after a dive: he stays put for the clip, then
+		# walks back. No sprint-cancel until he's up either.
+		_mark_retreat_hold = _tick_down(_mark_retreat_hold, delta)
+		_speed = 0.0
+		velocity.x = 0.0
+		velocity.z = 0.0
+		return
 	if _mark_retreat_remaining > 0.0:
 		_try_cancel_mark_retreat()
 	if _mark_retreat_remaining > 0.0 and Tuning.MARK_RETREAT_BRAKE_OUT:
@@ -3088,6 +3124,8 @@ func _on_ragdoll_began() -> void:
 	_slide_dive_timer = 0.0
 	_bump_dash_timer = 0.0
 	_smother_dive_timer = 0.0
+	_mark_dive_timer = 0.0
+	_mark_retreat_hold = 0.0
 	_lunge_dash_timer = 0.0
 	_evade_timer = 0.0
 	_spin_timer = 0.0
@@ -4427,6 +4465,8 @@ func _update_aerial_contest(ball: Ball, delta: float) -> void:
 					and _wins_mark_contest(ball, Tuning.Action.MARK_SAFE):
 				_complete_mark(ball, Tuning.Action.MARK_SAFE)
 				return
+		if _maybe_safe_mark_dive(ball):
+			return
 		_maybe_safe_mark_jump(ball)
 		return
 	_mark_readying = false
@@ -4538,6 +4578,140 @@ func _maybe_safe_mark_jump(ball: Ball) -> void:
 	_mark_leap_state = 1
 
 
+## A — the dive (2026-12-22: "if the ball is just out of reach and my player
+## needs to dive it should dive out to take it"). The ball's flight is run
+## forward against where the body stands (gravity only, like the hop's look-
+## ahead); if it comes closest between MARK_DIVE_MIN_DISTANCE and _MAX_DISTANCE
+## away, at a catchable height, and out of the standing hands' reach, with
+## MARK_DIVE_MIN_LEAD to MARK_DIVE_LEAD seconds to go, he goes: a launch along
+## the line to that point at the speed that gets the stretched hands there on
+## time. Returns whether it dived. Human only, one every MARK_DIVE_COOLDOWN.
+func _maybe_safe_mark_dive(ball: Ball) -> bool:
+	if not Tuning.MARK_DIVE_ENABLED or not (_brain is HumanBrain):
+		return false
+	if _mark_dive_cooldown > 0.0 or _mark_safe_jumped or _pending_jump_speed > 0.0 \
+			or not is_on_floor() or not ball.is_kick_flight():
+		return false
+	var plan := _safe_mark_dive_plan(ball)
+	if plan.is_empty():
+		return false
+	_begin_safe_mark_dive(plan)
+	return true
+
+
+## Where and how to dive for `ball`, or {} if it isn't a dive: "dir" (flat unit
+## vector), "speed", "slide" (seconds the slide lasts), "time" (seconds until
+## the ball is there) and "point".
+func _safe_mark_dive_plan(ball: Ball) -> Dictionary:
+	const STEP := 1.0 / 60.0
+	var feet := global_position
+	var pos := ball.global_position
+	var vel := ball.linear_velocity
+	var best_d := INF
+	var best_t := 0.0
+	var best_pos := pos
+	var t := 0.0
+	while t < Tuning.MARK_DIVE_LOOKAHEAD:
+		vel.y -= Tuning.GRAVITY * STEP
+		pos += vel * STEP
+		t += STEP
+		var d := Vector2(pos.x - feet.x, pos.z - feet.z).length()
+		if d < best_d:
+			best_d = d
+			best_t = t
+			best_pos = pos
+		elif d > best_d + 0.5:
+			break   # past the closest approach and leaving
+		if pos.y < feet.y + 0.1:
+			break   # on the ground
+	if best_t < Tuning.MARK_DIVE_MIN_LEAD or best_t > Tuning.MARK_DIVE_LEAD:
+		return {}
+	if best_d < Tuning.MARK_DIVE_MIN_DISTANCE or best_d > Tuning.MARK_DIVE_MAX_DISTANCE:
+		return {}
+	var height := best_pos.y - feet.y
+	if height < Tuning.MARK_DIVE_MIN_HEIGHT or height > Tuning.MARK_DIVE_MAX_HEIGHT:
+		return {}
+	# Within the standing hands' reach it's an ordinary catch (or the hop's).
+	var reach := Tuning.MARK_CATCH_RADIUS * Tuning.MARK_SAFE_REACH_SCALE + Tuning.MARK_ASSIST_RADIUS_BONUS
+	if best_pos.distance_to(_catch_point.global_position) <= reach:
+		return {}
+	var dir := Vector3(best_pos.x - feet.x, 0.0, best_pos.z - feet.z).normalized()
+	if _yaw_direction(_facing_yaw).dot(dir) < Tuning.MARK_DIVE_MIN_FACING_DOT:
+		return {}
+	var travel := maxf(best_d - Tuning.MARK_DIVE_HANDS_FORWARD, 0.0)
+	var speed := clampf(travel / best_t, Tuning.MARK_DIVE_SPEED_MIN, Tuning.MARK_DIVE_SPEED_MAX)
+	return {"dir": dir, "speed": speed, "slide": clampf(best_t + 0.15, 0.25, 0.55),
+		"time": best_t, "point": best_pos}
+
+
+func _begin_safe_mark_dive(plan: Dictionary) -> void:
+	InputManager.rumble(Tuning.RUMBLE_MARK_PRESS)
+	_mark_dive_dir = plan.dir
+	_mark_dive_speed = plan.speed
+	_mark_dive_total = plan.slide
+	_mark_dive_timer = plan.slide
+	_mark_dive_cooldown = Tuning.MARK_DIVE_COOLDOWN
+	_mark_safe_jumped = true
+	_mark_readying = false
+	_pending_jump_speed = Tuning.MARK_DIVE_HOP_SPEED
+	_heading = _mark_dive_dir
+	face_toward(global_position + _mark_dive_dir)
+	_begin(Tuning.Action.MARK_SAFE_DIVE)
+
+
+## Where the hands are for a contest: the CatchPoint, or while diving the
+## stretched hands out in front of and below it.
+func _contest_hands() -> Vector3:
+	if _action != Tuning.Action.MARK_SAFE_DIVE:
+		return _catch_point.global_position
+	return _catch_point.global_position + _mark_dive_dir * Tuning.MARK_DIVE_HANDS_FORWARD \
+		+ Vector3.DOWN * Tuning.MARK_DIVE_HANDS_DROP
+
+
+func _ball_in_dive_reach(ball: Ball) -> bool:
+	return ball.is_airborne() and ball.global_position.distance_to(_contest_hands()) <= Tuning.MARK_DIVE_REACH
+
+
+## Runs every physics frame across the dive's contact window (_update_action).
+## The first frame the ball is in the stretched hands' reach, and he wins the
+## contest for it, is the catch; the window closing empty is a miss, and he's
+## down for the rest of the clip. Returns whether the dive is resolved.
+func _resolve_dive_mark(last_chance: bool) -> bool:
+	var ball := _live_ball()
+	if not is_instance_valid(ball) or ball.is_held:
+		return true   # someone else has it: nothing left to resolve
+	if _ball_in_dive_reach(ball) and _wins_mark_contest(ball, Tuning.Action.MARK_SAFE):
+		_finish_mark_catch(ball, Tuning.Action.MARK_SAFE)
+		if _mark_retreat_remaining > 0.0:
+			_mark_retreat_hold = maxf(Tuning.action_duration(Tuning.Action.MARK_SAFE_DIVE) \
+				- _action_elapsed, 0.0)
+		return true
+	if not last_chance:
+		return false
+	InputManager.rumble(Tuning.RUMBLE_MARK_MISS)
+	mark_missed.emit(Tuning.Action.MARK_SAFE)
+	return true
+
+
+## The take-a-knee secure (Tuning's MARK_KNEE_*): a legal A mark taken
+## standing, at body height, with nobody near, is sometimes secured on a knee.
+## The catch is already decided when this is asked, so rolling it changes
+## nothing about who has the ball; it is the flourish, and the cost is staying
+## down for the clip. Human only.
+func _should_kneel_secure(ball: Ball, tier: Tuning.Action) -> bool:
+	if not Tuning.MARK_KNEE_SECURE or tier != Tuning.Action.MARK_SAFE \
+			or not (_brain is HumanBrain) or not is_on_floor():
+		return false
+	if _speed > Tuning.MARK_KNEE_MAX_SPEED or not ball.is_mark_eligible():
+		return false
+	if ball.global_position.y - global_position.y > Tuning.MARK_KNEE_MAX_BALL_HEIGHT:
+		return false
+	if SpatialQuery.nearest_opponent(self, Tuning.MARK_KNEE_OPEN_RADIUS) != null:
+		return false
+	var roll := knee_roll_override if knee_roll_override >= 0.0 else randf()
+	return roll < Tuning.MARK_KNEE_CHANCE
+
+
 ## A — Ground Pickup once the ball is loose rather than in flight (design
 ## brief): a deliberate reach, wider and speed-responsive versus the
 ## passive walk-over _try_gather() above, not an instant snap onto the ball.
@@ -4571,8 +4745,16 @@ func _complete_mark(ball: Ball, tier: Tuning.Action) -> void:
 	# can pick a low / overhead / over-the-shoulder / braced variant. The
 	# catch is already decided; nothing reads this back.
 	_animation.note_mark_ball(ball)
+	var kneel := _should_kneel_secure(ball, tier)
 	_finish_mark_catch(ball, tier)
 	_mark_readying = false
+	if kneel:
+		# Secured on one knee: no hop, and he stays down for the clip before
+		# the walk-back starts.
+		_begin(Tuning.Action.MARK_SAFE_KNEE)
+		if _action == Tuning.Action.MARK_SAFE_KNEE and _mark_retreat_remaining > 0.0:
+			_mark_retreat_hold = Tuning.action_duration(Tuning.Action.MARK_SAFE_KNEE) - 0.05
+		return
 	if tier == Tuning.Action.MARK_SAFE and is_on_floor():
 		# A small reactive hop on the catch itself — see Tuning.MARK_SAFE_
 		# HOP_SPEED's own comment. Not when the take was already in the air
@@ -4618,6 +4800,7 @@ func _finish_mark_catch(ball: Ball, tier: Tuning.Action) -> void:
 ## Only ever started from a legal mark: a scrambled catch in general play
 ## isn't a mark and has no mark to walk off.
 func _begin_mark_retreat() -> void:
+	_mark_retreat_hold = 0.0
 	_mark_retreat_dir = line_of_the_mark(global_position)
 	_mark_retreat_remaining = Tuning.MARK_RETREAT_DISTANCE
 	# Face the goal being attacked while walking back off it — see this
@@ -4698,6 +4881,7 @@ func begin_mark_retreat() -> void:
 func _end_mark_retreat() -> void:
 	_mark_retreat_remaining = 0.0
 	_mark_retreat_dir = Vector3.ZERO
+	_mark_retreat_hold = 0.0
 
 
 ## Sprint away from the mark to play on (Tuning's MARK_RETREAT_CANCEL_STICK): the
@@ -4945,6 +5129,11 @@ func _contesting_tier() -> Tuning.Action:
 		var last := Tuning.action_contact_time(Tuning.Action.MARK_AGGRESSIVE) \
 			+ Tuning.MARK_AGGRESSIVE_CATCH_WINDOW
 		return Tuning.Action.MARK_AGGRESSIVE if _action_elapsed <= last else Tuning.Action.NONE
+	if _action == Tuning.Action.MARK_SAFE_DIVE:
+		var dive_last := Tuning.action_contact_time(Tuning.Action.MARK_SAFE_DIVE) \
+			+ Tuning.MARK_DIVE_CATCH_WINDOW
+		return Tuning.Action.MARK_SAFE if not _action_fired and _action_elapsed <= dive_last \
+			else Tuning.Action.NONE
 	if _running_mark_window > 0.0:
 		return Tuning.Action.MARK_RUNNING
 	if _mark_readying:
@@ -4964,7 +5153,7 @@ func _mark_contest_read(ball: Ball, tier: Tuning.Action) -> Dictionary:
 		Tuning.Action.MARK_AGGRESSIVE:
 			ideal = Tuning.MARK_AGGRESSIVE_IDEAL_WINDOW
 			ok = Tuning.MARK_AGGRESSIVE_OK_WINDOW
-	var hands := _catch_point.global_position
+	var hands := _contest_hands()
 	var to_ball := ball.global_position - hands
 	var flat := Vector3(to_ball.x, 0.0, to_ball.z)
 	var closing := 0.0
@@ -4988,7 +5177,9 @@ func mark_contest_rating(ball: Ball) -> float:
 	var tier := _contesting_tier()
 	if tier == Tuning.Action.NONE:
 		return -1.0
-	if ball.global_position.distance_to(_catch_point.global_position) > Tuning.MARK_CONTEST_REACH:
+	var reach := Tuning.MARK_DIVE_REACH if _action == Tuning.Action.MARK_SAFE_DIVE \
+		else Tuning.MARK_CONTEST_REACH
+	if ball.global_position.distance_to(_contest_hands()) > reach:
 		return -1.0
 	return float(_mark_contest_read(ball, tier).rating)
 
@@ -5481,7 +5672,8 @@ func catch_reach_ball() -> Ball:
 	if is_ragdolled() or _stun_timer > 0.0 or is_carrying():
 		return null
 	var going := _mark_readying or _running_mark_window > 0.0 \
-		or _action == Tuning.Action.MARK_AGGRESSIVE
+		or _action == Tuning.Action.MARK_AGGRESSIVE \
+		or (_action == Tuning.Action.MARK_SAFE_DIVE and not _action_fired)
 	if not going:
 		return null
 	var ball := _live_ball()
@@ -5925,6 +6117,8 @@ func committed_mark_tier() -> Tuning.Action:
 		return Tuning.Action.MARK_SAFE
 	if _action == Tuning.Action.MARK_AGGRESSIVE and not _action_fired:
 		return Tuning.Action.MARK_AGGRESSIVE
+	if _action == Tuning.Action.MARK_SAFE_DIVE and not _action_fired:
+		return Tuning.Action.MARK_SAFE
 	return Tuning.Action.NONE
 
 
@@ -5982,6 +6176,11 @@ func _update_action(delta: float) -> void:
 		var window := Tuning.MARK_AGGRESSIVE_CATCH_WINDOW
 		if not _action_fired and _action_elapsed >= contact - window:
 			_action_fired = _resolve_aggressive_mark(_action_elapsed >= contact + window)
+	elif _action == Tuning.Action.MARK_SAFE_DIVE:
+		# Same shape as the leap: the hands are out across the stretch.
+		var dive_window := Tuning.MARK_DIVE_CATCH_WINDOW
+		if not _action_fired and _action_elapsed >= contact - dive_window:
+			_action_fired = _resolve_dive_mark(_action_elapsed >= contact + dive_window)
 	elif not _action_fired and _action_elapsed >= contact:
 		_action_fired = true
 		match _action:
@@ -5992,7 +6191,7 @@ func _update_action(delta: float) -> void:
 					Tuning.Action.TACKLED, Tuning.Action.TACKLE_GRAB, Tuning.Action.SMOTHERED, \
 					Tuning.Action.SMOTHER_DIVE, Tuning.Action.TACKLE_HELD, \
 					Tuning.Action.TACKLE_TAKEDOWN, Tuning.Action.KNOCKED_BACK, \
-					Tuning.Action.TACKLE_SLING:
+					Tuning.Action.TACKLE_SLING, Tuning.Action.MARK_SAFE_KNEE:
 				pass   # already resolved in _update_marking()/_get_tackled()/_get_smothered(); this leg is cosmetic only
 			_:
 				_dispose()

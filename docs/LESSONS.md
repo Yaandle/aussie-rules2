@@ -96,6 +96,17 @@ change should fit them.
   behind the kicker and 5 m round him. Set the velocity outright: locomotion
   rebuilds it from the stick every tick, so an eased push never wins. Freezing
   the crowd locked the human's own player. `mark_stoppage_check` pins it.
+- **The A-mark dive and the knee secure are built per rig, not procedurally.**
+  `MARK_SAFE_DIVE` / `MARK_SAFE_KNEE` have procedural clips in
+  `humanoid_animations.gd`, but those write absolute rotations meant for identity
+  rests and come out as a flip on an imported skeleton (Builds 6-9; seen 2026-12-22).
+  On an imported rig `MarkVariants` bends the authored `smother_dive` and `mark_safe`
+  instead (specs with `replaces_action_clip`, `stretch` to the action's length) and
+  `PlayerAnimation._build_merged_library` swaps them over the procedural fallback.
+  Any new action needs the same, and a look: `scenes/dev/mark_dive_shots.tscn`
+  (`--clip=<ACTION>` plays one in place). The dive is human-only
+  (`MARK_DIVE_ENABLED`); the knee rolls (`MARK_KNEE_CHANCE`), a flourish after the
+  catch is decided, not a contest.
 - **The ruckmen can't mark the throw-up.** `_mark_attempt_blocked` blocks
   anyone in a live ruck contest. When Safe reach grew, an AI ruckman
   holding A caught the umpire's toss and the stoppage looped.

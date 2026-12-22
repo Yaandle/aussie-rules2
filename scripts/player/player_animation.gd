@@ -82,6 +82,8 @@ const ACTION_STATES := {
 	Tuning.Action.TACKLE_SLING: &"tackle_sling",
 	Tuning.Action.SMOTHERED: &"smothered",
 	Tuning.Action.SMOTHER_DIVE: &"smother_dive",
+	Tuning.Action.MARK_SAFE_DIVE: &"mark_safe_dive",
+	Tuning.Action.MARK_SAFE_KNEE: &"mark_safe_knee",
 }
 
 ## ── Situational marking variants (MarkVariants) ─────────────────────
@@ -413,7 +415,7 @@ const ACTION_BLEND_OUT := 0.18    ## s
 ## own timer either way. smother_dive ends in a low crouch on its way up
 ## from the turf (it used to snap upright in its last 0.04 s); a model whose
 ## dive still ends standing just blends a little slower.
-const ACTION_BLEND_OUT_BY_STATE := {&"smother_dive": 0.32}
+const ACTION_BLEND_OUT_BY_STATE := {&"smother_dive": 0.32, &"mark_safe_dive": 0.30}
 
 ## HumanoidRig's own Boot mesh sits 0.07m below the ankle (Foot) bone
 ## (_box_on("Boot"..., size.y=0.07, offset.y=-0.035) — a box centred 0.035m
@@ -2779,6 +2781,10 @@ func _build_merged_library() -> AnimationLibrary:
 	if rig.is_imported():
 		var variants := MarkVariants.build(rig.skeleton(), rig.imported_animations())
 		for clip_name: String in variants:
+			# The dive and the knee secure stand in for an action's own clip, over
+			# the procedural fallback that's only right on the procedural rig.
+			if library.has_animation(clip_name):
+				library.remove_animation(clip_name)
 			library.add_animation(clip_name, variants[clip_name])
 	return library
 

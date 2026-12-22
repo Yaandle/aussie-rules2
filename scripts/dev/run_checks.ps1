@@ -50,6 +50,7 @@ $checks = @(
 	@{ Name = "centre_square"; Scene = "centre_square_check"; Engine = @("--fixed-fps", "60");                      User = @("--seed=1");  Must = "closed to all but the on-ballers" },
 	@{ Name = "siren_kick";    Scene = "siren_kick_check";    Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "mark_stoppage"; Scene = "mark_stoppage_check"; Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "mark_dive";      Scene = "mark_dive_check";      Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "play_on_banner"; Scene = "play_on_banner_check"; Engine = @("--fixed-fps", "60");                    User = @();            Must = "all as expected" },
 	@{ Name = "quick_setup";   Scene = "quick_setup_check";   Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" }
 )
