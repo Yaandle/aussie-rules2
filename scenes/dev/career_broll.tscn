@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/career_broll.gd" id="1_broll"]
+
+[node name="CareerBroll" type="Node"]
+script = ExtResource("1_broll")

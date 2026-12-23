@@ -441,6 +441,12 @@ change should fit them.
   nothing is saved; `ui_tour.tscn -- --career=NAME --only=SCREEN` shoots a
   Career screen in that state, and `career_check.tscn` runs the league,
   promotion, retirement and league-stats checks the same way.
+  Footage of it: `scenes/dev/career_broll.tscn -- clip=menu|summary|create|state
+  out=<dir>` presses real input at the real screens (menu, CAREER and its
+  loading screen, Dashboard, Roster, Stats, Fixture, Edit Player, Pregame,
+  Summary, Retirement) under `--write-movie`, writes segments.json, and
+  `tools/encode_career_broll.py` cuts it into 1080p clips. It hides the
+  dev-key hint bars from the first frame; a new screen needs no extra work.
 - **A windowed capture gets the user's gamepad.** Godot reads joypads in
   an unfocused window, so a controller in use (the user playing their own
   build alongside) drives your capture too: rows moved, a stat nudged, and

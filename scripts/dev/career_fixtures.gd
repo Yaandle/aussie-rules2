@@ -17,11 +17,19 @@ extends RefCounted
 ##   country9          season 9 of a Country career, finished, eight seasons
 ##                     of history (the long list that clipped in the playtest)
 ##   retired           that career, retired
+##   pathway_summary   a career that has climbed Juniors, Representative, Academy and
+##                     Seniors (four seasons filed) and just finished a State season
+##                     that earned the move up
+##   pathway_retired   the whole pathway, Juniors to Country, retired
 ##
 ## The squads and results are the game's own generators and sims, seeded, so
 ## the same name always gives the same screen.
 
-const SCENARIOS := ["new", "mid", "state_mid", "season_promoted", "season_stay", "country9", "retired"]
+## The player the fixtures create; footage sets its own before apply().
+static var player_name := "Scratch Tester"
+
+const SCENARIOS := ["new", "mid", "state_mid", "season_promoted", "season_stay", "country9", "retired",
+		"pathway_summary", "pathway_retired"]
 
 
 ## Returns false for a name that is not a scenario.
@@ -29,7 +37,7 @@ static func apply(scenario: String) -> bool:
 	if not scenario in SCENARIOS:
 		return false
 	CareerProfile.persist = false
-	CareerProfile.player_name = "Scratch Tester"
+	CareerProfile.player_name = player_name
 	CareerProfile.position = TeamFormation.Role.CENTRE
 	CareerProfile.number = 7
 	CareerProfile.difficulty = CareerProfile.DIFFICULTY_EASY
@@ -53,6 +61,14 @@ static func apply(scenario: String) -> bool:
 			_find_finished_season(true)
 		"season_stay":
 			_find_finished_season(false)
+		"pathway_summary":
+			# Four grades climbed, the State season just finished with the move up earned.
+			_pathway(4, true)
+		"pathway_retired":
+			# The whole pathway, Juniors to Country, and retired (the retirement reel visits
+			# all three grounds).
+			_pathway(5, false)
+			CareerProfile.retire()
 		"country9", "retired":
 			_long_career(8)
 			CareerProfile.sim_rest_of_season()
@@ -104,3 +120,36 @@ static func _long_career(past_seasons: int) -> void:
 	for _i in past_seasons:
 		CareerProfile.sim_rest_of_season()
 		CareerProfile.start_next_season(false)
+
+
+## A career that has climbed the pathway: one finished season in each grade
+## below `final_league`, each earning the move up and taking it through the
+## real start_next_season(), then a finished season in `final_league` (which,
+## with `want_promotion`, also earned the move up and is left unfiled, as the
+## Season Summary finds it). For the demo footage: a believable long career, not
+## nine seasons of one grade.
+static func _pathway(final_league: int, want_promotion: bool) -> void:
+	CareerProfile.start_career()
+	for grade in final_league + 1:
+		_play_season(grade < final_league or want_promotion)
+		if grade < final_league:
+			CareerProfile.start_next_season(true)
+
+
+## Plays the current league's season on successive seeds until one earns (or
+## does not earn) the move up. A redrawn season must not leave its games in the
+## career totals, so those are put back before each attempt.
+static func _play_season(want_promotion: bool) -> void:
+	var career_before := CareerProfile.career_stats.duplicate(true)
+	for attempt in 300:
+		CareerProfile.career_seed = 11 + attempt * 7
+		CareerProfile.career_stats = career_before.duplicate(true)
+		CareerProfile.season_stats.clear()
+		CareerProfile.roster.clear()
+		CareerProfile.player_id = 0
+		CareerProfile._ovr_cache.clear()
+		CareerProfile._enter_league()
+		CareerProfile._start_season()
+		CareerProfile.sim_rest_of_season()
+		if CareerProfile.promotion_earned() == want_promotion:
+			return
