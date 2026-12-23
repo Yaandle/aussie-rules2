@@ -10,11 +10,11 @@ glbs that `Field._apply_environment` adds when `Settings.field_style` picks it.
 | 1 | `CLASSIC` | Field 1, the park | `park_environment.tscn` | `build_park_oval.py` |
 | 2 | `OVAL_1` | Field 2, the bush oval | `oval1_environment.tscn` | `build_oval1_layout.py` + hand-made grass/fence |
 | 3 | `REGIONAL` | Field 3, the regional oval | `regional_environment.tscn` | `build_regional_oval.py` (+ `stand_kit.py`) |
-| 4 | `STATE_LEAGUE` | Field 4, the state-league oval | `state_league_environment.tscn` | `build_state_league_oval.py` (+ `grandstand_kit.py`, `stand_kit.py`) |
+| 4 | `SMALL_STADIUM` | Field 4, the small stadium | `small_stadium_environment.tscn` | `build_small_stadium_oval.py` (+ `grandstand_kit.py`, `stand_kit.py`) |
 | 5+ | to come | 10k, 40k, 100k stadiums | | |
 
 The enum's ordinal is the save format: append only. The pickers (Settings and the
-pregame FIELD card) list "FIELD 3 · REGIONAL" and "FIELD 4 · STATE LEAGUE"; a stored 2 loads as Field 3, and
+pregame FIELD card) list "FIELD 3 · REGIONAL" and "FIELD 4 · SMALL STADIUM"; a stored 2 loads as Field 3, and
 `Settings.load` clamps to the enum's size.
 
 ## What Field 3 has
@@ -164,10 +164,10 @@ three with no pattern, so no claim there. Field 3's data: 33 layout meshes / 141
 run 15k (one mesh), the ground 2k; 520 layout objects, 254 of them perimeter-fence bays
 (`Far*`, no shadow) and 24 cars. Nothing was profiled on a GPU weaker than that one.
 
-## Field 4, the state-league oval (2026-12-23, environment only)
+## Field 4, the small stadium (2026-12-23, environment only)
 
 Reference: Blacktown AFL International Sports Stadium (yellow, navy and charcoal). Built by
-`build_state_league_oval.py` with `grandstand_kit.py` (stand, roof, clubhouse, picket fence,
+`build_small_stadium_oval.py` with `grandstand_kit.py` (stand, roof, clubhouse, picket fence,
 modern scoreboard) on top of `stand_kit.py`.
 
 - **One grandstand, on the north half** (the broadcast camera is south), against the fence on
@@ -182,11 +182,21 @@ modern scoreboard) on top of `stand_kit.py`.
   canteen, toilets and a modern scoreboard on the east side.
 - **South: an open grass hill** (heightfield, 6.5 m at its crest, mown in contour bands, a
   worn path) with three of the user's own benches (`assets/blender/bench/bench.blend`, imported
-  as `Prop_UserBench`, textures packed) tilted to the slope, plus the usual trees. It starts
+  as `Prop_UserBench`, textures packed) standing upright with a level seat, plus the usual trees. It starts
   6 m past the fence and is low on purpose: the broadcast lens sits on the south side, 20 m up.
+- **Big gums** (2026-12-23, `gk.big_gum`, `Prop_GumGreatA/B/C`): 24-36 m river red / ghost gums, a
+  crown of nine behind the stand (the broadcast lens sees them as the skyline), a dozen at the
+  goal ends, four on the road, eight behind the hill and a ring of 14 `Far*` on the horizon.
+  South ones stand at z > 104 or |x| > 112 so `clear_broadcast_side` never strips them.
+  About 8 more draws and 15k triangles per view than before.
+- **Sky and greens** (2026-12-23, all grounds for the sky, Field 4 for the grass): the match
+  sky in `materials/broadcast_environment.tres` is a vivid blue (top `0.05,0.31,0.93`), fog
+  matched to the horizon, ambient 0.64; `SkyClouds` (set by `OvalEnvironment.sky_clouds`) adds 16 faceted
+  low-poly clouds in one unshaded mesh. Field 4's turf, hill and mown greens were pushed to
+  saturated, lush values in `build_small_stadium_oval.py`.
 - Four 26 m floodlight towers, picket fence with gates (E, W, S, the interchange two and the
-  race), road, car park and gate paths as Field 3, 27 avenue oaks, 110 belt/hill/far trees.
-- Rebuild: `blender -b --python assets/blender/scripts/build_state_league_oval.py`, then
+  race), road, car park and gate paths as Field 3, 28 avenue oaks, 110 belt/hill/far trees.
+- Rebuild: `blender -b --python assets/blender/scripts/build_small_stadium_oval.py`, then
   `godot --headless --path . --import`. Working `.blend` goes to `../ar2_blend/`.
 - Cost, fixed-lens bench (`FIELD_BENCH`, draws / prims): overview 494 / 264k, stand front
   155 / 116k, from the east 255 / 184k, hill 174 / 116k. Live FULL_SIDE 193 / 307k, CHASE 176 /

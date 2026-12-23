@@ -58,7 +58,7 @@ func _ready() -> void:
 		"park": Settings.field_style = Settings.FieldStyle.CLASSIC
 		"bush": Settings.field_style = Settings.FieldStyle.OVAL_1
 		"regional": Settings.field_style = Settings.FieldStyle.REGIONAL
-		_: Settings.field_style = Settings.FieldStyle.STATE_LEAGUE
+		_: Settings.field_style = Settings.FieldStyle.SMALL_STADIUM
 	_preview = _args.has("preview")
 	_out = ProjectSettings.globalize_path(String(_args.get("out", "res://highlights/captures/broll_" + field)))
 	DirAccess.make_dir_recursive_absolute(_out)

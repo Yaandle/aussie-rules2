@@ -1,24 +1,24 @@
-"""Field 4, the state-league oval (tier 4 of the ground ladder: park, bush, regional,
-STATE LEAGUE, then bigger; docs/FIELD_TIERS.md). Modelled on the Blacktown International
+"""Field 4, the small stadium (tier 4 of the ground ladder: park, bush, regional,
+SMALL STADIUM, then bigger; docs/FIELD_TIERS.md). Modelled on the Blacktown International
 Sports Stadium (the user's reference photos, 2026-12-23): one big grandstand with a
 cantilever roof over its middle, a clubhouse at one end of it, a white picket fence all
 round, and the opposite side left open with a grassy hill to sit on. Builds the ground, the
 fence and the layout and exports three glbs to assets/imported/:
 
-  state_league_ground.glb   mown surround, striped turf, concourse and paths, the hill and
+  small_stadium_ground.glb   mown surround, striped turf, concourse and paths, the hill and
                             its path, the road and car park
-  state_league_fence.glb    the white picket fence, gapped for the gates and the player's race
-  state_league_layout.glb   the grandstand (roofed in the middle, unroofed wings), the
+  small_stadium_fence.glb    the white picket fence, gapped for the gates and the player's race
+  small_stadium_layout.glb   the grandstand (roofed in the middle, unroofed wings), the
                             race, the coaches' box and camera deck, the clubhouse, the
                             scoreboard, amenities, interchange shelters and gates, light
                             towers, goal umpire stands, the user's bench on the hill,
                             trees and the rest
 
-    blender -b --python assets/blender/scripts/build_state_league_oval.py
+    blender -b --python assets/blender/scripts/build_small_stadium_oval.py
 
 Needs park_props.blend (trees, shelters, bins) and assets/blender/bench/bench.blend (the
 user's own bench, appended and joined into one mesh with its two textures packed). The
-working .blend is written to ../ar2_blend/state_league_oval.blend (or $AR2_BLEND_OUT): a
+working .blend is written to ../ar2_blend/small_stadium_oval.blend (or $AR2_BLEND_OUT): a
 .blend under res:// that Godot sees breaks headless import (assets/blender is .gdignored,
 the working file just doesn't live in it).
 
@@ -49,7 +49,7 @@ import grandstand_kit as gk  # noqa: E402
 
 OUT_DIR = os.environ.get("AR2_BLEND_OUT") or os.path.join(os.path.dirname(kit.REPO_DIR), "ar2_blend")
 os.makedirs(OUT_DIR, exist_ok=True)
-BLEND = os.path.join(OUT_DIR, "state_league_oval.blend")
+BLEND = os.path.join(OUT_DIR, "small_stadium_oval.blend")
 BENCH_BLEND = os.path.join(kit.BLENDER_DIR, "bench", "bench.blend")
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -89,18 +89,18 @@ def hill_point(deg, off):
 
 
 # ── Ground ───────────────────────────────────────────────────────────
-GRASS = kit.material("S4Grass", "#6A983B")
-MOWN = kit.material("S4Mown", "#7DAB47")
-TURF_LIGHT = kit.material("S4TurfLight", "#78AE45")
-TURF_DARK = kit.material("S4TurfDark", "#66A03B")
-TUFT_DARK = kit.material("S4TuftDark", "#5E8C34")
-TUFT_LIGHT = kit.material("S4TuftLight", "#86B24A")
-TUFT_ROUGH = kit.material("S4TuftRough", "#76983F")
-MOTTLE_DRY = kit.material("S4MottleDry", "#7C9C45")
-MOTTLE_LUSH = kit.material("S4MottleLush", "#5C8E3A")
-HILL_A = kit.material("S4HillA", "#6FA03F")
-HILL_B = kit.material("S4HillB", "#80AB4A")
-MOWN_PATH = kit.material("S4MownPath", "#8DB653")
+GRASS = kit.material("S4Grass", "#58A82F")
+MOWN = kit.material("S4Mown", "#6BBA3A")
+TURF_LIGHT = kit.material("S4TurfLight", "#66C03A")
+TURF_DARK = kit.material("S4TurfDark", "#4FAF2E")
+TUFT_DARK = kit.material("S4TuftDark", "#468F28")
+TUFT_LIGHT = kit.material("S4TuftLight", "#78C040")
+TUFT_ROUGH = kit.material("S4TuftRough", "#5E9F32")
+MOTTLE_DRY = kit.material("S4MottleDry", "#6FA83A")
+MOTTLE_LUSH = kit.material("S4MottleLush", "#3F9A2E")
+HILL_A = kit.material("S4HillA", "#4FAD2F")
+HILL_B = kit.material("S4HillB", "#68BC38")
+MOWN_PATH = kit.material("S4MownPath", "#86C94C")
 GRAVEL = kit.material("S4Gravel", "#C9B78A")
 GRAVEL_EDGE = kit.material("S4GravelEdge", "#A8956A")
 LINE = kit.material("S4BayLine", "#EEEAE0")
@@ -330,7 +330,7 @@ meshes = {
 for key_ in meshes:
     gk.flare(meshes[key_], 115.0)
 media = gk.gs_media("Prop_GsMedia", P)
-clubhouse = gk.clubhouse("Prop_ClubhouseStateLeague", P)
+clubhouse = gk.clubhouse("Prop_ClubhouseSmallStadium", P)
 scoreboard = gk.modern_scoreboard("Prop_ModernScoreboard", P)
 canteen = gk.amenities("Prop_CanteenBlock", P, with_hatch=True)
 toilets = gk.amenities("Prop_ToiletBlockClad", P, w=7.0, d=3.8)
@@ -493,6 +493,46 @@ def trees(count, lo, hi, tries, far, lo_scale=0.95, hi_scale=1.3, angles=None):
     return n
 
 
+# ── The big gums ─────────────────────────────────────────────────────
+# Three 24-36 m river red / ghost gums (grandstand_kit.big_gum), placed before the oaks so
+# the smaller trees fill round them. They are the landmark trees: a crown of them behind the
+# grandstand (so the broadcast lens sees them as the skyline, never as something in front
+# of the play), one or two framing the clubhouse and the scoreboard, a few at the goal ends
+# and along the road, a handful behind the hill and a loose ring on the horizon.
+# The broadcast camera drops anything over 3 m in its corridor (OvalEnvironment.
+# clear_broadcast_side: south of the fence, |x| < 105, z < 98), so the south gums stand
+# behind that corridor (z > 104) or off it (|x| > 112) and survive FULL_SIDE.
+for key_, seed_ in (("Prop_GumGreatA", 71), ("Prop_GumGreatB", 72), ("Prop_GumGreatC", 73)):
+    lib[key_] = gk.big_gum(key_, seed_)
+GREAT = ("Prop_GumGreatA", "Prop_GumGreatB", "Prop_GumGreatC")
+great_n = {"stand": 0, "ends": 0, "road": 0, "south": 0, "ring": 0}
+
+
+def great_gums(tag, count, lo, hi, angles, tries=6000, far=False, scale=(0.85, 1.2), clear=8.0, south_only=False):
+    n = 0
+    for _ in range(tries):
+        if n >= count:
+            break
+        deg = ext.uniform(*angles)
+        off = ext.uniform(lo, hi)
+        pos = kit.ellipse_point(off, math.radians(deg))
+        if south_only and not (-pos.y > 104.0 or abs(pos.x) > 112.0):
+            continue
+        if sc.try_place(pos, 7.0, clear):
+            add("GreatGum", kit.pick(ext, [(k_, 1.0) for k_ in GREAT]), (pos.x, pos.y, hill_h(deg, off)),
+                ext.uniform(0, math.tau), ext.uniform(*scale), far)
+            n += 1
+    great_n[tag] += n
+
+
+great_gums("stand", 9, 36.0, 64.0, (34.0, 146.0))
+great_gums("ends", 6, 20.0, 52.0, (-32.0, 32.0))
+great_gums("ends", 6, 20.0, 52.0, (148.0, 212.0))
+great_gums("road", 4, 14.0, 70.0, (176.0, 196.0))
+great_gums("south", 8, 40.0, 110.0, (205.0, 335.0), south_only=True)
+great_gums("ring", 14, 120.0, 260.0, (0.0, 360.0), far=True, scale=(1.1, 1.6), south_only=True)
+print("great gums:", great_n)
+
 belt = trees(36, 24.0, 62.0, 9000, False, angles=(0.0, 200.0))          # behind the stand, the ends
 hill_trees = trees(14, 40.0, 70.0, 6000, False, angles=(215.0, 325.0))  # on and behind the hill's back
 far = trees(60, 64.0, 190.0, 12000, True, 1.0, 1.5)
@@ -606,6 +646,6 @@ sk.merge_flat_meshes(list(layout.objects))
 sk.merge_flat_meshes(list(fence_col.objects))
 print("layout objects:", len(layout.objects))
 bpy.ops.wm.save_mainfile()
-kit.export_glb(list(ground.objects), "state_league_ground.glb")
-kit.export_glb(list(fence_col.objects), "state_league_fence.glb")
-kit.export_glb(list(layout.objects), "state_league_layout.glb")
+kit.export_glb(list(ground.objects), "small_stadium_ground.glb")
+kit.export_glb(list(fence_col.objects), "small_stadium_fence.glb")
+kit.export_glb(list(layout.objects), "small_stadium_layout.glb")

@@ -1,11 +1,11 @@
 [gd_resource type="Environment" format=3 uid="uid://bswq6sjep4ekj"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat_broadcast"]
-sky_top_color = Color(0.404, 0.573, 0.769, 1)
-sky_horizon_color = Color(0.816, 0.867, 0.906, 1)
-sky_curve = 0.13
+sky_top_color = Color(0.05, 0.31, 0.93, 1)
+sky_horizon_color = Color(0.47, 0.73, 0.98, 1)
+sky_curve = 0.2
 ground_bottom_color = Color(0.31, 0.396, 0.271, 1)
-ground_horizon_color = Color(0.671, 0.729, 0.694, 1)
+ground_horizon_color = Color(0.50, 0.72, 0.84, 1)
 
 [sub_resource type="Sky" id="Sky_broadcast"]
 sky_material = SubResource("SkyMat_broadcast")
@@ -14,7 +14,7 @@ sky_material = SubResource("SkyMat_broadcast")
 background_mode = 2
 sky = SubResource("Sky_broadcast")
 ambient_light_source = 3
-ambient_light_energy = 0.5
+ambient_light_energy = 0.64
 reflected_light_source = 2
 tonemap_mode = 3
 tonemap_white = 5.0
@@ -26,8 +26,8 @@ glow_bloom = 0.02
 glow_blend_mode = 2
 glow_hdr_threshold = 1.3
 fog_enabled = true
-fog_light_color = Color(0.788, 0.843, 0.886, 1)
+fog_light_color = Color(0.47, 0.73, 0.98, 1)
 fog_sun_scatter = 0.05
-fog_density = 0.0009
+fog_density = 0.0006
 fog_aerial_perspective = 0.1
 fog_sky_affect = 0.0

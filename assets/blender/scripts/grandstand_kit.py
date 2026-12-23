@@ -1,4 +1,4 @@
-"""Venue parts for Field 4, the state-league oval (tier 4 of the ground ladder; docs/
+"""Venue parts for Field 4, the small stadium (tier 4 of the ground ladder; docs/
 FIELD_TIERS.md): a 12-row grandstand of individual blue seats with a cantilever roof over
 its middle, a player's race into the stand, a walkway along the top with a coaches' box and
 a camera deck, a modern two-storey clubhouse, a modern scoreboard, amenities, and the
@@ -6,7 +6,7 @@ picket fence. Modelled on the Blacktown International Sports Stadium (the user's
 photos, 2026-12-23): yellow and navy trim on charcoal cladding, white roof trusses, blue
 seats, a glazed upper level behind the top row.
 
-Imported by build_state_league_oval.py, never run on its own. Same conventions as
+Imported by build_small_stadium_oval.py, never run on its own. Same conventions as
 stand_kit.py: one mesh per prop named Prop_*, origin on the ground, front facing -Y
 (kit.place turns it toward the oval), one material slot per colour (the build script
 collapses them to vertex colours, see stand_kit.merge_flat_meshes), so a layout of copies
@@ -51,7 +51,7 @@ def roof_z(y):
 
 
 def palette():
-    """stand_kit's palette plus the state-league trim."""
+    """stand_kit's palette plus the small-stadium trim."""
     P = sk.palette()
     m = kit.material
     P.update({
@@ -427,3 +427,54 @@ def picket_ring(P, ring, arcs, spacing=3.0):
                 b.poly(pts, P["PICKET"], (nrm.x, nrm.y, 0.0))
                 b.poly(list(reversed(pts)), P["PICKET"], (-nrm.x, -nrm.y, 0.0))
     return b
+
+
+# ── The big gums ─────────────────────────────────────────────────────
+# The park props' Prop_Gum is a 12 m street tree. A real oval has a few river red gums or
+# ghost gums that are two or three times the height of the grandstand: a thick pale trunk
+# that forks high, heavy limbs, a wide ragged crown with the sky showing through. These are
+# the landmark trees (user request 2026-12-23: "some large gum trees"). Three seeds, so a
+# stand of them is not one tree stamped out.
+def big_gum(name, seed):
+    import random
+    rng = random.Random(seed)
+    m = kit.material
+    base_m = m("GumGreatBase", "#A39A88", roughness=1.0)
+    trunk_m = m("GumGreatTrunk", "#E6E0CC", roughness=1.0)
+    leaves = (m("GumGreatLeafA", "#6AA043"), m("GumGreatLeafB", "#82B45A"),
+              m("GumGreatLeafC", "#58903C"), m("GumGreatLeafD", "#98C468"))
+    b = kit.MeshBuilder()
+    # Flared rough butt, then a long smooth pale trunk with a gentle lean (a first version had ochre scar boxes; they read as paper tags).
+    lean0 = math.radians(rng.uniform(2.0, 5.0))
+    az0 = rng.uniform(0, math.tau)
+    b.cylinder((0, 0, 0), 2.2, 1.35, 0.92, base_m, segments=8)
+    trunk_h = rng.uniform(9.0, 11.0)
+    b.cylinder((0, 0, 2.1), trunk_h, 0.92, 0.62, trunk_m, segments=8, tilt=(0.0, lean0, az0))
+    top = Vector((math.sin(lean0) * math.cos(az0), math.sin(lean0) * math.sin(az0), math.cos(lean0))) \
+        * trunk_h + Vector((0, 0, 2.1))
+
+    def limb(origin, lean, az, length, r0, depth):
+        r1 = r0 * 0.55
+        b.cylinder(origin, length, r0, r1, trunk_m, segments=6, tilt=(0.0, lean, az))
+        tip = origin + Vector((math.sin(lean) * math.cos(az), math.sin(lean) * math.sin(az), math.cos(lean))) * length
+        if depth > 0:
+            for _ in range(rng.randint(2, 3)):
+                limb(tip, min(math.radians(80.0), lean + math.radians(rng.uniform(12.0, 28.0))),
+                     az + rng.uniform(-1.3, 1.3), length * rng.uniform(0.62, 0.8), r1 * 0.85, depth - 1)
+            # a leafy knot where the limb forks, so the crown is not just ends
+            b.blob(tip + Vector((0, 0, 0.5)), rng.uniform(2.2, 3.0), rng.choice(leaves),
+                   squash=(1.15, 1.15, 0.55), rng=rng, jitter=0.2)
+        else:
+            for _ in range(rng.randint(2, 3)):
+                off = Vector((rng.uniform(-2.2, 2.2), rng.uniform(-2.2, 2.2), rng.uniform(-1.0, 1.4)))
+                b.blob(tip + off, rng.uniform(2.8, 4.4), rng.choice(leaves), squash=(1.2, 1.2, 0.55),
+                       rng=rng, jitter=0.2)
+            # a drooping clump under the end, the weeping look of a gum
+            b.blob(tip + Vector((rng.uniform(-1.2, 1.2), rng.uniform(-1.2, 1.2), -1.8)), rng.uniform(1.8, 2.6),
+                   rng.choice(leaves), squash=(1.0, 1.0, 0.8), rng=rng, jitter=0.2)
+
+    primaries = rng.randint(4, 5)
+    for k in range(primaries):
+        az = math.tau * k / primaries + rng.uniform(-0.5, 0.5)
+        limb(top, math.radians(rng.uniform(26.0, 44.0)), az, rng.uniform(9.0, 12.5), 0.5, 1)
+    return b.build(name)

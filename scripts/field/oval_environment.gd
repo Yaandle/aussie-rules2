@@ -143,6 +143,8 @@ var _broadcast_cleared := false
 ## coloured from those same two materials. A stadium's environment scene
 ## turns this on and keeps its pattern.
 @export var turf_stripes := false
+## Low-poly clouds in the horizon band (SkyClouds), for the bluer sky.
+@export var sky_clouds := true
 const TURF_NODE := &"Turf_Oval"
 const PARK_TURF_SHADER := preload("res://assets/shaders/park_turf.gdshader")
 
@@ -154,6 +156,8 @@ func _ready() -> void:
 		# would be saved into the .tscn if the scene were saved in the editor.
 		if not turf_stripes:
 			_unstripe_turf()
+	if sky_clouds and not Engine.is_editor_hint():
+		add_child(SkyClouds.new())
 	var placements: Array = [eucalyptus, basic_trees, simple_trees_a, simple_trees_b]
 	for i in mini(tree_scenes.size(), placements.size()):
 		if tree_scenes[i] != null and not (placements[i] as Array).is_empty():

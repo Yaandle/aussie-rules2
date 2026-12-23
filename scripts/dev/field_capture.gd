@@ -68,7 +68,7 @@ func _ready() -> void:
 		"bush":
 			Settings.field_style = Settings.FieldStyle.OVAL_1
 		"state":
-			Settings.field_style = Settings.FieldStyle.STATE_LEAGUE
+			Settings.field_style = Settings.FieldStyle.SMALL_STADIUM
 		_:
 			Settings.field_style = Settings.FieldStyle.REGIONAL
 	if _args.has("shots"):

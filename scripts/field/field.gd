@@ -102,14 +102,14 @@ const COLOUR_CANOPY_B := Color("#6C8752")
 ## Either style hides the generated turf mesh (its collision stays, on
 ## Ground), skips the generated fence and trees, and adds that style's
 ## environment scene: Field 1 (CLASSIC) the park, Field 2 (OVAL_1) the bush,
-## Field 3 (REGIONAL) the regional oval with stands, Field 4 (STATE_LEAGUE) the
-## state-league oval with a grandstand and a hill.
+## Field 3 (REGIONAL) the regional oval with stands, Field 4 (SMALL_STADIUM) the
+## small stadium with a grandstand and a hill.
 ## Runtime only: the editor always shows the generated field.
 @export var follow_field_style := false
 const PARK_SCENE_PATH := "res://scenes/field/park_environment.tscn"
 const OVAL1_SCENE_PATH := "res://scenes/field/oval1_environment.tscn"
 const REGIONAL_SCENE_PATH := "res://scenes/field/regional_environment.tscn"
-const STATE_LEAGUE_SCENE_PATH := "res://scenes/field/state_league_environment.tscn"
+const SMALL_STADIUM_SCENE_PATH := "res://scenes/field/small_stadium_environment.tscn"
 
 
 func _ready() -> void:
@@ -141,8 +141,8 @@ func _apply_environment() -> void:
 			path = OVAL1_SCENE_PATH
 		Settings.FieldStyle.REGIONAL:
 			path = REGIONAL_SCENE_PATH
-		Settings.FieldStyle.STATE_LEAGUE:
-			path = STATE_LEAGUE_SCENE_PATH
+		Settings.FieldStyle.SMALL_STADIUM:
+			path = SMALL_STADIUM_SCENE_PATH
 	build_fence = false
 	build_trees = false
 	($Ground/Turf as MeshInstance3D).visible = false
