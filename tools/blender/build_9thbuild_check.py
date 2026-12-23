@@ -95,6 +95,22 @@ def topology(me, msgs):
 	bm.free()
 
 
+def back_of_head(ob, msgs):
+	"""Faces on the back of the head point backwards, not into the skull. The
+	hair's low rows were once turned inside out by the generator's patch
+	flip, and the game's back-face culling then showed the sky through the
+	back of the head (2026-12-23)."""
+	me = ob.data
+	bad = 0
+	for p in me.polygons:
+		c = p.center
+		if abs(c.x) < 0.2 and c.y > 0.05 and 1.93 < c.z < 2.10 and p.normal.y < -0.05:
+			bad += 1
+	print("back of head: %s has %d faces turned inward" % (ob.name, bad))
+	if bad:
+		fail(msgs, "back of head " + ob.name)
+
+
 def symmetry(me, msgs, name):
 	kd = KDTree(len(me.vertices))
 	for v in me.vertices:
@@ -273,6 +289,8 @@ def main(argv):
 	symmetry(hair.data, msgs, HAIR)
 	weights(body, msgs)
 	weights(hair, msgs)
+	back_of_head(body, msgs)
+	back_of_head(hair, msgs)
 	deformation(arm, body, msgs, frames, only)
 	for m in msgs:
 		print(m)

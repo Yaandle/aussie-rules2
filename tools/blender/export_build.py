@@ -119,6 +119,7 @@ CLIP_RENAME = {
 	# push up, stand. PlayerAnimation plays them when they exist.
 	"getup_face_down": "getup_face_down",
 	"getup_face_up": "getup_face_up",
+	"getup_roll": "getup_roll",
 }
 
 

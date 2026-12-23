@@ -330,6 +330,37 @@ Still different from the reference, in order: lips and eyelids are patches, not 
 there is a stipple of shadow acne on surfaces turned from the sun (guernsey side, calf) in
 `build_compare`'s lighting, which is the sun's bias settings, not the model.
 
+## Cosmetic pass 5 (2026-12-23): hair you cannot see through, neck inside the collar, get-ups
+
+* **See-through hair, two causes.** (1) All 120 tuft faces were wound inward, so the shader's
+  `cull_back` removed them (Blender's Workbench render shows back faces, which hid it).
+  (2) The generator's "flip the flat face patches" step also flipped every hair face below
+  z 2.07, which included the shell down the back of the head once it was extended to the nape:
+  in game the sky showed through the back and sides. It now flips only the front half
+  (`y < 0.02`). `build_9thbuild_check.py` has a `back_of_head` hard check (no face on the back
+  of the head may point into the skull) so this cannot come back silently.
+* **Hair shape**: the shell starts at the jaw row, the hairline is lower at the back and sides
+  (`HAIRLINE`), the quiff lift is 12 mm (was 24), and body faces above the hairline take the
+  hair slot, a dark scalp, so a gap in the shell shows hair colour and not skin.
+* **Neck and collar**: `neck_base` half-width .084 (was .106), `neck_mid` .077 (.091); the
+  collar opening is 12% wider (`COLLAR_X`) and 4% deeper at the back (`COLLAR_Y_BACK`). The
+  skin ring is inside the collar everywhere, front, side and back (`build_compare` shots
+  `head_*` and `neck_front`).
+* **Get-ups** (8thbuild.blend authors them, Build 9 copies them): `getup_face_down` is rebuilt
+  (prone hold, press-up with the hands planted, knees slide under, all fours, step through,
+  squat, stand; 1.8 s, was 1.1) and there is a new `getup_roll` (on the back, roll over through
+  the side onto the front, then the same get-up; 2.7 s). `PlayerRagdoll._begin_getup` plays
+  `getup_roll` for a back landing on a model that has it (Builds 8 and 9; the others keep
+  `getup_face_up`). `PlayerAnimation._getup_point` takes the lying point from the start for the
+  roll (`GETUP_FROM_START`): for the others it is the last frame the hips are within 4 cm of the
+  floor, which for a roll would skip the roll. `scripts/dev/getup_check.gd` runs the tackle
+  sweep and reports the clip chosen for every downed body.
+* **Joints**: `scripts/dev/ragdoll_joint_check.gd` (tackle sweep + push ladder). Build 9:
+  elbows bend back at most 36 degrees (limit 25), knees 19 (limit 10), feet point 77 (limit
+  45); worst overshoot 32 degrees. Tried and rejected: tighter limits (elbow went to -66), a
+  per-tick spin guard and positional correction (-54), doubled Jolt solver steps (no change).
+  Build 8 reaches -51 on the same sweep. Thresholds are a regression line, not a target.
+
 ## Not done, and known differences
 
 * Not the default model, and not seen in a match by the user yet

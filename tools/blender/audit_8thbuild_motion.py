@@ -60,7 +60,7 @@ TURF_MM = 15.0
 ## Clips that loop or start lying down: their ends aren't a hand-back.
 LOOPS = {"idle", "idle_base", "walk", "jog_fwd", "run_fwd", "run_back", "run_fwd_l",
 	"run_fwd_r", "strafe_l", "strafe_r", "carry"}
-GETUPS = {"getup_face_down", "getup_face_up"}
+GETUPS = {"getup_face_down", "getup_face_up", "getup_roll"}
 ## On the turf by design: lying or diving. Turf depth is still printed.
 GROUNDED = {"tackled", "tackle_takedown", "knocked_back", "smother_dive"} | GETUPS
 

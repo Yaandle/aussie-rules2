@@ -257,6 +257,15 @@ func observe() -> void:
 		_observe_ragdoll(controller, ragdoll)
 
 
+## Per joint over the whole fall (ragdoll_joint_check.gd's numbers; not in the
+## summary or the baselines): the worst limit overshoot in degrees, and for the
+## hinges (knees, elbows, ankles) the signed bend's lowest and highest. A
+## negative minimum is a joint bent backwards.
+var joint_over_max := {}
+var joint_angle_min := {}
+var joint_angle_max := {}
+
+
 ## The old sweep's `_watch`, unchanged.
 func _observe_ragdoll(controller: PlayerRagdoll, ragdoll: PhysicsRagdoll) -> void:
 	if controller.phase() == PlayerRagdoll.Phase.FALLING:
@@ -272,6 +281,12 @@ func _observe_ragdoll(controller: PlayerRagdoll, ragdoll: PhysicsRagdoll) -> voi
 		for side in ["Left", "Right"]:
 			var thigh := ragdoll.body(side + "UpperLeg").global_basis.y.normalized()
 			_keep_max("hip_back", -rad_to_deg(atan2(thigh.dot(front), thigh.dot(-up))))
+		for reading: Dictionary in ragdoll.joint_readings():
+			var bone: String = reading.bone
+			joint_over_max[bone] = maxf(float(joint_over_max.get(bone, 0.0)), float(reading.over))
+			if reading.hinge:
+				joint_angle_min[bone] = minf(float(joint_angle_min.get(bone, INF)), float(reading.angle))
+				joint_angle_max[bone] = maxf(float(joint_angle_max.get(bone, -INF)), float(reading.angle))
 		var joint := ragdoll.joint_report()
 		if float(joint.over) > float(stats.get("joint_over", 0.0)):
 			stats["joint_over"] = float(joint.over)

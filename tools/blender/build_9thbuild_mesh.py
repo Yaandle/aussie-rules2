@@ -263,6 +263,11 @@ COLLAR = [
 	(0.084, 0.052, 1.845), (0.072, 0.072, 1.843), (0.052, 0.086, 1.842), (0.027, 0.092, 1.841),
 	(0.000, 0.094, 1.841),
 ]
+## The neck opening is cut wider than the neck, so the neck stands inside the
+## collar with a gap round it (2026-12-23: the neck was wider than the opening
+## and came through the guernsey).
+COLLAR_X = 1.12
+COLLAR_Y_BACK = 1.04
 ## The collar's binding: this much toward the neck's axis and up.
 BINDING_IN = 0.012
 BINDING_UP = 0.004
@@ -271,8 +276,8 @@ BINDING_UP = 0.004
 ## first ring's front is the skin inside the V. Row names are for the
 ## sculpt pass and the face features.
 NECK = [
-	("neck_base", (1.790, 1.858, 1.856), 0.106, 0.089, 0.097, -0.002, 2.4),
-	("neck_mid", (1.862, 1.882, 1.882), 0.091, 0.080, 0.087, -0.008, 2.2),
+	("neck_base", (1.790, 1.852, 1.850), 0.084, 0.078, 0.086, -0.002, 2.3),
+	("neck_mid", (1.862, 1.880, 1.880), 0.077, 0.070, 0.079, -0.008, 2.1),
 ]
 HEAD = [
 	("throat", (1.898, 1.905, 1.905), 0.074, 0.054, 0.076, -0.014, 2.1),
@@ -397,12 +402,12 @@ def build_trunk_and_head(P, J):
 	rings.append([Vector(p) for p in SHOULDER_TOP])
 	slots.append("jersey")
 	names.append("shoulder_top")
-	rings.append([Vector(p) for p in COLLAR])
+	collar = [Vector((p[0] * COLLAR_X, p[1] * (COLLAR_Y_BACK if p[1] > 0 else 1.0), p[2])) for p in COLLAR]
+	rings.append(collar)
 	slots.append(BINDING_SLOT)
 	names.append("collar")
 	bind = []
-	for p in COLLAR:
-		q = Vector(p)
+	for q in collar:
 		d = Vector((q.x, q.y - 0.0, 0.0))
 		q = q - d.normalized() * BINDING_IN if d.length > 1e-6 else q
 		bind.append(q + Vector((0.0, 0.0, BINDING_UP)))
@@ -439,17 +444,25 @@ def build_trunk_and_head(P, J):
 		idx.append(row)
 	armpit = names.index("armpit")
 	top = names.index("shoulder_top")
+	scalp_row = names.index("jaw")
 	for k in range(len(rings) - 1):
 		a, b = idx[k], idx[k + 1]
 		for c in range(len(a) - 1):
 			if k in (armpit, mid) and HOLE_COLS[0] <= c < HOLE_COLS[1]:
 				continue
-			P.f((a[c], a[c + 1], b[c + 1], b[c]), slots[k])
+			slot = slots[k]
+			if k >= scalp_row and slot == "skin":
+				# The scalp under the hair is hair coloured, so nothing shows
+				# through a gap in the shell.
+				zs = sum(P.co[i].z for i in (a[c], a[c + 1], b[c + 1], b[c])) / 4.0
+				if zs > hairline((HEAD_ANGLES[c] + HEAD_ANGLES[c + 1]) / 2.0):
+					slot = "hair"
+			P.f((a[c], a[c + 1], b[c + 1], b[c]), slot)
 	# The head's top: a fan to one vertex on the midline.
 	pole = P.v(Vector(HEAD_TOP), {"head": 1.0}, "trunk:top")
 	last = idx[-1]
 	for c in range(len(last) - 1):
-		P.f((last[c], last[c + 1], pole), "skin")
+		P.f((last[c], last[c + 1], pole), "hair")
 
 	hole = ([idx[armpit][c] for c in range(HOLE_COLS[0], HOLE_COLS[1] + 1)]
 		+ [idx[mid][HOLE_COLS[1]]]
@@ -1005,7 +1018,7 @@ def build_ear(P):
 ## The hairline: (column angle, z) round the head; the hair covers the
 ## head above it. Thickness on top, less at the sides and back.
 HAIRLINE = [(0, 2.101), (14, 2.101), (27, 2.092), (40, 2.082), (52, 2.066), (62, 2.040), (72, 2.012),
-	(88, 2.012), (110, 2.000), (132, 1.978), (152, 1.958), (180, 1.950)]
+	(88, 2.012), (110, 1.992), (132, 1.965), (152, 1.940), (180, 1.925)]
 HAIR_TOP = 0.028
 HAIR_SIDE = 0.006
 
@@ -1024,7 +1037,7 @@ def build_hair(H, P, trunk):
 	the top rows get a little tuft noise (the reference's textured crop)."""
 	idx = trunk["idx"]
 	names = trunk["names"]
-	start = names.index("eye_low")
+	start = names.index("jaw")
 	rows = []
 	for k in range(start, len(idx)):
 		name = names[k]
@@ -1044,7 +1057,7 @@ def build_hair(H, P, trunk):
 					thick += 0.006 * ((c + k) % 2) * ramp(p.z, 2.10, 2.15)
 				# The front lifts a little (the quiff), up rather than out.
 				if c <= 4 and p.z > 2.10:
-					thick += 0.024 * ramp(p.z, 2.09, 2.14)
+					thick += 0.012 * ramp(p.z, 2.09, 2.14)
 			q = p + out * thick
 			if c in (0, len(idx[k]) - 1):
 				q.x = 0.0
@@ -1082,7 +1095,10 @@ def build_hair(H, P, trunk):
 				for a in (0.0, 2.094, 4.189)]
 			tip = H.v(p + tip_dir * h, {"head": 1.0}, "tuft")
 			for i in range(3):
-				H.f((base[i], base[(i + 1) % 3], tip), "hair")
+				# The base runs counter-clockwise seen from inside the head, so
+				# the other way round for the face to look out (they were
+				# culled, leaving holes, until 2026-12-23).
+				H.f((base[(i + 1) % 3], base[i], tip), "hair")
 
 
 # ── objects ────────────────────────────────────────────────────────────
@@ -1205,7 +1221,8 @@ def full_object(half, name, collection):
 	if lay is not None:
 		flat = {SLOTS["eyewhite"], SLOTS["eyes"], SLOTS["mouth"]}
 		for f in bm.faces:
-			if (f[lay] in flat or (f[lay] == SLOTS["hair"] and f.calc_center_median().z < 2.07)) and f.normal.y > 0:
+			if (f[lay] in flat or (f[lay] == SLOTS["hair"] and f.calc_center_median().z < 2.07
+						and f.calc_center_median().y < 0.02)) and f.normal.y > 0:
 				f.normal_flip()
 	bm.to_mesh(me)
 	bm.free()

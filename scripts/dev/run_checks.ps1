@@ -48,6 +48,8 @@ $checks = @(
 	@{ Name = "tackle_press";  Scene = "tackle_press_check";  Engine = @("--fixed-fps", "60");                      User = @();            Must = "no press swallowed" },
 	@{ Name = "scenario_b6";   Scene = "scenario_batch";      Engine = @("--fixed-fps", "60", "--quit-after", "900"); User = @("--compare"); Must = "scenarios match" },
 	@{ Name = "push_ladder_b9"; Scene = "scenario_batch";     Engine = @("--fixed-fps", "60", "--quit-after", "900"); User = @("--set=res://data/scenarios/push_ladder.json", "--compare"); Must = "scenarios match" },
+	@{ Name = "getup_b9";      Scene = "getup_check";         Engine = @("--fixed-fps", "60", "--quit-after", "3000"); User = @("--model=9thbuild"); Must = "0 failures" },
+	@{ Name = "ragdoll_joints_b9"; Scene = "ragdoll_joint_check"; Engine = @("--fixed-fps", "60", "--quit-after", "3000"); User = @("--model=9thbuild"); Must = "worst hinge reverse" },
 	@{ Name = "centre_square"; Scene = "centre_square_check"; Engine = @("--fixed-fps", "60");                      User = @("--seed=1");  Must = "closed to all but the on-ballers" },
 	@{ Name = "siren_kick";    Scene = "siren_kick_check";    Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "mark_stoppage"; Scene = "mark_stoppage_check"; Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },

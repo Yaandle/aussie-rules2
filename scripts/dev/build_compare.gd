@@ -66,6 +66,12 @@ const SHOTS := [
 	["close_back", "idle", 0.30, [1.45, 160.0, 6.0, 2.1, 38.0, "each"]],
 	["close_side", "run_fwd", 0.25, [1.45, 90.0, 2.0, 2.4, 38.0, "each"]],
 	["profile", "idle", 0.30, [1.07, 90.0, 0.0, 7.5, 24.0, "each"]],
+	# Head and neck close-ups (hair coverage, collar fit), from four sides and above.
+	["head_front", "idle", 0.30, [1.92, -20.0, 4.0, 0.95, 30.0, "each"]],
+	["head_side", "idle", 0.30, [1.92, 80.0, 6.0, 0.95, 30.0, "each"]],
+	["head_back", "idle", 0.30, [1.92, 170.0, 8.0, 0.95, 30.0, "each"]],
+	["head_top", "idle", 0.30, [1.95, 30.0, 55.0, 0.95, 30.0, "each"]],
+	["neck_front", "idle", 0.30, [1.75, 0.0, 6.0, 1.05, 30.0, "each"]],
 	["chase", "run_fwd", 0.25, []],
 	["broadcast", "run_fwd", 0.25, []],
 	["ragdoll", "", 0.0, []],

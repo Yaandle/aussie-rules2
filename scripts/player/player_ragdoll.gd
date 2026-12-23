@@ -310,6 +310,10 @@ func _begin_getup() -> void:
 		PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, true)
 
 	var state: StringName = &"getup_face_down" if face_down else &"getup_face_up"
+	# On the back: roll over onto the front and get up from there, when the model has
+	# the clip (Builds 8 and 9); the others sit up as before.
+	if not face_down and _animation != null and not _animation.getup_info(&"getup_roll").is_empty():
+		state = &"getup_roll"
 	var info := _animation.getup_info(state) if _animation != null and down else {}
 	# Read before the player moves: the pose is recorded in the skeleton's old frame.
 	var own_blend := Tuning.RAGDOLL_GETUP_OWN_BLEND
