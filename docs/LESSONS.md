@@ -280,6 +280,16 @@ change should fit them.
   plain Control sized only by `minimum`. Inside a ScrollContainer that gives
   a scroll range of ~0; set the wrapper's minimum height from
   `inner.get_combined_minimum_size()` after filling it (side_select_screen.gd).
+- **A hint bar's width is its column's minimum width.** A `DeviceHintBar` that
+  grows (a debug-build F8 / F9 pair on the Career Dashboard) widens the
+  VBox it sits in, and a neighbouring column is pushed off the right edge with
+  no error. Screenshot every screen with the debug keys showing; put extra
+  dev hints on a bar of their own.
+- **A scroll area in a VBox needs `SIZE_EXPAND_FILL` and a small minimum
+  height**, with the hint bar added after it, or a long list pushes the hints
+  off the bottom (the Career Season Summary's seasons-so-far list at season 9).
+  A `ScrollContainer` that is a focus stop and handles `ui_up`/`ui_down` itself
+  (letting the press fall through at either end) is how a pad reaches it.
 - **`ConfigFile.get_value(section, key, null)` errors when the key is
   missing.** A null default means "required". Probe optional or
   new-version keys with `has_section_key()` first (career_profile.gd's
@@ -425,6 +435,11 @@ change should fit them.
   (`user://career_profile.cfg`, `settings.cfg`, under
   `%APPDATA%\Godot\app_userdata\Aussie Rules 2`). Back them up first, or
   set state in memory and open the screen directly instead.
+  For Career: `CareerFixtures.apply("season_promoted")` (scripts/dev/career_fixtures.gd)
+  builds a known career in memory with `CareerProfile.persist = false`, so
+  nothing is saved; `ui_tour.tscn -- --career=NAME --only=SCREEN` shoots a
+  Career screen in that state, and `career_check.tscn` runs the league,
+  promotion, retirement and league-stats checks the same way.
 - **A windowed capture gets the user's gamepad.** Godot reads joypads in
   an unfocused window, so a controller in use (the user playing their own
   build alongside) drives your capture too: rows moved, a stat nudged, and

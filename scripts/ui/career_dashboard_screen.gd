@@ -25,7 +25,12 @@ extends CanvasLayer
 ## that screen comes back here.
 ##
 ## F8 in a debug build sims the current round (CareerProfile.
-## sim_current_round()) — dev-only, for running seasons through quickly.
+## sim_current_round()) and F9 the rest of the season — dev-only, for running
+## seasons through quickly. A simmed round brings simulated player stats too,
+## so VIEW STATS (team and league) moves with the ladder.
+##
+## A retired career has no season: this screen hands over to the Retirement
+## screen (career_retirement_screen.gd).
 ##
 ## Layout (docs/CAREER_AUDIT.md Phase 3): one STACK_WIDTH column — the
 ## NEXT GAME card, a full-width Edit Player button under it, then View
@@ -56,6 +61,7 @@ const LADDER_WIDTH := 560.0
 
 const DASHBOARD_SCENE := "res://scenes/ui/career_dashboard_screen.tscn"
 const SUMMARY_SCENE := "res://scenes/ui/career_season_summary_screen.tscn"
+const RETIREMENT_SCENE := "res://scenes/ui/career_retirement_screen.tscn"
 
 var _roster_overlay: Control
 var _roster_back_button: Control
@@ -73,6 +79,10 @@ var _busy := false
 
 
 func _ready() -> void:
+	if CareerProfile.retired:
+		# A retired career has no season to show: its look back is the screen to land on.
+		SceneWipe.change_scene.call_deferred(RETIREMENT_SCENE)
+		return
 	_build()
 
 
@@ -95,6 +105,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _is_dev_sim_press(event):
 		CareerProfile.sim_current_round()
+		_leave(DASHBOARD_SCENE)
+		return
+	if _is_dev_sim_season_press(event):
+		CareerProfile.sim_rest_of_season()
 		_leave(DASHBOARD_SCENE)
 		return
 	if not (event.is_action_pressed(&"pause") or event.is_action_pressed(&"decline")):
@@ -144,9 +158,10 @@ func _build() -> void:
 	header_row.add_child(header)
 	header.add_child(CareerTheme.label(CareerProfile.team_name, SoftBrutalist.SIZE_TITLE,
 		CareerTheme.TEXT, SoftBrutalist.WEIGHT_HEAVY))
-	header.add_child(CareerTheme.label("%s · SEASON %d — %s" % [
-		CareerSeason.league_name(CareerProfile.league_index), CareerProfile.season_index + 1,
-		CareerProfile.player_name], SoftBrutalist.SIZE_BODY, CareerTheme.TEXT_MUTED))
+	header.add_child(CareerTheme.label("%s · %s · SEASON %d — %s" % [
+		CareerSeason.league_name(CareerProfile.league_index), CareerProfile.ground_name(),
+		CareerProfile.season_index + 1, CareerProfile.player_name],
+		SoftBrutalist.SIZE_BODY, CareerTheme.TEXT_MUTED))
 	_new_career_button = _build_action_button("New Career", &"", true, _open_new_career_confirm,
 		SMALL_BUTTON_SIZE)
 	_new_career_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -200,21 +215,28 @@ func _build() -> void:
 	# The default label colour is for cream panels; this screen's ground is dark.
 	hints.label_colour = CareerTheme.TEXT_MUTED
 	left.add_child(hints)
-	var keyboard_hints: Array = [
-		{"keys": "Tab", "label": "Select"},
-		{"keys": "Enter", "label": "Confirm"},
-		{"keys": "Esc", "label": "Main menu"},
-	]
-	if OS.is_debug_build():
-		keyboard_hints.append({"keys": "F8", "label": "Sim round (dev)"})
 	hints.set_hint_sets({
-		InputManager.Device.KEYBOARD: keyboard_hints,
+		InputManager.Device.KEYBOARD: [
+			{"keys": "Tab", "label": "Select"},
+			{"keys": "Enter", "label": "Confirm"},
+			{"keys": "Esc", "label": "Main menu"},
+		],
 		InputManager.Device.GAMEPAD: [
 			{"keys": "D-Pad", "label": "Select"},
 			{"keys": "A", "label": "Confirm"},
 			{"keys": "B", "label": "Main menu"},
 		],
 	})
+	if OS.is_debug_build():
+		# Its own row: both dev keys on the main bar made the column wider than
+		# its share of the screen and pushed the ladder off the right edge.
+		var dev_hints := DeviceHintBar.new()
+		dev_hints.label_colour = CareerTheme.TEXT_MUTED
+		left.add_child(dev_hints)
+		dev_hints.set_hint_sets({InputManager.Device.KEYBOARD: [
+			{"keys": "F8", "label": "Sim round (dev)"},
+			{"keys": "F9", "label": "Sim season (dev)"},
+		]})
 
 	# Explicit default focus (mandatory per the UI brief): the NEXT GAME card,
 	# which is live in every state now — the next round, or the season
@@ -266,6 +288,12 @@ func _build_ladder_column() -> Control:
 func _is_dev_sim_press(event: InputEvent) -> bool:
 	return OS.is_debug_build() and event is InputEventKey and event.pressed \
 		and not event.echo and (event as InputEventKey).keycode == KEY_F8
+
+
+## F9: the rest of the season in one go (CareerProfile.sim_rest_of_season()).
+func _is_dev_sim_season_press(event: InputEvent) -> bool:
+	return OS.is_debug_build() and event is InputEventKey and event.pressed \
+		and not event.echo and (event as InputEventKey).keycode == KEY_F9
 
 
 ## The "NEXT GAME" card: a yellow/black pixel-art exclamation mark beside
@@ -331,7 +359,7 @@ func _build_next_game_card() -> Control:
 		SoftBrutalist.WEIGHT_HEAVY))
 	var hint_text := "%s — click for the season summary" % CareerProfile.season_outcome_text() \
 		if season_over \
-		else "Click to set up the match"
+		else "%s — click to set up the match" % CareerProfile.ground_name()
 	rows.add_child(CareerTheme.label(hint_text, SoftBrutalist.SIZE_BODY, CareerTheme.PANEL_TEXT.lightened(0.3)))
 
 	return panel

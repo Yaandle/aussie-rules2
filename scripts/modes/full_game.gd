@@ -1440,6 +1440,7 @@ func _show_match_end_screen() -> void:
 			"goals": MatchState.top_goalkickers(CareerMatchEndScreen.LEADERBOARD_SIZE),
 			"disposals": MatchState.top_disposals(CareerMatchEndScreen.LEADERBOARD_SIZE),
 			"player_stats": _home_player_stats(),
+			"opponent_stats": _away_player_stats(),
 		})
 		SceneWipe.change_scene("res://scenes/ui/career_match_end_screen.tscn")
 		return
@@ -1457,6 +1458,19 @@ func _home_player_stats() -> Dictionary:
 		for stat: String in MatchState.PLAYER_STATS:
 			row[stat] = MatchState.player_stat(player.roster_id, stat)
 		stats[int(CareerProfile.roster[i].get("id", i))] = row
+	return stats
+
+
+## The opposition's box score for the league stats, keyed by their roster slot
+## (their ids are "A<slot>", see _spawn_team): what they really did, so the
+## league's stats for your opponent that round aren't made up.
+func _away_player_stats() -> Dictionary:
+	var stats := {}
+	for i in _away_players.size():
+		var row := {}
+		for stat: String in MatchState.PLAYER_STATS:
+			row[stat] = MatchState.player_stat(_away_players[i].roster_id, stat)
+		stats[i] = row
 	return stats
 
 

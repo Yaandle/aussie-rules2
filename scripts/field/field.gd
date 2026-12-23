@@ -129,7 +129,12 @@ func _ready() -> void:
 ## environment glbs.
 func _apply_environment() -> void:
 	var path := PARK_SCENE_PATH
-	match Settings.field_style:
+	# A Career match is played on its league's own ground
+	# (CareerSeason.LEAGUES), whatever FIELD the player has set for quick play;
+	# nothing is written to Settings, so quick play's choice survives.
+	var style: int = CareerProfile.field_style() if GameState.career_active \
+		else int(Settings.field_style)
+	match style:
 		Settings.FieldStyle.OVAL_1:
 			path = OVAL1_SCENE_PATH
 		Settings.FieldStyle.REGIONAL:

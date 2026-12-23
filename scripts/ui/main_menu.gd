@@ -351,10 +351,13 @@ func _select() -> void:
 ## Dashboard is now the only way to start over.
 const CAREER_CREATE_SCENE := "res://scenes/ui/career_character_screen.tscn"
 const CAREER_DASHBOARD_SCENE := "res://scenes/ui/career_dashboard_screen.tscn"
+## A retired career has no season to continue: its card opens the look back
+## (and from there, a new career).
+const CAREER_RETIREMENT_SCENE := "res://scenes/ui/career_retirement_screen.tscn"
 
 func _scene_for(entry: Entry) -> String:
 	if entry.scene_path == CAREER_CREATE_SCENE and CareerProfile.has_career():
-		return CAREER_DASHBOARD_SCENE
+		return CAREER_RETIREMENT_SCENE if CareerProfile.retired else CAREER_DASHBOARD_SCENE
 	return entry.scene_path
 
 

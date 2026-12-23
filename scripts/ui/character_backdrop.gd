@@ -73,6 +73,9 @@ const CAMERA_SIDESTEP := 0.46
 
 var _rig_holder: HumanoidRig
 var _current_model_id := "procedural"
+var _field: Field
+var _dress_node: Node
+var _studio_environment: Environment
 
 ## Customise draft colours, alpha-0-means-unset exactly like HumanoidRig's
 ## own kit_torso/kit_shorts contract (see _build_rig) — not resolved to a
@@ -98,9 +101,15 @@ var _kit_socks := Color(0.0, 0.0, 0.0, 0.0)
 ## and not the procedural generated field ... with the white fog/gradient.
 ## same camera angle just replace the background"); 2 is Field 2, the bush
 ## oval (Career's Create/Edit screens: "show the player standing on field
-## 2"). Done here rather than through Field.follow_field_style, which
-## follows the player's FIELD setting. Set on the scene instance.
-@export_enum("Generated", "Field 1 park", "Field 2 bush") var dress_field := 0
+## 2"); 3 is Field 3, the regional oval (the retirement b-roll, and the Edit
+## screen once you play there). Done here rather than through
+## Field.follow_field_style, which follows the player's FIELD setting. Set on
+## the scene instance; redress() changes it afterwards.
+@export_enum("Generated", "Field 1 park", "Field 2 bush", "Field 3 regional") var dress_field := 0
+## Career's Edit Player screen: dress the ground as the league the player is
+## in now (CareerProfile.field_style()) instead of `dress_field`, so the
+## backdrop is the ground they play on. Ignored with no career.
+@export var follow_career_field := false
 const FIELD_2_FOG_BEGIN := 90.0    # m — just past the far boundary fence
 const FIELD_2_FOG_END := 320.0     # m
 
@@ -115,6 +124,10 @@ const FIELD_1_SUN_ENERGY := 1.05
 ## its key comes down a little to keep the same modelling as on the studio
 ## box (an unplaytested look guess).
 const FIELD_1_KEY_ENERGY := 0.55
+## The studio box's own light levels (character_backdrop.tscn), which every
+## dress but Field 1 keeps.
+const STUDIO_SUN_ENERGY := 0.75
+const STUDIO_KEY_ENERGY := 0.62
 
 ## The preview stands in the model's own idle clip (Build 7's: arms hanging
 ## at the sides, a slow breath; tools/blender/author_7thbuild_idle.py),
@@ -126,36 +139,83 @@ const IDLE_CLIP := &"idle"
 
 
 func _ready() -> void:
-	var field := FIELD_SCENE.instantiate()
+	if follow_career_field and CareerProfile.has_career():
+		dress_field = CareerProfile.field_style() + 1
+	_studio_environment = ($WorldEnvironment as WorldEnvironment).environment
+	_field = FIELD_SCENE.instantiate()
 	if dress_field != 0:
-		field.build_fence = false
-		field.build_trees = false
-	add_child(field)
-	if dress_field != 0:
-		(field.get_node("Ground/Turf") as MeshInstance3D).visible = false
-		var path := Field.PARK_SCENE_PATH if dress_field == 1 else Field.OVAL1_SCENE_PATH
-		field.add_child((load(path) as PackedScene).instantiate())
-	if dress_field == 1:
-		($WorldEnvironment as WorldEnvironment).environment = MATCH_ENVIRONMENT
-		var sun := $Sun as DirectionalLight3D
-		sun.light_energy = FIELD_1_SUN_ENERGY
-		sun.shadow_enabled = true
-		($Key as DirectionalLight3D).light_energy = FIELD_1_KEY_ENERGY
-	elif dress_field == 2:
-		# The studio box fogs out completely by 48 m, and the bush oval's
-		# fence and gum ring start ~80 m away: push the fog past them on a
-		# copy, so the shared environment resource is left alone.
-		var world := $WorldEnvironment as WorldEnvironment
-		var environment := world.environment.duplicate() as Environment
-		environment.fog_depth_begin = FIELD_2_FOG_BEGIN
-		environment.fog_depth_end = FIELD_2_FOG_END
-		world.environment = environment
+		_field.build_fence = false
+		_field.build_trees = false
+	add_child(_field)
+	_apply_dress()
 	_build_rig(CharacterProfile.model_id)
 
 	_ring.position = STAND_ON + Vector3(0.0, RING_HEIGHT, 0.0)
 
 	_camera.rotation = Vector3.ZERO   # identity basis already looks down -Z
 	_camera.position = _camera_target(CAMERA_DISTANCE)
+
+
+## Changes the ground under the player: 0 the generated field, 1 to 3 the
+## three real ones (dress_field's numbering). The retirement screen cuts
+## between them under a dip to black; the environment glbs are cached after
+## the first load.
+func redress(which: int) -> void:
+	if which == dress_field and is_instance_valid(_dress_node):
+		return
+	dress_field = which
+	_apply_dress()
+
+
+func _apply_dress() -> void:
+	if is_instance_valid(_dress_node):
+		_dress_node.queue_free()
+		_dress_node = null
+	(_field.get_node("Ground/Turf") as MeshInstance3D).visible = dress_field == 0
+	if dress_field != 0:
+		var path := Field.PARK_SCENE_PATH
+		if dress_field == 2:
+			path = Field.OVAL1_SCENE_PATH
+		elif dress_field == 3:
+			path = Field.REGIONAL_SCENE_PATH
+		_dress_node = (load(path) as PackedScene).instantiate()
+		_field.add_child(_dress_node)
+	var world := $WorldEnvironment as WorldEnvironment
+	var sun := $Sun as DirectionalLight3D
+	var key := $Key as DirectionalLight3D
+	sun.light_energy = STUDIO_SUN_ENERGY
+	sun.shadow_enabled = false
+	key.light_energy = STUDIO_KEY_ENERGY
+	if dress_field == 1:
+		world.environment = MATCH_ENVIRONMENT
+		sun.light_energy = FIELD_1_SUN_ENERGY
+		sun.shadow_enabled = true
+		key.light_energy = FIELD_1_KEY_ENERGY
+	elif dress_field >= 2:
+		# The studio box fogs out completely by 48 m, and the bush oval's
+		# fence and gum ring start ~80 m away: push the fog past them on a
+		# copy, so the shared environment resource is left alone.
+		var environment := _studio_environment.duplicate() as Environment
+		environment.fog_depth_begin = FIELD_2_FOG_BEGIN
+		environment.fog_depth_end = FIELD_2_FOG_END
+		world.environment = environment
+	else:
+		world.environment = _studio_environment
+
+
+## The camera, for a caller that moves it itself (the retirement b-roll); the
+## zoom tween and the fixed framing are for the Create/Edit screens.
+func camera() -> Camera3D:
+	return _camera
+
+
+## The previewed player's rig, to turn or hide.
+func rig() -> HumanoidRig:
+	return _rig_holder
+
+
+func set_ring_visible(shown: bool) -> void:
+	_ring.visible = shown
 
 
 func _camera_target(distance: float, height := CAMERA_HEIGHT) -> Vector3:

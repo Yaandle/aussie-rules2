@@ -2791,6 +2791,30 @@ const CAREER_ATTRIBUTE_CAP_START := 4
 const CAREER_LEAGUE_BAND_WIDTH := 4
 ## Ladder places promoted at the end of a season (out of a 12-team league).
 const CAREER_PROMOTION_PLACES := 2
+## A promotion is earned, not just a ladder place (CareerProfile.promotion_
+## earned()): the finish has to be in the promotion places AND the share of
+## your games won has to beat this (strictly), so a top-two side that lost
+## most of a short season still plays another year. Even then you may choose
+## to stay (the season summary's other chip). Unplaytested feel guess.
+const CAREER_PROMOTION_MIN_WIN_SHARE := 0.5
+
+## Off-screen box scores (CareerLeagueStats): what one side's 18 players
+## add up to in a game nobody plays, so the league stats page and the
+## dev-simmed rounds have numbers. Aimed at what the live Career matches
+## produce (docs/REAL_AFL_REFERENCE.md: about 82 kicks, 15 handballs, 44
+## marks and 24 tackles a match between the two sides), split per side.
+## Never used inside a match. Unplaytested feel guess.
+const CAREER_SIM_KICKS := 41.0
+const CAREER_SIM_KICKS_SD := 6.0
+const CAREER_SIM_KICKS_PER_OVR := 0.15    # extra kicks per point of OVERALL advantage
+const CAREER_SIM_HANDBALLS := 8.0
+const CAREER_SIM_HANDBALLS_SD := 3.0
+const CAREER_SIM_MARKS := 22.0
+const CAREER_SIM_MARKS_SD := 5.0
+const CAREER_SIM_TACKLES := 12.0
+const CAREER_SIM_TACKLES_SD := 3.5
+const CAREER_SIM_HITOUTS := 9.0
+const CAREER_SIM_HITOUTS_SD := 3.0
 
 ## Off-screen results for the league games you don't play (CareerSeason.
 ## sim_match) — goals and behinds drawn around these per side, nudged by

@@ -53,7 +53,8 @@ $checks = @(
 	@{ Name = "mark_stoppage"; Scene = "mark_stoppage_check"; Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "mark_dive";      Scene = "mark_dive_check";      Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "play_on_banner"; Scene = "play_on_banner_check"; Engine = @("--fixed-fps", "60");                    User = @();            Must = "all as expected" },
-	@{ Name = "quick_setup";   Scene = "quick_setup_check";   Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" }
+	@{ Name = "quick_setup";   Scene = "quick_setup_check";   Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "career";        Scene = "career_check";        Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true }
 )
 
 # Every screen and mode: a boot with no script errors. Path is a res:// scene; NoErrors

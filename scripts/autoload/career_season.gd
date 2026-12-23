@@ -8,37 +8,96 @@ extends RefCounted
 ## * LEAGUES is the pathway, Prototype 1's Hero ladder (hero_levels.py):
 ##   Juniors first, Country at the top. Each tier's generated players sit
 ##   in a higher attribute band (league_band()).
-## * A league is 12 teams: you plus 11 opponents. build_rounds() is a
-##   circle-method round robin — 11 rounds in which every team meets every
-##   other once, then round 12 replays round 1 (a rematch) to make the
-##   12-game season the original brief asked for.
-## * sim_match() scores the five games each round that you're not in, so a
+## * A league is `teams` clubs (12, or 8 for State): you plus the rest.
+##   build_rounds() is a circle-method round robin: over (teams - 1) rounds
+##   every team meets every other once, and a longer season then replays
+##   round 1 (a rematch). A short season (6 games) is simply the first six
+##   rounds of it.
+## * sim_match() scores the games each round that you're not in, so a
 ##   ladder exists at all. Seeded and stored at the time (CareerProfile.
 ##   record_result()), so re-tuning the sim later never rewrites a played
 ##   round. It is only ever used off-screen — see Tuning's CAREER_SIM_*.
 ## * ladder() is a pure function of the stored rounds: AFL premiership
 ##   points (4 a win, 2 a draw), percentage = points for / against × 100.
 
+## One row per tier (2026-12-23 reshape):
+## * `teams` is the league's size, `rounds` the games you play in a season
+##   (a short season is the first rounds of the same circle-method fixture,
+##   so every team still plays exactly `rounds` games).
+## * `field` is the ground the league's matches are played on, as a
+##   Settings.FieldStyle ordinal (0 park, 1 bush, 2 regional), and `ground`
+##   its name. Quick play's own FIELD setting is never touched: Field reads
+##   CareerProfile.field_style() while a Career match is on. The tiers past
+##   Academy share the regional oval until the bigger grounds exist
+##   (docs/FIELD_TIERS.md).
+## * `naming` picks the club names (RosterGenerator.generate_league_names()):
+##   "club" is "{Suburb} {Mascot}", "academy" is "{Suburb} Academy" and
+##   "state" is the eight states and territories, one team each.
 const LEAGUES := [
-	{"name": "JUNIORS U18s", "tagline": "WHERE IT ALL STARTS"},
-	{"name": "REPRESENTATIVE", "tagline": "PUT YOUR HAND UP"},
-	{"name": "ACADEMY", "tagline": "THE PATHWAY GETS SERIOUS"},
-	{"name": "SENIORS", "tagline": "MAN'S FOOTY NOW"},
-	{"name": "STATE", "tagline": "PLAYING FOR THE JUMPER"},
-	{"name": "COUNTRY", "tagline": "THE HIGHEST HONOUR THERE IS"},
+	{"name": "JUNIORS U18s", "tagline": "WHERE IT ALL STARTS", "teams": 12, "rounds": 6,
+		"field": 0, "ground": "PARK OVAL", "naming": "club"},
+	{"name": "REPRESENTATIVE", "tagline": "PUT YOUR HAND UP", "teams": 12, "rounds": 12,
+		"field": 1, "ground": "BUSH OVAL", "naming": "club"},
+	{"name": "ACADEMY", "tagline": "THE PATHWAY GETS SERIOUS", "teams": 12, "rounds": 6,
+		"field": 2, "ground": "REGIONAL OVAL", "naming": "academy"},
+	{"name": "SENIORS", "tagline": "MAN'S FOOTY NOW", "teams": 12, "rounds": 12,
+		"field": 2, "ground": "REGIONAL OVAL", "naming": "club"},
+	{"name": "STATE", "tagline": "PLAYING FOR THE JUMPER", "teams": 8, "rounds": 6,
+		"field": 2, "ground": "REGIONAL OVAL", "naming": "state"},
+	{"name": "COUNTRY", "tagline": "THE HIGHEST HONOUR THERE IS", "teams": 12, "rounds": 12,
+		"field": 2, "ground": "REGIONAL OVAL", "naming": "club"},
 ]
 
-const LEAGUE_SIZE := 12
+## Version-1 and early version-2 saves: a 12-team league, 12 rounds.
+const LEGACY_LEAGUE_SIZE := 12
+const LEGACY_SEASON_LENGTH := 12
 const WIN_POINTS := 4
 const DRAW_POINTS := 2
 
 
+static func _league(index: int) -> Dictionary:
+	return LEAGUES[clampi(index, 0, LEAGUES.size() - 1)]
+
+
 static func league_name(index: int) -> String:
-	return String(LEAGUES[clampi(index, 0, LEAGUES.size() - 1)]["name"])
+	return String(_league(index)["name"])
+
+
+static func league_size(index: int) -> int:
+	return int(_league(index)["teams"])
+
+
+## Games you play in a season of league `index`.
+static func season_rounds(index: int) -> int:
+	return int(_league(index)["rounds"])
+
+
+## Settings.FieldStyle ordinal of the ground league `index` is played on.
+static func field_style(index: int) -> int:
+	return int(_league(index)["field"])
+
+
+static func ground_name(index: int) -> String:
+	return String(_league(index)["ground"])
+
+
+static func naming(index: int) -> String:
+	return String(_league(index)["naming"])
 
 
 static func is_top_league(index: int) -> bool:
 	return index >= LEAGUES.size() - 1
+
+
+## The G and B of a "G.B (P)" scoreline (scoreline()'s text), (0, 0) if it
+## isn't one. Every stored score is kept as that string, so the goals and
+## behinds of a played game come from here.
+static func parse_score(score: String) -> Vector2i:
+	var dot := score.find(".")
+	var open := score.find(" (")
+	if dot < 0 or open < dot:
+		return Vector2i.ZERO
+	return Vector2i(score.substr(0, dot).to_int(), score.substr(dot + 1, open - dot - 1).to_int())
 
 
 ## Attribute levels a generated player in league `index` is drawn between.
