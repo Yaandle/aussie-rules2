@@ -29,7 +29,7 @@ extends Node
 
 const EXPECTED_TEAMS := [12, 12, 12, 12, 8, 12]
 const EXPECTED_ROUNDS := [6, 12, 6, 12, 6, 12]
-const EXPECTED_FIELDS := [0, 1, 2, 2, 2, 2]
+const EXPECTED_FIELDS := [0, 1, 2, 2, 3, 3]
 
 var _failures := 0
 

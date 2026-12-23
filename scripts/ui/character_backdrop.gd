@@ -102,10 +102,11 @@ var _kit_socks := Color(0.0, 0.0, 0.0, 0.0)
 ## same camera angle just replace the background"); 2 is Field 2, the bush
 ## oval (Career's Create/Edit screens: "show the player standing on field
 ## 2"); 3 is Field 3, the regional oval (the retirement b-roll, and the Edit
-## screen once you play there). Done here rather than through
+## screen once you play there); 4 is Field 4, the small stadium (State and
+## Country grades). Done here rather than through
 ## Field.follow_field_style, which follows the player's FIELD setting. Set on
 ## the scene instance; redress() changes it afterwards.
-@export_enum("Generated", "Field 1 park", "Field 2 bush", "Field 3 regional") var dress_field := 0
+@export_enum("Generated", "Field 1 park", "Field 2 bush", "Field 3 regional", "Field 4 small stadium") var dress_field := 0
 ## Career's Edit Player screen: dress the ground as the league the player is
 ## in now (CareerProfile.field_style()) instead of `dress_field`, so the
 ## backdrop is the ground they play on. Ignored with no career.
@@ -156,8 +157,8 @@ func _ready() -> void:
 	_camera.position = _camera_target(CAMERA_DISTANCE)
 
 
-## Changes the ground under the player: 0 the generated field, 1 to 3 the
-## three real ones (dress_field's numbering). The retirement screen cuts
+## Changes the ground under the player: 0 the generated field, 1 to 4 the
+## four real ones (dress_field's numbering). The retirement screen cuts
 ## between them under a dip to black; the environment glbs are cached after
 ## the first load.
 func redress(which: int) -> void:
@@ -178,6 +179,8 @@ func _apply_dress() -> void:
 			path = Field.OVAL1_SCENE_PATH
 		elif dress_field == 3:
 			path = Field.REGIONAL_SCENE_PATH
+		elif dress_field == 4:
+			path = Field.SMALL_STADIUM_SCENE_PATH
 		_dress_node = (load(path) as PackedScene).instantiate()
 		_field.add_child(_dress_node)
 	var world := $WorldEnvironment as WorldEnvironment

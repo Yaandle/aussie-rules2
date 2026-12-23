@@ -202,8 +202,9 @@ modern scoreboard) on top of `stand_kit.py`.
   155 / 116k, from the east 255 / 184k, hill 174 / 116k. Live FULL_SIDE 193 / 307k, CHASE 176 /
   239k: under Field 3's 431 / 621 because the stand and fence are merged to flat-colour
   surfaces (`stand_kit.merge_flat_meshes`, now shared by both build scripts).
-- **Not done:** the career ladder (`CareerSeason.LEAGUES`) still uses Field 3 for Academy and up;
-  point the top tiers at Field 4 (ordinal 3) once it has been played. No spectators.
+- **Career:** State and Country are played here (`CareerSeason.LEAGUES`, field 3; Academy and
+  Seniors stay on Field 3). `CharacterBackdrop.dress_field` 4 dresses it for the Edit Player screen and
+  the retirement reel. **Not done:** no spectators.
 
 ## B-roll and showcase footage
 

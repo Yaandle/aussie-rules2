@@ -25,11 +25,11 @@ extends RefCounted
 ##   (a short season is the first rounds of the same circle-method fixture,
 ##   so every team still plays exactly `rounds` games).
 ## * `field` is the ground the league's matches are played on, as a
-##   Settings.FieldStyle ordinal (0 park, 1 bush, 2 regional), and `ground`
+##   Settings.FieldStyle ordinal (0 park, 1 bush, 2 regional, 3 small stadium), and `ground`
 ##   its name. Quick play's own FIELD setting is never touched: Field reads
-##   CareerProfile.field_style() while a Career match is on. The tiers past
-##   Academy share the regional oval until the bigger grounds exist
-##   (docs/FIELD_TIERS.md).
+##   CareerProfile.field_style() while a Career match is on. Academy and
+##   Seniors play on the regional oval, State and Country on the small
+##   stadium, Field 4 (docs/FIELD_TIERS.md).
 ## * `naming` picks the club names (RosterGenerator.generate_league_names()):
 ##   "club" is "{Suburb} {Mascot}", "academy" is "{Suburb} Academy" and
 ##   "state" is the eight states and territories, one team each.
@@ -43,9 +43,9 @@ const LEAGUES := [
 	{"name": "SENIORS", "tagline": "MAN'S FOOTY NOW", "teams": 12, "rounds": 12,
 		"field": 2, "ground": "REGIONAL OVAL", "naming": "club"},
 	{"name": "STATE", "tagline": "PLAYING FOR THE JUMPER", "teams": 8, "rounds": 6,
-		"field": 2, "ground": "REGIONAL OVAL", "naming": "state"},
+		"field": 3, "ground": "SMALL STADIUM", "naming": "state"},
 	{"name": "COUNTRY", "tagline": "THE HIGHEST HONOUR THERE IS", "teams": 12, "rounds": 12,
-		"field": 2, "ground": "REGIONAL OVAL", "naming": "club"},
+		"field": 3, "ground": "SMALL STADIUM", "naming": "club"},
 ]
 
 ## Version-1 and early version-2 saves: a 12-team league, 12 rounds.

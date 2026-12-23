@@ -387,11 +387,11 @@ career. All of it is Career only; the quick-play modes are untouched.
 | REPRESENTATIVE | 12 | 12 | bush oval (Field 2) | club |
 | ACADEMY | 12 | 6 | regional oval (Field 3) | "<Suburb> Academy" |
 | SENIORS | 12 | 12 | regional oval | club |
-| STATE | 8 | 6 | regional oval | the real states and territories |
-| COUNTRY | 12 | 12 | regional oval | club |
+| STATE | 8 | 6 | small stadium (Field 4) | the real states and territories |
+| COUNTRY | 12 | 12 | small stadium | club |
 
-The regional oval stands in for every grade from Academy up until the next
-grounds are built. `Field._apply_environment` reads the league's ground
+The regional oval covers Academy and Seniors; State and Country play on the
+small stadium (2026-12-23, user decision). `Field._apply_environment` reads the league's ground
 when `GameState.career_active`, and never writes `Settings`, so quick play's
 FIELD choice survives. The Edit Player backdrop follows it too
 (`CharacterBackdrop.follow_career_field`). Saves from before the change
