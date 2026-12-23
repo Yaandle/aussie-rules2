@@ -451,9 +451,13 @@ HILL_BENCHES = [(251.0, 17.0), (270.0, 25.0), (291.0, 19.0)]
 for n, (deg, off) in enumerate(HILL_BENCHES):
     pos3 = hill_point(deg, off)
     _, _, nrm, yaw = sk.Ring(off).at_theta(deg)
-    dh = hill_h(deg, off + 1.0) - hill_h(deg, off - 1.0)
-    obj = kit.place(layout, "HillBench%d" % n, user_bench, (pos3[0], pos3[1], pos3[2] - 0.02), yaw)
-    obj.rotation_euler = (math.atan2(dh, 2.0), 0.0, yaw)
+    # Upright, never tilted to the slope (a first version pitched each bench to the hill and
+    # the seat leaned forward). The slope runs away from the field, so the front legs
+    # (downhill, off - 0.45) are the lowest ground under the bench: the origin goes there,
+    # 4 cm in, and the back legs end up buried by the slope's fall over the seat's depth.
+    # The seat is level whatever the hill does.
+    base = hill_h(deg, off - 0.45) - 0.04
+    kit.place(layout, "HillBench%d" % n, user_bench, (pos3[0], pos3[1], base), yaw)
     sc.reserve(Vector((pos3[0], pos3[1])), 3.0)
 
 # ── Trees and the fill ───────────────────────────────────────────────
