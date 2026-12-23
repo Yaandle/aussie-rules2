@@ -490,6 +490,9 @@ var _wish_dir := Vector3.ZERO
 ## baseline measures the contact model and not the speed ramp before it.
 static var accel_taper_off := false
 var _speed := 0.0
+## Seconds off the ground (0 on it). Airborne steering is ballistic once this passes
+## Tuning.AIR_BALLISTIC_DELAY (see _update_airborne_locomotion).
+var _air_time := 0.0
 var _facing_yaw := 0.0
 
 ## True while reading the play backward — see the Backpedal section of
@@ -776,6 +779,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = -0.5   # a little bite into the floor keeps is_on_floor stable
 	else:
 		velocity.y -= Tuning.GRAVITY * delta
+	_air_time = 0.0 if is_on_floor() else _air_time + delta
 	if _pending_jump_speed > 0.0:
 		# Applied after the floor-snap above, not before — is_on_floor() is
 		# still true for one more frame at the instant a jump is triggered
@@ -1134,6 +1138,10 @@ func _update_locomotion(delta: float) -> void:
 
 	_turn_burst_timer = maxf(0.0, _turn_burst_timer - delta)
 
+	if Tuning.AIR_BALLISTIC and _air_time > Tuning.AIR_BALLISTIC_DELAY:
+		_update_airborne_locomotion(wish, delta)
+		return
+
 	var target_speed := 0.0
 	if wish.length_squared() > 0.000001:
 		_wish_dir = wish.normalized()
@@ -1272,6 +1280,30 @@ func _update_locomotion(delta: float) -> void:
 
 	velocity.x = _heading.x * _speed
 	velocity.z = _heading.z * _speed
+
+
+## Off the ground the run is ballistic (2026-12-23 playtest: a player leaping
+## for a mark "runs in the air" and pivots, a helicopter hover that moves far
+## more than the pose does). The ground code above kept full authority in the
+## air: the backpedal and standstill branches set _heading to the stick every
+## frame and the turn-rate step swung it round, and only the speed was held to
+## AIR_ACCELERATION, so a leap could be redirected at will. Now the horizontal
+## velocity keeps its size and only bends toward the stick at AIR_ACCELERATION
+## (a metre a second takes half a second), the way a body in flight can only
+## lean. Heading follows the travel, so the landing starts from where he went.
+func _update_airborne_locomotion(wish: Vector3, delta: float) -> void:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var held := flat.length()
+	if wish.length_squared() > 0.000001 and held > 0.01:
+		flat = flat.move_toward(wish.normalized() * held, Tuning.AIR_ACCELERATION * delta)
+		# Bending must not shorten or lengthen it: steering, not braking.
+		flat = flat.normalized() * held
+	velocity.x = flat.x
+	velocity.z = flat.z
+	_speed = held
+	if held > Tuning.PIVOT_SPEED_THRESHOLD:
+		_heading = flat / held
+	_end_backpedal(false)
 
 
 ## Turns the body to face `point` this instant. For scripted drills
@@ -2179,7 +2211,35 @@ func _tackle_velocity(target: PlayerController, drive: float) -> Vector3:
 		return velocity
 	dir = dir.normalized()
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
-	return flat + dir * maxf(0.0, drive - flat.dot(dir))
+	return flat + dir * (maxf(0.0, drive - flat.dot(dir)) + Tuning.TACKLE_WRAP_ASSIST_SPEED * _wrap_assist(target))
+
+
+## The grip of arms already round a carrier (Tuning's TACKLE_WRAP_ASSIST), 0-1.
+## Playtest 2026-12-23: a tackle pressed right behind a jogger "doesn't work" - it
+## fired and then broke every time (tackle_adjacent_check, assist off: walking,
+## jogging and running carriers at 0.9-1.0 m all broke). The hold model reads the
+## closing speed and the squareness of the hit, and a hit from behind has none:
+## a Lunge needs about 8.4 m/s of closing speed to hold, which a body one stride
+## behind a runner can never have. Real tackles from behind hang on by the arms,
+## not the legs. So a human tackler within TACKLE_WRAP_ASSIST_RANGE gets this, fading
+## out with distance and again as the carrier's own pace reaches a sprint (no one
+## drags back a sprinter). It scales the carrier's share of the hold test (_wrap_p_break)
+## and adds a little closing speed (_tackle_velocity). Deterministic and the
+## human's only: the AI's tackles are measured on the plain numbers.
+func _wrap_assist(target: PlayerController) -> float:
+	if not Tuning.TACKLE_WRAP_ASSIST or not (_brain is HumanBrain):
+		return 0.0
+	var reach := 1.0 - clampf((_flat_distance_to(target) - Tuning.TACKLE_WRAP_ASSIST_RANGE)
+		/ Tuning.TACKLE_WRAP_ASSIST_FADE, 0.0, 1.0)
+	var pace := Vector2(target.velocity.x, target.velocity.z).length()
+	var slow := 1.0 - clampf((pace - Tuning.TACKLE_WRAP_ASSIST_PACE_FULL)
+		/ (Tuning.TACKLE_WRAP_ASSIST_PACE_NONE - Tuning.TACKLE_WRAP_ASSIST_PACE_FULL), 0.0, 1.0)
+	return reach * slow
+
+
+## The carrier's share of the hold test with the wrap assist taken off it.
+func _wrap_p_break(impact: Dictionary, target: PlayerController) -> float:
+	return float(impact.p_break) * (1.0 - _wrap_assist(target))
 
 
 ## FIFA-style ball-steal assist (polish-pass brief: "it's a bit hard to get
@@ -2322,7 +2382,7 @@ func _try_tackle() -> void:
 		var slide_break_p := Tuning.TACKLE_LUNGE_BREAK_P \
 			if impact.get("fended", false) or impact.get("spun", false) \
 			else Tuning.TACKLE_SLIDE_BREAK_P
-		last_tackle = impact.merged({"slide": true, "held": float(impact.p_break) < slide_break_p})
+		last_tackle = impact.merged({"slide": true, "held": _wrap_p_break(impact, target) < slide_break_p})
 	else:
 		last_tackle = {"slide": true, "held": false, "missed": true,
 			"slipped": target.evade_slips(self)}
@@ -2713,7 +2773,7 @@ func _land_lunge(target: PlayerController) -> void:
 		target.global_position, target.velocity, target.body_mass,
 		Tuning.TACKLE_RAGDOLL_MIN_BALANCE_LOSS, -target.global_transform.basis.z)
 	impact = target.fend_impact(self, impact)
-	last_tackle = impact.merged({"slide": false, "held": float(impact.p_break) < Tuning.TACKLE_LUNGE_BREAK_P})
+	last_tackle = impact.merged({"slide": false, "held": _wrap_p_break(impact, target) < Tuning.TACKLE_LUNGE_BREAK_P})
 	if not last_tackle.held:
 		target._break_tackle(self, impact)
 		_fended_off(impact)

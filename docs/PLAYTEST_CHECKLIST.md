@@ -291,3 +291,9 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] Build 9 (8thbuild too for the get-ups): hair from behind and the side is solid with no sky or skin showing through, the neck sits inside the collar from the front, side and back, and nothing flickers while running. Fail = note the angle.
 - [ ] Get-ups (2026-12-23): get tackled onto your back, the player rolls over and gets up through all fours, never snapping to the feet; face-down lands press up and step through. Feel guesses: the back get-up stuns about 2.2 s (clip 2.7 s), face down about 1.1 s. Fail = too slow (say which), a pop at the hand-off from the ragdoll, or a slide while rolling.
 - [ ] Ragdoll limbs in big tackles: elbows and knees may overextend a little (headless worst: elbow 36, knee 19 degrees) but should never fold the wrong way. Fail = note the tackle.
+- Mark leap in the air (2026-12-23): jump for a mark (Y, or a free kick the other side) with the stick pushed the other way. The body should carry on along its line and drift only a little: no running in the air or pivoting. Free-kick leapers too.
+- Tackles at arm's length (2026-12-23): X right behind a jogging or running carrier, and next to a standing one, should hold almost every time; a sprinter who is clearly away should still get away. B (hip-and-shoulder on Build 9) is a bump, not a tackle, by design.
+- Out of bounds (2026-12-23): the ball should keep rolling or flying on for a moment after the call, then the throw-in resets it. No freeze on the line.
+- Ruck (2026-12-23): the opposition ruckman should leap for the toss every ball-up and the ball should get tapped. Check it doesn't beat you every time.
+- CPU kicks (2026-12-23): kicks of under 17 m are now handballs. Look for fewer short kicks into your player; note any odd extra handballs.
+

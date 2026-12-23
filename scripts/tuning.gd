@@ -132,6 +132,12 @@ const GAIT_JOG := 0.70
 const ACCELERATION := 10.5             # m/s^2 speeding up
 const BRAKING := 14.0                  # m/s^2 slowing down
 const AIR_ACCELERATION := 2.0          # m/s^2 while airborne (very little authority)
+## Off the ground the run keeps its speed and only bends toward the stick at
+## AIR_ACCELERATION (PlayerController._update_airborne_locomotion). Was full
+## ground steering in the air: the hover/helicopter the playtest saw on a mark
+## leap. The delay keeps a one-frame floor flicker on a ramp from counting.
+static var AIR_BALLISTIC := true   # a static var only so air_steer_check can flip it
+const AIR_BALLISTIC_DELAY := 0.08   # s off the ground before it applies (unplaytested feel guess)
 
 # Turn rate falls off with speed — this is the single biggest contributor
 # to "weight". At a standstill you pivot on the spot; at a full sprint you
@@ -866,6 +872,10 @@ const CENTRE_BOUNCE_DELAY := 2.0       # s from formation-set to the bounce
 # also a field ball-up's delay, and a ball-up mid-play wants to stay snappy.
 const GOAL_RESTART_BOUNCE_DELAY := CENTRE_BOUNCE_DELAY + 2.0   # s
 const OUT_OF_BOUNDS_PAUSE_DURATION := 2.0   # s, paused for a boundary throw-in
+## The ball keeps travelling after it crosses the line (unplayable, so nobody can
+## gather it) rather than freezing on the spot; the throw-in or free kick then
+## repositions it. false = the old hard freeze.
+const OUT_OF_BOUNDS_BALL_COASTS := true
 
 # The field umpire's throw-up itself: the beat between the players being
 # set and the ball actually leaving their hands, during which the umpire
@@ -903,6 +913,17 @@ const BALL_UP_TOSS_SPEED := 5.0         # m/s of lift on the umpire's throw-up
 # this reason). Holding-the-ball adjudication (free kick vs ball-up) is not
 # modelled yet — see RULES_REFERENCE.md §4.
 const TACKLE_RADIUS := 1.4             # m, more generous than GATHER_RADIUS
+static var TACKLE_WRAP_ASSIST := true   # a static var only so tackle_adjacent_check can read the "before"
+## The wrap assist (PlayerController._wrap_assist): a human tackler within RANGE m of
+## the carrier scales the carrier's share of the hold test down (and adds SPEED m/s
+## of closing speed), fading to nothing over FADE more metres
+## and as the carrier's pace goes from PACE_FULL to PACE_NONE m/s. All unplaytested
+## feel guesses; measured by tackle_adjacent_check.
+const TACKLE_WRAP_ASSIST_SPEED := 0.0   # extra closing speed; 0 because it moved the baseline scenarios' drive (scenario_b6) and the hold relief alone fixes the playtest case
+const TACKLE_WRAP_ASSIST_RANGE := 1.1
+const TACKLE_WRAP_ASSIST_FADE := 0.8
+const TACKLE_WRAP_ASSIST_PACE_FULL := 5.5
+const TACKLE_WRAP_ASSIST_PACE_NONE := 8.0
 # Raised from the original 0.5 alongside the original Action.TACKLED fall/
 # recover clip (PlayerController._get_tackled, HumanoidAnimations._build_
 # tackled) — 0.5s was tuned back when a tackle was a pure physics reaction
@@ -3046,6 +3067,9 @@ const AI_BOUNDARY_LEAN_FRACTION := 0.85
 # in lockstep.
 const AI_LOOSE_BALL_REACTION_MIN := 0.15   # s
 const AI_LOOSE_BALL_REACTION_MAX := 0.40   # s
+## The AI ruckman's reaction to the toss (AIBrain.wants_hit_out): seconds from the ball
+## being in the air to his tap, scaled by reaction_scale. Unplaytested feel guess.
+const AI_RUCK_REACTION := 0.12
 
 # ── AI disposal target selection (ai_brain.gd _best_disposal_target / _think_carrying) ──
 # Feel-tuned AI judgement, the same standing as AI_KICK_RANGE / AI_SUPPORT_
@@ -3055,6 +3079,7 @@ const AI_LOOSE_BALL_REACTION_MAX := 0.40   # s
 const AI_DISPOSAL_MIN := 6.0            # m — nearer than this isn't a real disposal option
 const AI_HANDBALL_MAX := 18.0          # m — inside this the AI handballs the pass; past it, kicks
 const AI_KICK_MAX := 50.0              # m — no target further than this is weighed
+const AI_KICK_MIN := 17.0              # m — a pass nearer than this is a handball, never a kick (15 m is the shortest kick that can be marked; unplaytested feel guess)
 const AI_DISPOSAL_MIN_FORWARD := -0.15 # dot(dir-to-mate, dir-to-goal); below = backwards, rejected unless pressured
 const AI_LANE_BLOCK_RADIUS := 1.6      # m — an opponent within this of the pass line kills that option
 const AI_DISPOSAL_SCORE_FLOOR := 0.35  # 0..1 — no teammate above this: keep running / blind fallback
