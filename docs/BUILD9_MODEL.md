@@ -300,6 +300,27 @@ degrees, `tackled` 21, `getup_face_down` 45 on its first frame; Build 8 has 29,
 * `push_ladder_9thbuild` baseline rewritten again: the same two falls and the same worst numbers,
   one foot-contact observation inside a fall (`stand_right_400` `feet_down_min` 1 to 0).
 
+## Cosmetic pass 4 (2026-12-23): neck, legs, face softening, hair, collar
+
+Side by side with the reference (`docs/review/9thbuild/cosmetic/p4/sheet.png`):
+
+* **Neck and trapezius**: `neck_base` half-width .106 (was .101), `neck_mid` .091 (.084), the
+  shoulder line beside the neck 4-10 mm higher, trapezius push 16 mm (8) over a wider area.
+  The neck no longer reads as a stalk between the head and the shoulders.
+* **Legs**: vastus-medialis teardrop and the quad's outer sweep 14 mm (10 and 8), calves 14 and 12
+  mm (10 and 8), a small bulge on the inner knee, kneecap 15 mm and narrower (34 degrees round,
+  was 45) so it is a block on the knee and not a band across it.
+* **Face**: brow ridge and eye sockets about 30% shallower: at close range the old depth cast
+  a stripe across the face under the brow.
+* **Hair**: the front lifts 24 mm (was 14) and the tufts are 2-4 mm taller, closer to the
+  reference's swept-up crop.
+* **Collar and armhole binding** is now the guernsey's own colour (`BINDING_SLOT = "jersey"`):
+  the reference's trim is dark, and the red line read as a drawn-on outline.
+* Silhouette IoU against the reference: front 0.824 (0.805), side 0.788 (0.786), back 0.833 (0.814).
+  Game arm clearance: idle 0, weave 1.4 mm, every other move 0. `mark_aggressive` is 29.8 mm
+  after the re-solve (was 21): the hands pass the thicker neck on the way up. It is the same
+  case as before (CatchReach covers it in play) and it is the one number that got worse.
+
 Visual clip audit (`render_9thbuild_review.py` pose sheets and `build_compare` shots): get-up
 face up and face down, the knocked-back and tackled falls, `tackle_held`, `tackle_sling`,
 `smother_dive`, marks (safe, running, aggressive), hit-out, handball, kick, run and run-back

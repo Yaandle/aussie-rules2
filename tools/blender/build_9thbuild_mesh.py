@@ -85,7 +85,7 @@ SASH_UV_BASE = 2.0
 SASH_HALF_WIDTH = 0.068
 ## The armhole and collar piping: the reference's side and back views show
 ## a thin red edge, so the accent slot. "jersey" makes it plain.
-BINDING_SLOT = "accent"
+BINDING_SLOT = "jersey"
 ## The reference's back is plain; True adds Build 8's number box.
 NUMBER = False
 NUMBER_CENTRE = (0.0, 1.50)
@@ -253,8 +253,8 @@ MID = ("mid", (1.705, 1.712, 1.728), 0.207, 0.142, 0.140, -0.002, 2.9, "jersey")
 ## strap) and the collar (the neck opening's edge, a V at the front).
 SHOULDER_TOP = [
 	(0.000, -0.128, 1.722), (0.052, -0.126, 1.732), (0.098, -0.118, 1.750), (0.136, -0.100, 1.768),
-	(0.168, -0.062, 1.780), (0.178, -0.032, 1.790), (0.181, 0.000, 1.794), (0.178, 0.032, 1.792),
-	(0.170, 0.060, 1.790), (0.138, 0.100, 1.804), (0.098, 0.120, 1.812), (0.050, 0.130, 1.814),
+	(0.168, -0.062, 1.784), (0.178, -0.032, 1.794), (0.181, 0.000, 1.798), (0.178, 0.032, 1.796),
+	(0.170, 0.060, 1.796), (0.138, 0.100, 1.812), (0.098, 0.120, 1.822), (0.050, 0.130, 1.824),
 	(0.000, 0.132, 1.800),
 ]
 COLLAR = [
@@ -271,8 +271,8 @@ BINDING_UP = 0.004
 ## first ring's front is the skin inside the V. Row names are for the
 ## sculpt pass and the face features.
 NECK = [
-	("neck_base", (1.790, 1.858, 1.856), 0.101, 0.086, 0.094, -0.002, 2.4),
-	("neck_mid", (1.862, 1.882, 1.882), 0.084, 0.076, 0.083, -0.008, 2.2),
+	("neck_base", (1.790, 1.858, 1.856), 0.106, 0.089, 0.097, -0.002, 2.4),
+	("neck_mid", (1.862, 1.882, 1.882), 0.091, 0.080, 0.087, -0.008, 2.2),
 ]
 HEAD = [
 	("throat", (1.898, 1.905, 1.905), 0.074, 0.054, 0.076, -0.014, 2.1),
@@ -296,8 +296,8 @@ HEAD_TOP = (0.0, 0.012, 2.164)
 ## direction (+ out, - in), and forward (-Y) pushes for the nose.
 FACE_OUT = {
 	# brow ridge (heavy, the reference's straight dark brow) over deep sockets
-	("brow", 0): 0.004, ("brow", 1): 0.008, ("brow", 2): 0.013, ("brow", 3): 0.014, ("brow", 4): 0.010, ("brow", 5): 0.005,
-	("eye", 1): -0.003, ("eye", 2): -0.011, ("eye", 3): -0.013, ("eye", 4): -0.009, ("eye", 5): -0.002,
+	("brow", 0): 0.004, ("brow", 1): 0.007, ("brow", 2): 0.010, ("brow", 3): 0.011, ("brow", 4): 0.008, ("brow", 5): 0.004,
+	("eye", 1): -0.002, ("eye", 2): -0.007, ("eye", 3): -0.009, ("eye", 4): -0.006, ("eye", 5): -0.001,
 	("eye_low", 1): -0.001, ("eye_low", 2): -0.005, ("eye_low", 3): -0.005, ("eye_low", 4): 0.002,
 	("eye_low", 5): 0.008, ("eye_low", 6): 0.006,                          # cheekbones
 	("nose", 2): 0.001, ("nose", 3): 0.003, ("nose", 4): 0.004, ("nose", 5): 0.008, ("nose", 6): 0.004,
@@ -351,17 +351,18 @@ SCULPT = [
 	# shoulder blades
 	("trunk", (0.11, 0.12, 1.58), (0.08, 0.05, 0.09), 0.010),
 	# trapezius over the top of the back
-	("trunk", (0.07, 0.08, 1.75), (0.07, 0.06, 0.06), 0.008),
+	("trunk", (0.09, 0.07, 1.775), (0.08, 0.07, 0.06), 0.016),
 	# glutes, under the shorts
 	("trunk", (0.11, 0.14, 1.04), (0.09, 0.06, 0.07), 0.012),
 	# the quad's outer sweep and the teardrop above the knee
-	("leg", (0.20, -0.02, 0.80), (0.05, 0.07, 0.12), 0.010),
-	("leg", (0.095, -0.07, 0.71), (0.035, 0.04, 0.05), 0.008),
+	("leg", (0.20, -0.02, 0.80), (0.05, 0.07, 0.12), 0.014),
+	("leg", (0.095, -0.07, 0.71), (0.035, 0.04, 0.05), 0.014),
+	("leg", (0.14, -0.06, 0.60), (0.03, 0.05, 0.04), 0.004),
 	# hamstrings
 	("leg", (0.14, 0.06, 0.82), (0.06, 0.05, 0.12), 0.006),
 	# calves: the inner head lower than the outer
-	("leg", (0.11, 0.09, 0.50), (0.04, 0.04, 0.07), 0.010),
-	("leg", (0.17, 0.085, 0.53), (0.04, 0.04, 0.06), 0.008),
+	("leg", (0.11, 0.09, 0.50), (0.04, 0.04, 0.07), 0.014),
+	("leg", (0.17, 0.085, 0.53), (0.04, 0.04, 0.06), 0.012),
 ]
 
 
@@ -596,9 +597,9 @@ def build_leg_and_boot(P, J, crotch_ring):
 			# above it and the tibial tuberosity below (the reference's
 			# knees are the sharpest-drawn thing on the legs).
 			dphi = abs(angdiff(phi, 0.0))
-			if dphi < 45:
-				cap = math.exp(-(((z - knee_z) / 0.020) ** 2)) * (1.0 - (dphi / 45.0) ** 2)
-				p = p + f * 0.011 * cap
+			if dphi < 34:
+				cap = math.exp(-(((z - knee_z) / 0.022) ** 2)) * (1.0 - (dphi / 34.0) ** 2)
+				p = p + f * 0.015 * cap
 				if dphi < 20:
 					p = p + f * 0.004 * math.exp(-(((z - (knee_z - 0.05)) / 0.016) ** 2))
 			# The shin's flat front below the knee.
@@ -1043,7 +1044,7 @@ def build_hair(H, P, trunk):
 					thick += 0.006 * ((c + k) % 2) * ramp(p.z, 2.10, 2.15)
 				# The front lifts a little (the quiff), up rather than out.
 				if c <= 4 and p.z > 2.10:
-					thick += 0.014 * ramp(p.z, 2.09, 2.14)
+					thick += 0.024 * ramp(p.z, 2.09, 2.14)
 			q = p + out * thick
 			if c in (0, len(idx[k]) - 1):
 				q.x = 0.0
@@ -1072,7 +1073,7 @@ def build_hair(H, P, trunk):
 			# Swept back and low: taller, narrower ones stood up like thorns
 			# (2026-12-18 review); the reference's crop is textured, not spiked.
 			tip_dir = (out + Vector((0.0, 0.70, 0.15))).normalized()
-			h = 0.006 + 0.004 * ((c * 7 + k * 3) % 3) / 2.0
+			h = 0.008 + 0.006 * ((c * 7 + k * 3) % 3) / 2.0
 			r = 0.020
 			side = out.cross(Vector((0.0, 0.0, 1.0)))
 			side = side.normalized() if side.length > 1e-6 else Vector((1.0, 0.0, 0.0))
