@@ -318,7 +318,7 @@ func _ready() -> void:
 		# select option to the full-game pregame screen"). Same setting and
 		# names as Settings' FIELD row; it applies on the match load.
 		Card.new(SettingsScreen.Row.new("FIELD",
-			["FIELD 1 · PARK", "FIELD 2 · BUSH", "FIELD 3 · REGIONAL"], Settings.field_style, _set_field_style)),
+			["FIELD 1 · PARK", "FIELD 2 · BUSH", "FIELD 3 · REGIONAL", "FIELD 4 · STATE LEAGUE"], Settings.field_style, _set_field_style)),
 		# DIFFICULTY and QUARTER LENGTH were inert placeholders until
 		# 2026-12-20. DIFFICULTY only sets the opposition's attributes for
 		# now (Settings.quick_difficulty, RosterGenerator.difficulty_squad());

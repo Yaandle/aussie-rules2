@@ -665,78 +665,10 @@ print("fill-out: %d avenue oaks, trees %d mid / %d belt / %d far / %d horizon, %
 print("layout objects:", len(layout.objects))
 
 bpy.ops.wm.save_mainfile()
-# ── 2026-12-23 draw-call pass: one surface per flat-coloured prop ─────
-# Every material slot of a mesh is one draw call per pass in Godot (and per shadow
-# split), and these props were cut into 2-7 colours each: an oak 4, a gum 6, a stand
-# bay 7. A MultiMesh of 100 oaks was 4 draws; the layout as a whole ~200 surfaces.
-# So any mesh whose materials are all plain diffuse (opaque, not emissive, not
-# metallic) is collapsed to ONE material, "RegVertexColour", a white Principled fed by
-# a colour attribute, with each face's old base colour baked into that attribute. The
-# glTF exporter writes it as COLOR_0 and Godot's importer multiplies it into the albedo,
-# so the look is the same and an oak is one draw. Glass, lamps, the signs and flags
-# (emissive or alpha) keep their slots. Linked library meshes are copied first (the
-# shared park_props.blend is not edited, so Field 1 and 2 are untouched).
-def _flat_colour(mat):
-    """The base colour if `mat` is a plain opaque diffuse material, else None."""
-    if mat is None or mat.node_tree is None:
-        return None
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    if bsdf is None or bsdf.inputs["Base Color"].is_linked:
-        return None
-    if bsdf.inputs["Alpha"].default_value < 0.999 or bsdf.inputs["Metallic"].default_value > 0.05:
-        return None
-    if bsdf.inputs["Emission Strength"].default_value > 0.0:
-        return None
-    return tuple(bsdf.inputs["Base Color"].default_value)
-
-
-def _vertex_colour_material():
-    m = bpy.data.materials.get("RegVertexColour") or bpy.data.materials.new("RegVertexColour")
-    m.use_nodes = True
-    nodes, links = m.node_tree.nodes, m.node_tree.links
-    nodes.clear()
-    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
-    out = nodes.new("ShaderNodeOutputMaterial")
-    attr = nodes.new("ShaderNodeVertexColor")
-    attr.layer_name = "Col"
-    links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
-    links.new(bsdf.outputs[0], out.inputs[0])
-    bsdf.inputs["Roughness"].default_value = 0.9
-    return m
-
-
-def merge_flat_meshes(objects):
-    vc = _vertex_colour_material()
-    done, before, after = {}, 0, 0
-    for obj in objects:
-        mesh = obj.data
-        if mesh.name in done:
-            obj.data = done[mesh.name]
-            continue
-        slots = [s.material for s in obj.material_slots]
-        before += len(slots)
-        colours = [_flat_colour(m) for m in slots]
-        if len(slots) < 2 or any(c is None for c in colours):
-            done[mesh.name] = mesh
-            after += len(slots)
-            continue
-        local = mesh.copy()
-        local.name = mesh.name + "_vc" if mesh.library else mesh.name
-        attr = local.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
-        for poly in local.polygons:
-            for li in poly.loop_indices:
-                attr.data[li].color = colours[poly.material_index]
-            poly.material_index = 0
-        local.materials.clear()
-        local.materials.append(vc)
-        obj.data = local
-        done[mesh.name] = local
-        after += 1
-    print("surface merge: %d -> %d material slots over %d meshes" % (before, after, len(done)))
-
-
-merge_flat_meshes(list(layout.objects))
-merge_flat_meshes(list(fence_col.objects))
+# 2026-12-23 draw-call pass: every all-flat-colour prop becomes one surface with baked
+# vertex colours (stand_kit.merge_flat_meshes explains why).
+sk.merge_flat_meshes(list(layout.objects))
+sk.merge_flat_meshes(list(fence_col.objects))
 
 kit.export_glb(list(ground.objects), "regional_ground.glb")
 kit.export_glb(list(fence_col.objects), "regional_fence.glb")

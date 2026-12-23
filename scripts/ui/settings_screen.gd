@@ -139,7 +139,7 @@ func _ready() -> void:
 		# _refresh() keys the camera preview off.
 		Row.new(
 			"FIELD",
-			["FIELD 1 · PARK", "FIELD 2 · BUSH", "FIELD 3 · REGIONAL"],
+			["FIELD 1 · PARK", "FIELD 2 · BUSH", "FIELD 3 · REGIONAL", "FIELD 4 · STATE LEAGUE"],
 			Settings.field_style,
 			_set_field_style
 		),

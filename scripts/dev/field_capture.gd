@@ -7,7 +7,7 @@ extends Node
 ## the lens, the scoreboard, the HUD and the ground are exactly what a player gets.
 ##
 ##   Godot_console.exe --path . res://scenes/dev/field_capture.tscn -- \
-##       [--field=park|bush|regional] [--mode=side|chase] [--seconds=60] [--seed=1] \
+##       [--field=park|bush|regional|state] [--mode=side|chase] [--seconds=60] [--seed=1] \
 ##       [--out=res://highlights/captures/field] [--shots=6,14,22,...] [--teleport=x,z] \
 ##       [--views="cx,cy,cz,lx,ly,lz[,fov];..." [--nohud]]
 ##   (windowed: it needs a GPU; --headless has no renderer.)
@@ -67,6 +67,8 @@ func _ready() -> void:
 			Settings.field_style = Settings.FieldStyle.CLASSIC
 		"bush":
 			Settings.field_style = Settings.FieldStyle.OVAL_1
+		"state":
+			Settings.field_style = Settings.FieldStyle.STATE_LEAGUE
 		_:
 			Settings.field_style = Settings.FieldStyle.REGIONAL
 	if _args.has("shots"):

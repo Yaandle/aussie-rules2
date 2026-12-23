@@ -62,8 +62,9 @@ change should fit them.
   `Shoe`/`Boot`, `Sock`, `Skin`), so keep those words in new exports.
 - **Field dressing is a setting, not a scene edit.** `Settings.field_style`
   picks Field 1, the park (`scenes/field/park_environment.tscn`), Field 2,
-  the bush oval (`oval1_environment.tscn`) or Field 3, the regional oval with
-  stands (`regional_environment.tscn`; `docs/FIELD_TIERS.md` has the tier plan,
+  the bush oval (`oval1_environment.tscn`) Field 3, the regional oval with
+  stands (`regional_environment.tscn`) or Field 4, the state-league oval with one big
+  grandstand and a hill (`state_league_environment.tscn`; `docs/FIELD_TIERS.md` has the tier plan,
   the reusable `stand_kit.py` and how to add the next tier), on Field instances with
   `follow_field_style`. Lines, posts and collision never change with it.
   Menu backdrops still build `field.gd`'s generated field.
@@ -71,7 +72,7 @@ change should fit them.
   MultiMesh costs one draw per material slot per pass (shadow splits too), so a
   100-oak layer was 4 draws and Field 3's layout was ~205 surfaces. Blender
   scripts merge any all-flat-colour mesh to one slot with vertex colours
-  (`merge_flat_meshes` in `build_regional_oval.py`: 683 -> 355 draws). And a
+  (`stand_kit.merge_flat_meshes`: 683 -> 355 draws; Field 4 uses it from the start). And a
   MultiMesh is culled as ONE box, so `OvalEnvironment` cuts each layer into
   grid chunks to let off-screen ones skip (it changes primitives, not draws).
   Measure with `field_capture.tscn --views=... ` (FIELD_BENCH, a fixed lens),

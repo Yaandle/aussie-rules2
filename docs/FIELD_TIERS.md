@@ -10,10 +10,11 @@ glbs that `Field._apply_environment` adds when `Settings.field_style` picks it.
 | 1 | `CLASSIC` | Field 1, the park | `park_environment.tscn` | `build_park_oval.py` |
 | 2 | `OVAL_1` | Field 2, the bush oval | `oval1_environment.tscn` | `build_oval1_layout.py` + hand-made grass/fence |
 | 3 | `REGIONAL` | Field 3, the regional oval | `regional_environment.tscn` | `build_regional_oval.py` (+ `stand_kit.py`) |
-| 4+ | to come | district / state-league, then 10k, 40k, 100k stadiums | | |
+| 4 | `STATE_LEAGUE` | Field 4, the state-league oval | `state_league_environment.tscn` | `build_state_league_oval.py` (+ `grandstand_kit.py`, `stand_kit.py`) |
+| 5+ | to come | 10k, 40k, 100k stadiums | | |
 
 The enum's ordinal is the save format: append only. The pickers (Settings and the
-pregame FIELD card) list "FIELD 3 · REGIONAL"; a stored 2 loads as Field 3, and
+pregame FIELD card) list "FIELD 3 · REGIONAL" and "FIELD 4 · STATE LEAGUE"; a stored 2 loads as Field 3, and
 `Settings.load` clamps to the enum's size.
 
 ## What Field 3 has
@@ -163,7 +164,42 @@ three with no pattern, so no claim there. Field 3's data: 33 layout meshes / 141
 run 15k (one mesh), the ground 2k; 520 layout objects, 254 of them perimeter-fence bays
 (`Far*`, no shadow) and 24 cars. Nothing was profiled on a GPU weaker than that one.
 
+## Field 4, the state-league oval (2026-12-23, environment only)
+
+Reference: Blacktown AFL International Sports Stadium (yellow, navy and charcoal). Built by
+`build_state_league_oval.py` with `grandstand_kit.py` (stand, roof, clubhouse, picket fence,
+modern scoreboard) on top of `stand_kit.py`.
+
+- **One grandstand, on the north half** (the broadcast camera is south), against the fence on
+  the `STAND_OFF` 3.2 m ring: 13 bays and 4 aisles, 87.6 m long, about 1,660 blue seats in 12
+  rows, centred on 90 degrees. The middle is roofed (charcoal cantilever, yellow fascia, white
+  lattice truss, glazed upper level, skylight strips); the two wings are open. A race (tunnel,
+  covered, with a paved path and a fence gate) runs from the turf into the centre bay. A
+  walkway runs along the top with the coaches' box, and a camera deck sits on the roof
+  (`StandMedia`). Stairs between bays, end cheeks, a bay-flare (`gk.flare`) so the curved stand
+  has no gaps between wedges.
+- **Clubhouse** (two-storey, glass ground floor, yellow end panel) west of the stand, then the
+  canteen, toilets and a modern scoreboard on the east side.
+- **South: an open grass hill** (heightfield, 6.5 m at its crest, mown in contour bands, a
+  worn path) with three of the user's own benches (`assets/blender/bench/bench.blend`, imported
+  as `Prop_UserBench`, textures packed) tilted to the slope, plus the usual trees. It starts
+  6 m past the fence and is low on purpose: the broadcast lens sits on the south side, 20 m up.
+- Four 26 m floodlight towers, picket fence with gates (E, W, S, the interchange two and the
+  race), road, car park and gate paths as Field 3, 27 avenue oaks, 110 belt/hill/far trees.
+- Rebuild: `blender -b --python assets/blender/scripts/build_state_league_oval.py`, then
+  `godot --headless --path . --import`. Working `.blend` goes to `../ar2_blend/`.
+- Cost, fixed-lens bench (`FIELD_BENCH`, draws / prims): overview 494 / 264k, stand front
+  155 / 116k, from the east 255 / 184k, hill 174 / 116k. Live FULL_SIDE 193 / 307k, CHASE 176 /
+  239k: under Field 3's 431 / 621 because the stand and fence are merged to flat-colour
+  surfaces (`stand_kit.merge_flat_meshes`, now shared by both build scripts).
+- **Not done:** the career ladder (`CareerSeason.LEAGUES`) still uses Field 3 for Academy and up;
+  point the top tiers at Field 4 (ordinal 3) once it has been played. No spectators.
+
 ## Captures
+
+`docs/media/field4/`: overview, stand front, the roof from the east, a FULL_SIDE frame, a chase
+frame, the hill and the clubhouse.
+
 
 `docs/media/field3/`: `full_side_*.jpg` are the real FULL_SIDE broadcast lens (centre,
 ball on the north wing, ball on the south wing, ball beside the scoreboard),
