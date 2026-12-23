@@ -189,6 +189,36 @@ static func generate_team_names(count: int, salt := 0) -> Array[String]:
 	return combos.slice(0, mini(count, combos.size()))
 
 
+## The eight sides of the STATE league: every state and mainland territory,
+## once each, so a State season is the real state-of-origin line-up.
+const STATES := [
+	"Victoria", "New South Wales", "Queensland", "South Australia",
+	"Western Australia", "Tasmania", "Northern Territory", "ACT",
+]
+
+## `count` club names for a league of CareerSeason's `naming` kind, order
+## shuffled off `salt` (index 0 becomes your club):
+## * "club" — generate_team_names(): "{Suburb} {Mascot}".
+## * "academy" — "{Suburb} Academy", one per suburb (the pathway's academy
+##   sides are the same suburbs' juniors, graduated).
+## * "state" — STATES, so a State league is as big as that list.
+static func generate_league_names(naming: String, count: int, salt := 0) -> Array[String]:
+	if naming == "club":
+		return generate_team_names(count, salt)
+	var rng := RandomNumberGenerator.new()
+	var names: Array[String] = []
+	if naming == "state":
+		rng.seed = _seed("career_states", salt)
+		for state: String in STATES:
+			names.append(state)
+	else:
+		rng.seed = _seed("career_academies", salt)
+		for suburb: String in SUBURBS:
+			names.append("%s Academy" % suburb)
+	_shuffle(rng, names)
+	return names.slice(0, mini(count, names.size()))
+
+
 static func _seed(key: String, salt: int) -> int:
 	return hash(key) if salt == 0 else hash("%s#%d" % [key, salt])
 

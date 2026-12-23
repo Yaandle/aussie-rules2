@@ -60,6 +60,13 @@ class SegmentBar extends Control:
 		set(value):
 			filled = value
 			queue_redraw()
+	## Squares from here on can't be reached yet (Career's per-league
+	## attribute cap): a faint dot instead of an outlined square, so "empty"
+	## and "not unlocked yet" read differently.
+	var cap := SEGMENTS:
+		set(value):
+			cap = value
+			queue_redraw()
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -70,7 +77,10 @@ class SegmentBar extends Control:
 		var top := floorf((size.y - SEGMENT_SIZE) * 0.5)
 		for i in SEGMENTS:
 			var left := i * (SEGMENT_SIZE + SEGMENT_GAP)
-			if i < filled:
+			if i >= cap and i >= filled:
+				draw_circle(Vector2(left + SEGMENT_SIZE * 0.5, top + SEGMENT_SIZE * 0.5), 1.6,
+					Color(UIStyle.SEGMENT_EMPTY, 0.7))
+			elif i < filled:
 				draw_rect(Rect2(left, top, SEGMENT_SIZE, SEGMENT_SIZE),
 					UIStyle.SEGMENT_FILL, true)
 			else:
@@ -212,8 +222,9 @@ func configure(icon_name: StringName, display_name: String, locked: bool,
 ## locked — locked means "you cannot change this", not "this has no
 ## value". `value_text` empty hides the numeric column, for stats that
 ## have no assigned number yet.
-func set_state(selected: bool, filled: int, value_text: String) -> void:
+func set_state(selected: bool, filled: int, value_text: String, cap := SEGMENTS) -> void:
 	_bar.filled = filled
+	_bar.cap = cap
 	_value.text = value_text
 	_value.visible = not value_text.is_empty()
 

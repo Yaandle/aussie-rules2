@@ -116,10 +116,20 @@ ACTION_TIMING = {
 	# feel guesses (contact unused).
 	"getup_face_down": (1.10, 0.0),
 	"getup_face_up": (1.15, 0.0),
+	# The roll-over get-up (2026-12-23), motion-pass files only: a player
+	# knocked on their back rolls onto the front and gets up from there.
+	# PlayerAnimation plays it from its first frame (GETUP_FROM_START).
+	"getup_roll": (2.7, 0.0),
 	# Not an Action: the held pose PlayerAnimation's carry layer lays over
 	# the arms while a player has the ball. Any length works; it's static.
 	"carry": (0.5, 0.0),
 }
+
+## The motion pass's get-ups (2026-12-23, "get up naturally, never clip up"):
+## slower than the 6thbuild originals, and the face-up one rolls over onto
+## the front before it gets up. Lengths in s; applied in main() where the
+## motion pass is on, so Builds 6 and 7 keep their clips.
+UPGRADED_TIMING = {"getup_face_down": 1.8}
 
 FK_BONES = ["pelvis", "spine1", "spine2", "head", "shoulder.l", "shoulder.r",
 	"upperarm.l", "upperarm.r", "lowerarm.l", "lowerarm.r", "hand.l", "hand.r",
@@ -1469,6 +1479,8 @@ GETUP_END = {
 
 
 def clip_getup_face_down():
+	if UPGRADED:
+		return Clip("getup_face_down", _down_keys(0.0, ACTION_TIMING["getup_face_down"][0]))
 	length, _ = ACTION_TIMING["getup_face_down"]
 	plant = 0.74            # hands, forward of the origin, under the shoulders
 	return Clip("getup_face_down", [
@@ -1537,6 +1549,10 @@ def clip_getup_face_down():
 	])
 
 
+def clip_getup_roll():
+	return Clip("getup_roll", _getup_roll_keys())
+
+
 def clip_getup_face_up():
 	length, _ = ACTION_TIMING["getup_face_up"]
 	return Clip("getup_face_up", [
@@ -1597,6 +1613,132 @@ def clip_getup_face_up():
 	])
 
 
+
+# ── The motion pass's get-ups (2026-12-23) ─────────────────────────────
+## Playtest: the face-down one looked odd a quarter of a second in (the hips
+## lifted into a plank, arms swinging, in 0.12 s) and a player knocked on
+## their back should roll over before getting up. Same poses as above for
+## the rise, stretched over time with a slower press-up, a knee-under step
+## and a hold at each plant; the roll-over is new.
+
+def _down_keys(t0, total):
+	"""The face-down get-up from the prone pose at t0 to standing at `total`:
+	press up on the hands, draw the knees under, step a foot through, rise."""
+	plant = 0.74
+	k = (total - t0) / 1.8      # the key times below are in a 1.8 s clip
+	def T(t):
+		return t0 + t * k
+	def prone():
+		return {
+		"pelvis": {"pos": P(0, 0.26, -1.02), "rot": lean(fwd=86)},
+		"spine1": lean(fwd=2), "spine2": lean(fwd=0), "head": lean(fwd=-28),
+		"hand_l": P(0.27, plant + 0.06, GROUND), "hand_r": P(-0.27, plant + 0.06, GROUND),
+		"elbow_l": P(0.6, -0.2, 1.0), "elbow_r": P(-0.6, -0.2, 1.0),
+		"foot_l": {"pos": P(0.0, -0.76, 0.04), "pitch": 70}, "foot_r": {"pos": P(0.0, -0.76, 0.04), "pitch": 70},
+		"knee_l": P(0.0, -1.0, -1.4), "knee_r": P(0.0, -1.0, -1.4),
+		}
+	return [
+		(T(0.0), prone()),
+		(T(0.22), prone()),
+		# Palms flat under the shoulders, the chest comes up on straightening arms.
+		(T(0.62), {
+			"pelvis": {"pos": P(0, 0.22, -0.97), "rot": lean(fwd=66)},
+			"spine1": lean(fwd=-2), "spine2": lean(fwd=-4), "head": lean(fwd=-22),
+			"hand_l": P(0.27, plant, GROUND), "hand_r": P(-0.27, plant, GROUND),
+			"elbow_l": P(0.5, -0.8, 0.5), "elbow_r": P(-0.5, -0.8, 0.5),
+			"foot_l": {"pos": P(0.0, -0.72, 0.04), "pitch": 70}, "foot_r": {"pos": P(0.0, -0.72, 0.04), "pitch": 70},
+			"knee_l": P(0.0, -1.0, -1.4), "knee_r": P(0.0, -1.0, -1.4),
+		}),
+		# The knees slide up under the hips, weight on hands and knees.
+		(T(0.95), {
+			"pelvis": {"pos": P(0, 0.12, -0.86), "rot": lean(fwd=68)},
+			"spine1": lean(fwd=4), "spine2": lean(fwd=2), "head": lean(fwd=-14),
+			"hand_l": P(0.26, plant - 0.04, GROUND), "hand_r": P(-0.26, plant - 0.04, GROUND),
+			"elbow_l": P(0.4, -1.0, 0.3), "elbow_r": P(-0.4, -1.0, 0.3),
+			"foot_l": {"pos": P(0.0, -0.52, 0.02), "pitch": 62}, "foot_r": {"pos": P(0.0, -0.52, 0.02), "pitch": 62},
+			"knee_l": P(0.0, -0.6, -1.3), "knee_r": P(0.0, -0.6, -1.3),
+		}),
+		# On all fours; the right foot steps through beside the hands.
+		(T(1.18), {
+			"pelvis": {"pos": P(0, 0.08, -0.74), "rot": lean(fwd=62)},
+			"spine1": lean(fwd=8), "spine2": lean(fwd=4), "head": lean(fwd=-10),
+			"hand_l": P(0.25, plant - 0.08, GROUND), "hand_r": P(-0.25, plant - 0.08, GROUND),
+			"elbow_l": P(0.3, -1.0, 0.2), "elbow_r": P(-0.3, -1.0, 0.2),
+			"foot_l": {"pos": P(0.0, -0.40, 0.0), "pitch": 55},
+			"knee_l": P(0.0, 0.0, -1.2),
+			"foot_r": {"pos": P(0.0, 0.22, 0.0), "pitch": 0},
+		}),
+		# Weight onto the front foot, hands pushing off: a deep squat.
+		(T(1.38), {
+			"pelvis": {"pos": P(0, 0.02, -0.46), "rot": lean(fwd=40)},
+			"spine1": lean(fwd=10), "spine2": lean(fwd=4), "head": lean(fwd=-8),
+			"hands_in": "chest",
+			"hand_l": P(0.14, 0.34, -0.44), "hand_r": P(-0.14, 0.34, -0.44),
+			"elbow_l": P(1.0, 0.0, -0.4), "elbow_r": P(-1.0, 0.0, -0.4),
+			"foot_l": {"pos": P(0.0, -0.06, 0.0), "pitch": 0},
+			"foot_r": {"pos": P(0.0, 0.06, 0.0), "pitch": 0},
+		}),
+		(T(1.60), {
+			"pelvis": {"pos": P(0, 0.0, -0.18), "rot": lean(fwd=16)},
+			"spine1": lean(fwd=6), "spine2": lean(fwd=2), "head": lean(fwd=-2),
+			"foot_l": {"pos": P(0.0, -0.02, 0.0)}, "foot_r": {"pos": P(0.0, 0.02, 0.0)},
+			"hands_in": "chest", "elbow_hinge": True,
+			"hand_l": P(0.042, 0.0, -0.62), "hand_r": P(-0.042, 0.0, -0.62),
+			"elbow_l": P(0.15, -1.0, -0.1), "elbow_r": P(-0.15, -1.0, -0.1),
+		}),
+		(total, Rest(GETUP_END)),
+	]
+
+
+def _roll(phi):
+	"""The pelvis lying on the front head-forward (lean fwd 86), turned
+	phi degrees about its long axis: 0 is prone, 180 is on the back, 90 on
+	the side with the chest facing right."""
+	return rot((0, 1, 0), phi) @ lean(fwd=86)
+
+
+def _getup_roll_keys():
+	"""Face-up get-up: lying on the back, roll onto the left side and over
+	onto the front (the left arm stretched overhead out of the way, the right
+	reaching across to plant), then the face-down get-up. Head forward all
+	the way, so the clip's rise runs on from the roll unbroken."""
+	total = ACTION_TIMING["getup_roll"][0]
+	t_prone = 1.15
+	def supine():
+		return {
+		"pelvis": {"pos": P(0, 0.30, -1.02), "rot": _roll(180)},
+		"spine1": lean(fwd=2), "spine2": lean(fwd=2), "head": lean(fwd=20),
+		"hand_l": P(-0.36, 0.20, GROUND), "hand_r": P(0.36, 0.20, GROUND),
+		"elbow_l": P(-1.0, 0.0, 0.4), "elbow_r": P(1.0, 0.0, 0.4),
+		"foot_l": {"pos": P(-0.20, -0.18, 0.0), "pitch": -10}, "foot_r": {"pos": P(0.20, -0.18, 0.0), "pitch": -10},
+		"knee_l": P(-0.2, 0.0, 1.3), "knee_r": P(0.2, 0.0, 1.3),
+		}
+	keys = [
+		(0.0, supine()),
+		(0.18, supine()),
+		# Turning: right knee over, left arm going overhead, right arm across.
+		(0.55, {
+			"pelvis": {"pos": P(0, 0.30, -1.0), "rot": _roll(125)},
+			"spine1": lean(fwd=2, turn=-8), "spine2": lean(fwd=2, turn=-10), "head": lean(fwd=8),
+			"hand_l": P(-0.22, 0.95, GROUND), "hand_r": P(-0.05, 0.60, 0.34),
+			"elbow_l": P(-0.6, 0.0, 0.8), "elbow_r": P(0.4, -0.6, 1.0),
+			"foot_l": {"pos": P(-0.18, -0.18, 0.0), "pitch": -10}, "foot_r": {"pos": P(-0.10, -0.06, 0.10), "pitch": 0},
+			"knee_l": P(-0.3, 0.0, 0.9), "knee_r": P(-0.5, 0.2, 0.7),
+		}),
+		# On the side, right hand reaching to the turf ahead of the chest.
+		(0.86, {
+			"pelvis": {"pos": P(0, 0.28, -1.0), "rot": _roll(70)},
+			"spine1": lean(fwd=2), "spine2": lean(fwd=2), "head": lean(fwd=-4),
+			"hand_l": P(-0.12, 0.95, GROUND), "hand_r": P(-0.30, 0.62, GROUND),
+			"elbow_l": P(-0.5, 0.0, 0.8), "elbow_r": P(-0.8, -0.4, 0.6),
+			"foot_l": {"pos": P(-0.06, -0.45, 0.0), "pitch": 40}, "foot_r": {"pos": P(-0.10, -0.22, 0.0), "pitch": 40},
+			"knee_l": P(-0.2, -0.1, -0.3), "knee_r": P(-0.6, 0.2, 0.1),
+		}),
+	]
+	keys += _down_keys(t_prone, total)
+	return keys
+
+
 # ── Ground fit (the motion pass) ───────────────────────────────────────
 ## The get-ups were keyed by hand-measured heights, and the deformed mesh
 ## went through the turf: Build 8's thigh 307 mm under as the knee came
@@ -1607,7 +1749,7 @@ def clip_getup_face_up():
 ## foot target for a boot, the hand target for an arm or hand; then
 ## re-authors, until nothing is more than GROUND_FIT_TOL under. Lifting
 ## only to contact keeps a lying body on the turf, not floating.
-GROUND_FIT_CLIPS = ("getup_face_down", "getup_face_up")
+GROUND_FIT_CLIPS = ("getup_face_down", "getup_face_up", "getup_roll")
 GROUND_FIT_TOL = 0.004       # m under the turf that's left alone
 GROUND_FIT_MARGIN = 0.006    # m above the turf a lifted part ends at
 GROUND_FIT_ROUNDS = 6
@@ -1875,6 +2017,7 @@ CLIPS = {
 	"carry": clip_carry,
 	"getup_face_down": clip_getup_face_down,
 	"getup_face_up": clip_getup_face_up,
+	"getup_roll": clip_getup_roll,
 }
 
 
@@ -1924,7 +2067,11 @@ def main():
 		idle_src = bpy.data.actions[IDLE_ACTION]
 		idle = sample_action(rig, idle_src, idle_src.frame_range[0])
 	print("author_6thbuild_clips: %s, motion pass %s" % (stem, "on" if UPGRADED else "off"))
+	if UPGRADED:
+		ACTION_TIMING.update({n: (t, 0.0) for n, t in UPGRADED_TIMING.items()})
 	for name in names:
+		if name == "getup_roll" and not UPGRADED:
+			continue            # Builds 6 and 7 have no roll-over
 		clip = CLIPS[name]()
 		if UPGRADED and name in GROUND_FIT_CLIPS:
 			ground_fit(rig, clip, base, fps, idle)

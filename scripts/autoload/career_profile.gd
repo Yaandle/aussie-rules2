@@ -31,16 +31,33 @@ extends Node
 ##   same 12 opponents in the same order). 0 is the version-1 seeding.
 ## A version-1 file loads and converts in place (_load()).
 ##
-## Seasons (docs/CAREER_AUDIT.md Phase 1): you play in a 12-team league
+## Seasons (docs/CAREER_AUDIT.md Phase 1): you play in a league
 ## (league_teams + you) on CareerSeason's round-robin fixture. Recording
-## your result also scores that round's other five games, so the ladder
-## is always complete. After round 12, start_next_season() files the
-## season in season_history and either promotes you — top
-## Tuning.CAREER_PROMOTION_PLACES, to a new club in the next league of
-## CareerSeason.LEAGUES, with new teammates and opponents — or starts
-## another season in the same league with the same club. Your player (and
-## player_id) carries over either way. A save from before leagues existed
-## gets its season rebuilt into one (_rebuild_legacy_season()).
+## your result also scores that round's other games, so the ladder
+## is always complete. Each tier has its own size, season length, ground and
+## club names (CareerSeason.LEAGUES: Juniors 6 games on the park oval, Academy
+## 6 games, State 6 games between the eight states and territories, the rest
+## 12). After the last round, start_next_season(move_up) files the season in
+## season_history and either promotes you to a new club in the next league
+## (with new teammates and opponents) or starts another season in the same
+## league with the same club. A promotion is earned (promotion_earned(): a
+## top place and a winning record), and an earned one is still a choice:
+## you may stay. Your player (and player_id) carries over either way. A save
+## from before leagues existed gets its season rebuilt into one
+## (_rebuild_legacy_season()).
+##
+## League stats (2026-12-23): the box scores of every other club's players
+## are never saved. They come from the played rounds
+## (league_player_rows()): each game's goals and behinds are dealt out by
+## CareerLeagueStats from a seed that names the game, so a game always gives
+## the same lines, a dev-simmed round (F8) counts like a played one, and an
+## old save has them too. Your own club's lines are season_stats, real for a
+## played match and CareerLeagueStats' for a simmed one; a played round also
+## keeps the opponent's real tallies on the round (`opponent_stats`).
+##
+## retire() (season summary → RETIRE) ends the career: `retired` is set, the
+## final season is filed, and the CAREER card opens the retirement screen
+## until a new career starts.
 
 const CONFIG_PATH := "user://career_profile.cfg"
 const SECTION := "career"
@@ -54,7 +71,6 @@ const FOOT_RIGHT := "RIGHT"
 const ROSTER_SIZE := Tuning.TEAM_SIZE
 
 const DEFAULT_TEAM_NAME := "YOUR JUNIORS U18s"
-const SEASON_LENGTH := 12
 
 ## CAREER SETTINGS on the Create screen, fixed for the career once it
 ## starts. Sets where attributes start (start_level()); later phases of
@@ -63,7 +79,8 @@ const DIFFICULTY_EASY := 0
 const DIFFICULTY_HARD := 1
 const DIFFICULTY_NAMES := ["EASY", "HARD"]
 
-## season_outcome() values.
+## season_outcome() values. PROMOTED means a promotion was earned: moving up
+## is still the player's choice (start_next_season()'s `move_up`).
 const OUTCOME_PROMOTED := "promoted"
 const OUTCOME_CHAMPIONS := "champions"
 const OUTCOME_STAY := "stay"
@@ -117,8 +134,17 @@ var season_index := 0
 ## The 11 other teams in this season's league.
 var league_teams: Array[String] = []
 ## Finished seasons, oldest first: {season, league, team, position, played,
-## won, lost, drawn, outcome, player} — `player` is your season_stats line.
+## won, lost, drawn, outcome, moved_up, player} — `player` is your
+## season_stats line, `moved_up` whether you took a promotion that season.
 var season_history: Array[Dictionary] = []
+
+## True once the player has retired (retire()): the career is over and the
+## retirement screen is what the CAREER card opens.
+var retired := false
+
+## False in a headless check, so it can run careers through without writing
+## the player's real save.
+var persist := true
 
 ## This season's box score for your club, roster id -> {games, kicks,
 ## handballs, marks, tackles, goals, behinds, hitouts} (MatchState.
@@ -132,6 +158,10 @@ var career_stats := {}
 ## Team name -> average OVERALL for the sim, rebuilt on demand (generating
 ## a roster is cheap, but the sim asks for 10 of them a round).
 var _ovr_cache := {}
+
+## Every other club's player lines this season (league_player_rows()),
+## rebuilt whenever a round is recorded: {key, rows}. See _lines_key().
+var _lines_cache := {}
 
 ## 18 {id, name, role, number, height, weight, speed, kick_power,
 ## kick_accuracy, agility} dicts in roster-spawn order (index i's role ==
@@ -175,9 +205,19 @@ func has_player() -> bool:
 
 
 ## A career in progress — what the main menu's CAREER card checks to send
-## you to the Dashboard instead of character creation.
+## you to the Dashboard instead of character creation. A retired career still
+## has its save (the retirement screen reads it), so check `retired` too.
 func has_career() -> bool:
 	return has_player() and roster.size() == ROSTER_SIZE and not rounds.is_empty()
+
+
+## The ground (Settings.FieldStyle ordinal) this season's matches are played on.
+func field_style() -> int:
+	return CareerSeason.field_style(league_index)
+
+
+func ground_name() -> String:
+	return CareerSeason.ground_name(league_index)
 
 
 # ── Attributes ───────────────────────────────────────────────────────
@@ -407,22 +447,26 @@ func start_career() -> void:
 	career_seed = _new_seed()
 	league_index = 0
 	season_index = 0
+	retired = false
 	season_history.clear()
 	season_stats.clear()
 	career_stats.clear()
 	roster.clear()
 	player_id = 0
 	_ovr_cache.clear()
+	_lines_cache = {}
 	_enter_league()
 	_start_season()
 	last_result = {}
 	save()
 
 
-## A club and 11 opponents for the current league, all drawn from that
-## league's own name list so they never repeat within it.
+## A club and the rest of the current league (CareerSeason.league_size(): 11
+## opponents, or 7 in the State league), all drawn from that league's own
+## name list so they never repeat within it.
 func _enter_league() -> void:
-	var names := RosterGenerator.generate_team_names(CareerSeason.LEAGUE_SIZE, _league_salt())
+	var names := RosterGenerator.generate_league_names(CareerSeason.naming(league_index),
+		CareerSeason.league_size(league_index), _league_salt())
 	league_teams.assign(names.slice(1))
 	_join_club(names[0])
 
@@ -438,7 +482,8 @@ func _start_season() -> void:
 		var tmp := order[i]
 		order[i] = order[j]
 		order[j] = tmp
-	rounds = CareerSeason.build_rounds(order, SEASON_LENGTH)
+	rounds = CareerSeason.build_rounds(order, CareerSeason.season_rounds(league_index))
+	_lines_cache = {}
 
 
 ## Records the current round's result and advances to the next one. Score
@@ -451,19 +496,27 @@ func record_result(result: Dictionary = {}) -> void:
 		return
 	var round_entry := rounds[index]
 	round_entry["played"] = true
-	for key in ["home_score", "away_score", "home_points", "away_points", "simulated"]:
+	for key in ["home_score", "away_score", "home_points", "away_points", "simulated",
+			"opponent_stats"]:
 		if result.has(key):
 			round_entry[key] = result[key]
 	_sim_other_games(index)
-	# A real match (it carries the box score; a dev-simmed round doesn't)
-	# earns upgrades. The count rides on the result for the full-time card.
+	# A real match (it carries the box score) earns upgrades. The count rides
+	# on the result for the full-time card. A dev-simmed round brings a
+	# simulated box score instead (sim_current_round()): the stats pages move
+	# with the ladder, but it earns nothing.
 	if result.get("player_stats") is Dictionary:
 		_add_player_stats(result["player_stats"])
 		upgrades_available += upgrades_per_game()
 		result["upgrades"] = upgrades_per_game()
+	elif result.get("sim_stats") is Dictionary:
+		_add_player_stats(result["sim_stats"])
+	_lines_cache = {}
 	if not result.is_empty():
 		last_result = result
-		last_result.erase("player_stats")   # folded in above; the card doesn't need it
+		# Folded in above; the card doesn't need them.
+		for key in ["player_stats", "sim_stats", "opponent_stats"]:
+			last_result.erase(key)
 	save()
 
 
@@ -499,16 +552,34 @@ func season_line(id: int) -> Dictionary:
 
 ## Dev-only (the Dashboard's debug key): scores your own game with the
 ## same off-screen sim as everyone else's and records it, so seasons can be
-## run through without playing them. Marked "simulated" on the round.
+## run through without playing them. Marked "simulated" on the round. Its
+## box score is simulated too (CareerLeagueStats), for your own club here
+## and for the other clubs through league_player_rows(), so VIEW STATS moves
+## with the ladder instead of staying at zero; no upgrades come of it.
 func sim_current_round() -> void:
 	if season_complete():
 		return
 	var opponent := current_fixture()
-	var result := CareerSeason.sim_match(_game_key(games_played, team_name, opponent),
-		CareerSeason.team_ovr(roster), _team_ovr(opponent))
+	var key := _game_key(games_played, team_name, opponent)
+	var mine := CareerSeason.team_ovr(roster)
+	var result := CareerSeason.sim_match(key, mine, _team_ovr(opponent))
 	result["opponent"] = opponent
 	result["simulated"] = true
+	var score := CareerSeason.parse_score(String(result["home_score"]))
+	var lines := CareerLeagueStats.simulate_team(key + "|you", roster, score.x, score.y,
+		mine - _team_ovr(opponent))
+	var stats := {}
+	for i in mini(lines.size(), roster.size()):
+		lines[i].erase("games")
+		stats[int(roster[i].get("id", i))] = lines[i]
+	result["sim_stats"] = stats
 	record_result(result)
+
+
+## Dev-only: sims every round left in the season.
+func sim_rest_of_season() -> void:
+	while not season_complete():
+		sim_current_round()
 
 
 func _sim_other_games(index: int) -> void:
@@ -543,12 +614,24 @@ func ladder_position() -> int:
 	return table.size()
 
 
+## True when this finish earns a move up: a place in the top
+## Tuning.CAREER_PROMOTION_PLACES AND more than
+## Tuning.CAREER_PROMOTION_MIN_WIN_SHARE of your games won. The top league
+## has nowhere to go to. A season you didn't finish earns nothing.
+func promotion_earned() -> bool:
+	if CareerSeason.is_top_league(league_index) or not season_complete():
+		return false
+	var row: Dictionary = ladder()[ladder_position() - 1]
+	var played := int(row["played"])
+	return ladder_position() <= Tuning.CAREER_PROMOTION_PLACES and played > 0 \
+		and float(row["won"]) / played > Tuning.CAREER_PROMOTION_MIN_WIN_SHARE
+
+
 ## What finishing where you are now means, once the season is over.
 func season_outcome() -> String:
-	var place := ladder_position()
 	if CareerSeason.is_top_league(league_index):
-		return OUTCOME_CHAMPIONS if place == 1 else OUTCOME_STAY
-	return OUTCOME_PROMOTED if place <= Tuning.CAREER_PROMOTION_PLACES else OUTCOME_STAY
+		return OUTCOME_CHAMPIONS if ladder_position() == 1 else OUTCOME_STAY
+	return OUTCOME_PROMOTED if promotion_earned() else OUTCOME_STAY
 
 
 ## season_outcome() in words, for the Dashboard and the Season Summary.
@@ -561,27 +644,189 @@ func season_outcome_text() -> String:
 	return "Another season in %s" % CareerSeason.league_name(league_index)
 
 
-## Files the finished season and starts the next one: up a league with a
-## new club if promoted, else the same league and club again.
-func start_next_season() -> void:
-	if not season_complete():
-		return
-	var outcome := season_outcome()
+## One line on what it takes to go up from here, for the pregame/summary
+## screens ("Finish top 2 with a winning record to go up.").
+func promotion_rule_text() -> String:
+	if CareerSeason.is_top_league(league_index):
+		return "Finish 1st."
+	return "Finish top %d with a winning record to go up." % Tuning.CAREER_PROMOTION_PLACES
+
+
+## Files the finished season in season_history (`moved_up`: you took a
+## promotion).
+func _file_season(moved_up: bool) -> void:
 	var row: Dictionary = ladder()[ladder_position() - 1]
 	season_history.append({
 		"season": season_index + 1, "league": CareerSeason.league_name(league_index),
 		"team": team_name, "position": ladder_position(), "played": row["played"],
-		"won": row["won"], "lost": row["lost"], "drawn": row["drawn"], "outcome": outcome,
+		"won": row["won"], "lost": row["lost"], "drawn": row["drawn"],
+		"outcome": season_outcome(), "moved_up": moved_up,
 		"player": season_line(player_id).duplicate(),
 	})
+
+
+## Files the finished season and starts the next one: up a league with a
+## new club if `move_up` and a promotion was earned, else the same league and
+## club again (the chip on the season summary that says "another season in
+## JUNIORS U18s" — a choice even when you could have gone up).
+func start_next_season(move_up := true) -> void:
+	if not season_complete() or retired:
+		return
+	var moving := move_up and season_outcome() == OUTCOME_PROMOTED
+	_file_season(moving)
 	season_stats.clear()
 	season_index += 1
-	if outcome == OUTCOME_PROMOTED:
+	if moving:
 		league_index += 1
 		_enter_league()
 	_start_season()
 	last_result = {}
 	save()
+
+
+## Ends the career at the end of a season: the season is filed, `retired` is
+## set and the save is kept for the retirement screen (career_summary()).
+## Only a finished season can be the last one.
+func retire() -> void:
+	if not season_complete() or retired:
+		return
+	_file_season(false)
+	retired = true
+	save()
+
+
+## The whole career in numbers, for the retirement screen: seasons filed in
+## season_history plus your career_stats line.
+func career_summary() -> Dictionary:
+	var wins := 0
+	var losses := 0
+	var draws := 0
+	var titles := 0
+	var promotions := 0
+	var top_league := 0
+	var best_place := 99
+	var clubs: Array[String] = []
+	var leagues: Array[int] = []
+	for entry in season_history:
+		wins += int(entry.get("won", 0))
+		losses += int(entry.get("lost", 0))
+		draws += int(entry.get("drawn", 0))
+		if int(entry.get("position", 99)) == 1:
+			titles += 1
+		if bool(entry.get("moved_up", false)):
+			promotions += 1
+		best_place = mini(best_place, int(entry.get("position", 99)))
+		var club := String(entry.get("team", ""))
+		if not club.is_empty() and not club in clubs:
+			clubs.append(club)
+		for i in CareerSeason.LEAGUES.size():
+			if CareerSeason.league_name(i) == String(entry.get("league", "")):
+				top_league = maxi(top_league, i)
+				if not i in leagues:
+					leagues.append(i)
+	if season_history.is_empty():
+		top_league = league_index
+		leagues.append(league_index)
+		if not team_name.is_empty():
+			clubs.append(team_name)
+	var line := career_stats
+	return {
+		"name": player_name, "seasons": season_history.size(),
+		"games": stat_total(line, "games"), "wins": wins, "losses": losses, "draws": draws,
+		"kicks": stat_total(line, "kicks"), "handballs": stat_total(line, "handballs"),
+		"disposals": stat_total(line, "disposals"), "marks": stat_total(line, "marks"),
+		"tackles": stat_total(line, "tackles"), "goals": stat_total(line, "goals"),
+		"behinds": stat_total(line, "behinds"), "hitouts": stat_total(line, "hitouts"),
+		"titles": titles, "promotions": promotions, "top_league": top_league,
+		"top_league_name": CareerSeason.league_name(top_league),
+		"best_place": best_place if best_place < 99 else 0, "clubs": clubs, "leagues": leagues,
+		"difficulty": DIFFICULTY_NAMES[difficulty], "position": position, "number": number,
+	}
+
+
+# ── League stats ─────────────────────────────────────────────────────
+
+func _lines_key() -> String:
+	return "%d|%d|%d|%d|%d" % [career_seed, league_index, season_index, games_played, league_teams.size()]
+
+
+## Every player in the league this season, yours included:
+## [{name, team, you, mine, line}] where `line` is {games, kicks, ...}
+## (stat_total() reads it). The other clubs' lines are worked out from the
+## played rounds, not saved (see the header); yours are season_stats.
+func league_player_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for i in roster.size():
+		var id := int(roster[i].get("id", i))
+		rows.append({"name": String(roster[i]["name"]), "team": team_name, "you": id == player_id,
+			"mine": true, "line": season_line(id)})
+	for row in _other_club_rows():
+		rows.append(row)
+	return rows
+
+
+func _other_club_rows() -> Array[Dictionary]:
+	var key := _lines_key()
+	if _lines_cache.get("key", "") == key:
+		return _lines_cache["rows"]
+	var rosters := {}
+	var lines := {}
+	for team in league_teams:
+		rosters[team] = _league_roster(team)
+		var blank: Array[Dictionary] = []
+		for _i in rosters[team].size():
+			blank.append({})
+		lines[team] = blank
+	for r in games_played:
+		var entry := rounds[r]
+		var opponent := String(entry["opponent"])
+		# Your opponent: what really happened if the match was played, else
+		# (a dev-simmed round) a simulated game from the same scoreline.
+		var stored: Variant = entry.get("opponent_stats")
+		if opponent in lines:
+			if stored is Dictionary:
+				for slot in (stored as Dictionary):
+					if int(slot) < lines[opponent].size():
+						CareerLeagueStats.add_line(lines[opponent][int(slot)], stored[slot])
+			else:
+				_add_simulated_side(lines, rosters, opponent,
+					_game_key(r, team_name, opponent) + "|them",
+					CareerSeason.parse_score(String(entry.get("away_score", ""))))
+		for game: Dictionary in entry.get("others", []):
+			if not game.has("home_score"):
+				continue
+			for side in ["home", "away"]:
+				var team := String(game[side])
+				if team in lines:
+					_add_simulated_side(lines, rosters, team,
+						_game_key(r, String(game["home"]), String(game["away"])) + "|" + side,
+						CareerSeason.parse_score(String(game[side + "_score"])))
+	var rows: Array[Dictionary] = []
+	for team in league_teams:
+		for slot in rosters[team].size():
+			rows.append({"name": String(rosters[team][slot]["name"]), "team": team, "you": false,
+				"mine": false, "line": lines[team][slot]})
+	_lines_cache = {"key": key, "rows": rows}
+	return rows
+
+
+## One game's simulated box score for `team` added to its season lines. The
+## strength nudge is the club's OVERALL against the league's average, so it
+## depends on nothing that changes while a season is played (an upgrade
+## spent on your player must not rewrite the other clubs' old games).
+func _add_simulated_side(lines: Dictionary, rosters: Dictionary, team: String, seed_key: String,
+		score: Vector2i) -> void:
+	var simulated := CareerLeagueStats.simulate_team(seed_key, rosters[team], score.x, score.y,
+		_team_ovr(team) - _league_average_ovr())
+	for slot in simulated.size():
+		CareerLeagueStats.add_line(lines[team][slot], simulated[slot])
+
+
+func _league_average_ovr() -> float:
+	var total := 0.0
+	for team in league_teams:
+		total += _team_ovr(team)
+	return total / maxf(float(league_teams.size()), 1.0)
 
 
 ## Never 0 — 0 means "seeded the version-1 way" (see the header).
@@ -595,6 +840,8 @@ func _new_seed() -> int:
 
 func save() -> void:
 	_sync_player_entry()
+	if not persist:
+		return
 	var config := ConfigFile.new()
 	config.set_value(SECTION, "save_version", SAVE_VERSION)
 	config.set_value(SECTION, "player_name", player_name)
@@ -622,6 +869,7 @@ func save() -> void:
 	config.set_value(SECTION, "player_id", player_id)
 	config.set_value(SECTION, "rounds", rounds)
 	config.set_value(SECTION, "last_result", last_result)
+	config.set_value(SECTION, "retired", retired)
 	config.save(CONFIG_PATH)
 
 
@@ -684,6 +932,7 @@ func _load() -> void:
 		var slot := RosterGenerator.roster_index_for_role(roster, position)
 		player_id = int(roster[slot]["id"]) if slot >= 0 else 0
 
+	retired = bool(config.get_value(SECTION, "retired", false))
 	var loaded_result: Variant = config.get_value(SECTION, "last_result", {})
 	last_result = loaded_result if loaded_result is Dictionary else {}
 
@@ -712,10 +961,10 @@ func _rebuild_legacy_season() -> void:
 	var sequence: Array[String] = []
 	for round_entry in played + rounds:
 		var opponent := String(round_entry["opponent"])
-		if not opponent in sequence and sequence.size() < CareerSeason.LEAGUE_SIZE - 1:
+		if not opponent in sequence and sequence.size() < CareerSeason.LEGACY_LEAGUE_SIZE - 1:
 			sequence.append(opponent)
 	league_teams.assign(sequence)
-	rounds = CareerSeason.build_rounds(sequence, SEASON_LENGTH)
+	rounds = CareerSeason.build_rounds(sequence, CareerSeason.LEGACY_SEASON_LENGTH)
 	for i in mini(played.size(), sequence.size()):
 		rounds[i]["played"] = true
 		for key in ["home_score", "away_score", "home_points", "away_points"]:

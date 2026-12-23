@@ -124,7 +124,12 @@ const MARK_CONTEXT_FRAMES := 2
 ## up. Each starts where its clip stops lying still — the last frame the
 ## Hips are within GETUP_LYING_TOLERANCE of their lowest — found from the
 ## clip's own Hips track at build time, so a re-authored clip moves it.
-const GETUP_STATES := {&"getup_face_down": &"tackled", &"getup_face_up": &"knocked_back"}
+## `getup_roll` (2026-12-23, Builds 8 and 9 only) has no canned fall to fall back on
+## and plays from its first frame: a player knocked on their back rolls over onto the
+## front and gets up from there (PlayerRagdoll picks it for a body that landed face up),
+## so its "lying point" is the start of the clip, not where the hips leave the turf.
+const GETUP_STATES := {&"getup_face_down": &"tackled", &"getup_face_up": &"knocked_back", &"getup_roll": &""}
+const GETUP_FROM_START: Array[StringName] = [&"getup_roll"]
 const GETUP_LYING_TOLERANCE := 0.04
 const GETUP_SAMPLE_STEP := 1.0 / 60.0
 const HIPS_TRACK := ^"Skeleton3D:Hips"
@@ -2443,7 +2448,7 @@ func play_locomotion() -> void:
 
 
 ## Finds where a fall clip stops lying still — see GETUP_STATES.
-static func _getup_point(anim: Animation) -> Dictionary:
+static func _getup_point(anim: Animation, from_start := false) -> Dictionary:
 	var pos_track := anim.find_track(HIPS_TRACK, Animation.TYPE_POSITION_3D)
 	var rot_track := anim.find_track(HIPS_TRACK, Animation.TYPE_ROTATION_3D)
 	if pos_track < 0 or rot_track < 0:
@@ -2461,6 +2466,8 @@ static func _getup_point(anim: Animation) -> Dictionary:
 	while t + GETUP_SAMPLE_STEP <= anim.length \
 			and anim.position_track_interpolate(pos_track, t + GETUP_SAMPLE_STEP).y <= lowest + GETUP_LYING_TOLERANCE:
 		t += GETUP_SAMPLE_STEP
+	if from_start:
+		t = 0.0
 	return {
 		"time": t,
 		"remaining": anim.length - t,
@@ -2862,7 +2869,7 @@ func _build_state_machine() -> AnimationNodeStateMachine:
 		var source: StringName = state if _player.has_animation(state) else GETUP_STATES[state]
 		if rig == null or not rig.is_imported() or not _player.has_animation(source):
 			continue
-		var info := _getup_point(_player.get_animation(source))
+		var info := _getup_point(_player.get_animation(source), GETUP_FROM_START.has(state))
 		if info.is_empty() or float(info.remaining) <= 0.0:
 			continue
 		_getups[state] = info

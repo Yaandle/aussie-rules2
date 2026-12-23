@@ -118,6 +118,14 @@ var _kick_hold_gait := 1.0
 ## Was the ball held last frame, so a held->loose edge can be caught and
 ## turned into a reaction delay (see AI_LOOSE_BALL_REACTION_MIN/MAX).
 var _ball_was_held := true
+## The ruck tap (wants_hit_out). 2026-12-23 playtest: "the opposition ruckman does not
+## jump or compete for the ruck" - the AI never pressed a hit-out at all, so a
+## ball-up was the human's alone. _ruck_me is the body this brain drives (set in
+## update()); the tap goes once per nomination, a reaction delay after the toss
+## leaves the umpire's hands (the human's own timing is not beaten to it).
+var _ruck_me: PlayerController = null
+var _ruck_tapped := false
+var _ruck_seen_at := -1
 var _reaction_timer := 0.0
 
 ## An aimed disposal winding up — the receiver, how many physics frames of
@@ -184,6 +192,7 @@ var _shot_aim_planned := Vector3.ZERO
 
 
 func update(controller: PlayerController, delta: float) -> void:
+	_ruck_me = controller
 	_handball_pressed = false
 	_tackle_wanted = false
 	_kick_execute_pressed = false
@@ -319,6 +328,51 @@ func gait() -> float:
 
 func look_direction(_controller: PlayerController) -> Vector3:
 	return _look
+
+
+## A ruckman reads the toss: once the ball is in the air in his reach he taps, after
+## a reaction time (AI_RUCK_REACTION_*, scaled by reaction_scale like the loose-ball
+## one). PlayerController._update_ruck_contest latches it and leaps at the ball's
+## peak, exactly as it does for a human's RB; the contact is the same palm-and-ball
+## geometry, so who wins is timing and reach, never a roll.
+func wants_hit_out() -> bool:
+	var me := _ruck_me
+	if me == null or not is_instance_valid(me) or not me.is_ruck_contestant():
+		_ruck_tapped = false
+		_ruck_seen_at = -1
+		return false
+	if _ruck_tapped or ball == null or ball.is_held or not ball.is_airborne():
+		return false
+	var frame := Engine.get_physics_frames()
+	if _ruck_seen_at < 0:
+		_ruck_seen_at = frame
+	var wait := Tuning.AI_RUCK_REACTION * reaction_scale * Engine.physics_ticks_per_second
+	if frame - _ruck_seen_at < wait:
+		return false
+	_ruck_tapped = true
+	return true
+
+
+## Where the AI ruckman taps it: to the nearest teammate on the attacking side
+## of him (a runner at least 4 m away, within 20 m), otherwise toward his goal.
+func hit_out_aim(controller: PlayerController) -> Vector3:
+	var best: PlayerController = null
+	var best_d := 20.0
+	for other in PlayerRegistry.all():
+		if other == controller or other.team != controller.team or other.is_ruck_contestant():
+			continue
+		var to := other.global_position - controller.global_position
+		to.y = 0.0
+		var d := to.length()
+		if d < 4.0 or d >= best_d or to.x * attack_direction <= 0.0:
+			continue
+		best_d = d
+		best = other
+	if best != null:
+		var dir := best.global_position - controller.global_position
+		dir.y = 0.0
+		return dir.normalized()
+	return Vector3(attack_direction, 0.0, 0.0)
 
 
 func wants_kick() -> bool:
@@ -481,7 +535,13 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 		var hand_max := Tuning.AI_HANDBALL_MAX
 		if offball_flow and not pressured:
 			hand_max = minf(hand_max, flow_handball_free)
-		_pass_to(mate, pos.distance_to(mate.global_position) > hand_max)
+		# A kick shorter than AI_KICK_MIN is no kick at all (2026-12-23 playtest: "the CPU
+		# is kicking it too short, or into me"): under 15 m it is not even a mark, so
+		# the unpressured carrier's 10-17 m "kicks" became a short ball at a man's
+		# feet. That range is a handball now, and a kick only goes long enough to be a
+		# real one.
+		var pass_dist := pos.distance_to(mate.global_position)
+		_pass_to(mate, pass_dist > hand_max and pass_dist >= Tuning.AI_KICK_MIN)
 		return
 
 	# Nothing worth aiming at — the original blind fallback. Under pressure

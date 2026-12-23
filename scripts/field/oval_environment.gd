@@ -63,6 +63,28 @@ extends Node3D
 ##   name the trees they plant 50-60 m and more past the fence that way)
 ##   goes into its own no-shadow layer. That far out it's past the sun's
 ##   directional_shadow_max_distance (120 m) from most of the ground anyway.
+## ── Culling chunks (2026-12-23) ─────────────────────────────────────
+## The shadow note above is the symptom of a bigger one: Godot culls a
+## MultiMesh as ONE box, and a layout layer's box is the whole ground and its
+## surround, so while any corner of it was on screen every copy was drawn
+## (vertices and all), and into every shadow split too. A layout layer is now
+## cut into grid cells, each its own MultiMeshInstance3D with its own box, so
+## the renderer skips the cells the lens can't see. The cell size is adaptive
+## per mesh (see _chunk_size_for): a mesh with a handful of copies would only
+## gain draw calls from being cut up, so cells double in width until each
+## occupied one holds CHUNK_MIN_PER_CELL copies on average. Meshes under
+## CHUNK_MIN_INSTANCES stay whole. Looks are unchanged (the tint is hashed
+## from the placement, not the chunk). All three numbers are unplaytested
+## guesses; field_capture's draw_calls is the thing to read.
+const CHUNK_SIZE := 70.0
+const CHUNK_MIN_INSTANCES := 24
+const CHUNK_MIN_PER_CELL := 12
+## Knee-high clutter (tussocks, flower patches, rocks, logs, the tufts under
+## a hedge) is a speck past this, so it stops drawing there. Measured from the
+## lens to the chunk's box; the margin keeps the cut from flickering as the
+## camera crosses it. A hard cut, no dither: at this range it is sub-pixel.
+const SMALL_PROP_RANGE := 130.0
+const SMALL_PROP_RANGE_MARGIN := 15.0
 ## Unmeasured: nobody has profiled a 32-player match on these grounds yet.
 ## If it's slow, raising SMALL_PROP_HEIGHT to ~2 m drops the bushes (the
 ## most copies by far) out of the shadow pass too.
@@ -121,6 +143,8 @@ var _broadcast_cleared := false
 ## coloured from those same two materials. A stadium's environment scene
 ## turns this on and keeps its pattern.
 @export var turf_stripes := false
+## Low-poly clouds in the horizon band (SkyClouds), for the bluer sky.
+@export var sky_clouds := true
 const TURF_NODE := &"Turf_Oval"
 const PARK_TURF_SHADER := preload("res://assets/shaders/park_turf.gdshader")
 
@@ -132,6 +156,8 @@ func _ready() -> void:
 		# would be saved into the .tscn if the scene were saved in the editor.
 		if not turf_stripes:
 			_unstripe_turf()
+	if sky_clouds and not Engine.is_editor_hint():
+		add_child(SkyClouds.new())
 	var placements: Array = [eucalyptus, basic_trees, simple_trees_a, simple_trees_b]
 	for i in mini(tree_scenes.size(), placements.size()):
 		if tree_scenes[i] != null and not (placements[i] as Array).is_empty():
@@ -267,24 +293,70 @@ func _build_layout(scene: PackedScene, layer_name: String) -> void:
 		var mi: MeshInstance3D = groups[key][0]
 		var transforms: Array[Transform3D] = groups[key][1]
 		var far: bool = groups[key][2]
-		var layer := _add_multimesh("%s_%s%s" % [layer_name, "Far_" if far else "", mesh.resource_name],
-			mi, transforms, transforms)
-		var height := mesh.get_aabb().size.y
-		if far or height < SMALL_PROP_HEIGHT:
-			layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var small := mesh.get_aabb().size.y < SMALL_PROP_HEIGHT
+		for layer in _add_chunked("%s_%s%s" % [layer_name, "Far_" if far else "", mesh.resource_name],
+				mi, transforms):
+			if far or small:
+				layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if small:
+				layer.visibility_range_end = SMALL_PROP_RANGE
+				layer.visibility_range_end_margin = SMALL_PROP_RANGE_MARGIN
 	source.free()
 
 
+## See "Culling chunks". The copies of one mesh, bucketed into grid cells by
+## where they stand; one MultiMeshInstance3D per occupied cell. The tinted
+## copy of the mesh is made once and shared by every cell.
+func _add_chunked(layer_name: String, mi: MeshInstance3D,
+		transforms: Array[Transform3D]) -> Array[MultiMeshInstance3D]:
+	var out: Array[MultiMeshInstance3D] = []
+	var tinted := not Engine.is_editor_hint() and _is_plant(mi.mesh)
+	var mesh: Mesh = _tintable_copy(mi.mesh) if tinted else mi.mesh
+	if transforms.size() < CHUNK_MIN_INSTANCES:
+		out.append(_add_multimesh(layer_name, mi, transforms, transforms, mesh))
+		return out
+	var cell := _chunk_size_for(transforms)
+	var cells := {}
+	for t in transforms:
+		var key := Vector2i(floori(t.origin.x / cell), floori(t.origin.z / cell))
+		if not cells.has(key):
+			var fresh: Array[Transform3D] = []
+			cells[key] = fresh
+		var bucket: Array[Transform3D] = cells[key]
+		bucket.append(t)
+	var keys := cells.keys()
+	keys.sort()
+	for key: Vector2i in keys:
+		var bucket: Array[Transform3D] = cells[key]
+		out.append(_add_multimesh("%s_c%d_%d" % [layer_name, key.x, key.y], mi, bucket, bucket, mesh))
+	return out
+
+
+## CHUNK_SIZE, doubled until the occupied cells average CHUNK_MIN_PER_CELL
+## copies or more (or the whole map is one cell, which is the old behaviour).
+func _chunk_size_for(transforms: Array[Transform3D]) -> float:
+	var cell := CHUNK_SIZE
+	while cell < 1600.0:
+		var seen := {}
+		for t in transforms:
+			seen[Vector2i(floori(t.origin.x / cell), floori(t.origin.z / cell))] = true
+		if transforms.size() >= CHUNK_MIN_PER_CELL * seen.size():
+			break
+		cell *= 2.0
+	return cell
+
+
 ## `placements` (one per transform) are what the tint is hashed from; a
-## plant mesh gets tinted, anything else ignores them.
+## plant mesh gets tinted, anything else ignores them. `prepared` is the mesh
+## to draw when the caller already made the tinted copy (chunks share it).
 func _add_multimesh(layer_name: String, mi: MeshInstance3D, transforms: Array[Transform3D],
-		placements: Array[Transform3D]) -> MultiMeshInstance3D:
+		placements: Array[Transform3D], prepared: Mesh = null) -> MultiMeshInstance3D:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	var tinted := not Engine.is_editor_hint() and _is_plant(mi.mesh)
 	# use_colors before instance_count: it sizes the buffer.
 	multimesh.use_colors = tinted
-	multimesh.mesh = _tintable_copy(mi.mesh) if tinted else mi.mesh
+	multimesh.mesh = prepared if prepared != null else (_tintable_copy(mi.mesh) if tinted else mi.mesh)
 	multimesh.instance_count = transforms.size()
 	for t in transforms.size():
 		multimesh.set_instance_transform(t, transforms[t])

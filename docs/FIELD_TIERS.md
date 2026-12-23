@@ -10,10 +10,11 @@ glbs that `Field._apply_environment` adds when `Settings.field_style` picks it.
 | 1 | `CLASSIC` | Field 1, the park | `park_environment.tscn` | `build_park_oval.py` |
 | 2 | `OVAL_1` | Field 2, the bush oval | `oval1_environment.tscn` | `build_oval1_layout.py` + hand-made grass/fence |
 | 3 | `REGIONAL` | Field 3, the regional oval | `regional_environment.tscn` | `build_regional_oval.py` (+ `stand_kit.py`) |
-| 4+ | to come | district / state-league, then 10k, 40k, 100k stadiums | | |
+| 4 | `SMALL_STADIUM` | Field 4, the small stadium | `small_stadium_environment.tscn` | `build_small_stadium_oval.py` (+ `grandstand_kit.py`, `stand_kit.py`) |
+| 5+ | to come | 10k, 40k, 100k stadiums | | |
 
 The enum's ordinal is the save format: append only. The pickers (Settings and the
-pregame FIELD card) list "FIELD 3 · REGIONAL"; a stored 2 loads as Field 3, and
+pregame FIELD card) list "FIELD 3 · REGIONAL" and "FIELD 4 · SMALL STADIUM"; a stored 2 loads as Field 3, and
 `Settings.load` clamps to the enum's size.
 
 ## What Field 3 has
@@ -116,13 +117,119 @@ what the lens sees, so read them as "about the same", not a benchmark.
 | Field 2, bush | 475 | 409k | 580 | 463k |
 | Field 3, regional | 431 | 282k | 621 | 359k |
 
+**Fill-out pass (2026-12-22):** after the user asked for a less empty surround, the layout went
+from 520 to 1550 objects (more oaks and gums in bands out to 330 m, an avenue along the road
+and entry paths, hedges along both sides of the outer fence, shrubs, ~66 bush clumps with a
+low-planted south foreground, flower beds, tussocks, rocks and logs, a rougher grass band and
+more turf patches). Re-measured the same way, `--nohud`, whole 40 s run (34 s chase):
+
+| Ground | FULL_SIDE draws | FULL_SIDE prims | FULL_SIDE GPU | CHASE draws | CHASE prims |
+|---|---|---|---|---|---|
+| Field 1, park | 452 | 591k | 6.3 ms | | |
+| Field 2, bush | 494 | 432k | 7.1 ms | | |
+| Field 3, regional, filled | 631 | 472k | 8.6 ms | 538 | 460k |
+
+Draw calls are the cost to watch: each distinct mesh is one MultiMesh per layer (near and
+`Far*`), so a new species costs ~2-3 draws per layer per pass. The first fill-out cost 790+
+draws and 11 ms; it was brought down by keeping the far bands to the two cheap oaks (244
+triangles, 4 surfaces), putting all knee-high floor clutter on the no-shadow `Far*` layer,
+and dropping the berry/lavender/dark-oak variants that were only a few instances each.
+Chase GPU stays noisy (13-20 ms in these runs on every ground), so make no claim there.
+
+**Draw-call pass (2026-12-23).** The first fill-out had ~680 draws in the fixed-lens bench,
+two thirds of them the layout (the 36 players, turf and HUD are ~225). Three changes:
+
+1. **Surfaces merged** (`merge_flat_meshes`, the end of `build_regional_oval.py`): any prop
+   whose materials are all opaque, non-emissive, non-metallic diffuse becomes ONE surface with
+   its old colours baked into vertex colours (an oak was 4 draws, a gum 6, a stand bay 7).
+   205 layout surfaces became 43; the look is unchanged (read in captures). Glass, lamps and
+   anything emissive keep their slots. The shared `park_props.blend` is copied, not edited, so
+   Fields 1 and 2 are untouched. **This was the big one: 683 -> 355 draws.**
+2. **Chunked culling** (`OvalEnvironment`, `CHUNK_*`): a MultiMesh is culled as one box, so a
+   layer that spans the whole surround was drawn in full whenever any of it was on screen. Each
+   layer is now cut into 70 m grid cells (wider for sparse meshes) that cull on their own. It
+   saves primitives and shadow work (-5% in the bench), not draws (+2).
+3. **Distance cut for knee-high clutter** (`SMALL_PROP_RANGE`, 130 m): tussocks, flower beds,
+   rocks and logs stop drawing past it.
+
+Fixed-lens bench (`field_capture.tscn --views=...`, 7 lenses: three FULL_SIDE, four chase-height;
+`FIELD_BENCH` lines), regional after the ground fill: **373 draws, 220k primitives**, against
+683 / 373k before the pass. Park, unchanged assets: ~620 / 330k in the same bench, so Field 3
+is now the lightest of the three in draws. GPU ms was too noisy (8-25 on every ground, other
+programs share the card) to quote.
+
 FULL_SIDE GPU was 6.9 ms (regional), 7.4 (park), 8.0 (bush); CHASE 5.9-15 ms on all
 three with no pattern, so no claim there. Field 3's data: 33 layout meshes / 141 surfaces
 (each a MultiMesh draw per pass, shadows included), 95k triangles instanced, the advertising
 run 15k (one mesh), the ground 2k; 520 layout objects, 254 of them perimeter-fence bays
 (`Far*`, no shadow) and 24 cars. Nothing was profiled on a GPU weaker than that one.
 
+## Field 4, the small stadium (2026-12-23, environment only)
+
+Reference: Blacktown AFL International Sports Stadium (yellow, navy and charcoal). Built by
+`build_small_stadium_oval.py` with `grandstand_kit.py` (stand, roof, clubhouse, picket fence,
+modern scoreboard) on top of `stand_kit.py`.
+
+- **One grandstand, on the north half** (the broadcast camera is south), against the fence on
+  the `STAND_OFF` 3.2 m ring: 13 bays and 4 aisles, 87.6 m long, about 1,660 blue seats in 12
+  rows, centred on 90 degrees. The middle is roofed (charcoal cantilever, yellow fascia, white
+  lattice truss, glazed upper level, skylight strips); the two wings are open. A race (tunnel,
+  covered, with a paved path and a fence gate) runs from the turf into the centre bay. A
+  walkway runs along the top with the coaches' box, and a camera deck sits on the roof
+  (`StandMedia`). Stairs between bays, end cheeks, a bay-flare (`gk.flare`) so the curved stand
+  has no gaps between wedges.
+- **Clubhouse** (two-storey, glass ground floor, yellow end panel) west of the stand, then the
+  canteen, toilets and a modern scoreboard on the east side.
+- **South: an open grass hill** (heightfield, 6.5 m at its crest, mown in contour bands, a
+  worn path) with three of the user's own benches (`assets/blender/bench/bench.blend`, imported
+  as `Prop_UserBench`, textures packed) standing upright with a level seat, plus the usual trees. It starts
+  6 m past the fence and is low on purpose: the broadcast lens sits on the south side, 20 m up.
+- **Big gums** (2026-12-23, `gk.big_gum`, `Prop_GumGreatA/B/C`): 24-36 m river red / ghost gums, a
+  crown of nine behind the stand (the broadcast lens sees them as the skyline), a dozen at the
+  goal ends, four on the road, eight behind the hill and a ring of 14 `Far*` on the horizon.
+  South ones stand at z > 104 or |x| > 112 so `clear_broadcast_side` never strips them.
+  About 8 more draws and 15k triangles per view than before.
+- **Sky and greens** (2026-12-23, all grounds for the sky, Field 4 for the grass): the match
+  sky in `materials/broadcast_environment.tres` is a vivid blue (top `0.05,0.31,0.93`), fog
+  matched to the horizon, ambient 0.64; `SkyClouds` (set by `OvalEnvironment.sky_clouds`) adds 16 faceted
+  low-poly clouds in one unshaded mesh. Field 4's turf, hill and mown greens were pushed to
+  saturated, lush values in `build_small_stadium_oval.py`.
+- Four 26 m floodlight towers, picket fence with gates (E, W, S, the interchange two and the
+  race), road, car park and gate paths as Field 3, 28 avenue oaks, 110 belt/hill/far trees.
+- Rebuild: `blender -b --python assets/blender/scripts/build_small_stadium_oval.py`, then
+  `godot --headless --path . --import`. Working `.blend` goes to `../ar2_blend/`.
+- Cost, fixed-lens bench (`FIELD_BENCH`, draws / prims): overview 494 / 264k, stand front
+  155 / 116k, from the east 255 / 184k, hill 174 / 116k. Live FULL_SIDE 193 / 307k, CHASE 176 /
+  239k: under Field 3's 431 / 621 because the stand and fence are merged to flat-colour
+  surfaces (`stand_kit.merge_flat_meshes`, now shared by both build scripts).
+- **Career:** State and Country are played here (`CareerSeason.LEAGUES`, field 3; Academy and
+  Seniors stay on Field 3). `CharacterBackdrop.dress_field` 4 dresses it for the Edit Player screen and
+  the retirement reel. **Not done:** no spectators.
+
+## B-roll and showcase footage
+
+`scripts/dev/field_broll.gd` (`scenes/dev/field_broll.tscn`) flies a free camera through scripted
+shots (crane, orbits, slow and fast pans, dollies, low and high lenses, telephoto follows of
+the ball) over a live AI-v-AI match, per ground (`_clips_for`: Field 3 and Field 4 lists). The
+match runs in CHASE mode so `clear_broadcast_side` never strips the south. Record, then encode:
+
+```
+Godot_console.exe --path . --write-movie <frames>/f.png --fixed-fps 30 res://scenes/dev/field_broll.tscn -- field=state|regional out=<frames>
+python tools/encode_field_broll.py <frames_root> <out_dir>
+```
+
+`preview=1` writes three stills per clip (aim a lens in a minute, not a 20-minute recording) and
+`only=06,10` re-takes named clips. `--resolution` is ignored by the movie writer: for 1080p put
+a temporary `override.cfg` (`[display]` `window/size/window_width_override=1920`, `..._height_...=1080`)
+in the project root and delete it afterwards. Recording runs about 3 frames a second at 1080p.
+The ground plane ends ~500 m out; the tool adds a huge plane under it and matches the fog to the sky so a
+high lens does not show the edge (a faint hairline can remain in the highest frames).
+
 ## Captures
+
+`docs/media/field4/`: overview, stand front, the roof from the east, a FULL_SIDE frame, a chase
+frame, the hill and the clubhouse.
+
 
 `docs/media/field3/`: `full_side_*.jpg` are the real FULL_SIDE broadcast lens (centre,
 ball on the north wing, ball on the south wing, ball beside the scoreboard),

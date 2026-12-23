@@ -62,11 +62,22 @@ change should fit them.
   `Shoe`/`Boot`, `Sock`, `Skin`), so keep those words in new exports.
 - **Field dressing is a setting, not a scene edit.** `Settings.field_style`
   picks Field 1, the park (`scenes/field/park_environment.tscn`), Field 2,
-  the bush oval (`oval1_environment.tscn`) or Field 3, the regional oval with
-  stands (`regional_environment.tscn`; `docs/FIELD_TIERS.md` has the tier plan,
+  the bush oval (`oval1_environment.tscn`) Field 3, the regional oval with
+  stands (`regional_environment.tscn`) or Field 4, the small stadium with one big
+  grandstand and a hill (`small_stadium_environment.tscn`; `docs/FIELD_TIERS.md` has the tier plan,
   the reusable `stand_kit.py` and how to add the next tier), on Field instances with
   `follow_field_style`. Lines, posts and collision never change with it.
   Menu backdrops still build `field.gd`'s generated field.
+- **Draw calls in a field layout are surfaces, not objects.** (2026-12-23) A
+  MultiMesh costs one draw per material slot per pass (shadow splits too), so a
+  100-oak layer was 4 draws and Field 3's layout was ~205 surfaces. Blender
+  scripts merge any all-flat-colour mesh to one slot with vertex colours
+  (`stand_kit.merge_flat_meshes`: 683 -> 355 draws; Field 4 uses it from the start). And a
+  MultiMesh is culled as ONE box, so `OvalEnvironment` cuts each layer into
+  grid chunks to let off-screen ones skip (it changes primitives, not draws).
+  Measure with `field_capture.tscn --views=... ` (FIELD_BENCH, a fixed lens),
+  not the live-match means: those move with the ball and with other agents'
+  load. GPU ms on this machine is too noisy to read.
 - **Field props are generated in Blender and batched in Godot.** The scripts
   in `assets/blender/scripts/` build `park_props.blend` (run it first), then
   the layouts link its meshes. Godot's glTF importer gives every node that
@@ -270,6 +281,16 @@ change should fit them.
   plain Control sized only by `minimum`. Inside a ScrollContainer that gives
   a scroll range of ~0; set the wrapper's minimum height from
   `inner.get_combined_minimum_size()` after filling it (side_select_screen.gd).
+- **A hint bar's width is its column's minimum width.** A `DeviceHintBar` that
+  grows (a debug-build F8 / F9 pair on the Career Dashboard) widens the
+  VBox it sits in, and a neighbouring column is pushed off the right edge with
+  no error. Screenshot every screen with the debug keys showing; put extra
+  dev hints on a bar of their own.
+- **A scroll area in a VBox needs `SIZE_EXPAND_FILL` and a small minimum
+  height**, with the hint bar added after it, or a long list pushes the hints
+  off the bottom (the Career Season Summary's seasons-so-far list at season 9).
+  A `ScrollContainer` that is a focus stop and handles `ui_up`/`ui_down` itself
+  (letting the press fall through at either end) is how a pad reaches it.
 - **`ConfigFile.get_value(section, key, null)` errors when the key is
   missing.** A null default means "required". Probe optional or
   new-version keys with `has_section_key()` first (career_profile.gd's
@@ -415,6 +436,17 @@ change should fit them.
   (`user://career_profile.cfg`, `settings.cfg`, under
   `%APPDATA%\Godot\app_userdata\Aussie Rules 2`). Back them up first, or
   set state in memory and open the screen directly instead.
+  For Career: `CareerFixtures.apply("season_promoted")` (scripts/dev/career_fixtures.gd)
+  builds a known career in memory with `CareerProfile.persist = false`, so
+  nothing is saved; `ui_tour.tscn -- --career=NAME --only=SCREEN` shoots a
+  Career screen in that state, and `career_check.tscn` runs the league,
+  promotion, retirement and league-stats checks the same way.
+  Footage of it: `scenes/dev/career_broll.tscn -- clip=menu|summary|create|state
+  out=<dir>` presses real input at the real screens (menu, CAREER and its
+  loading screen, Dashboard, Roster, Stats, Fixture, Edit Player, Pregame,
+  Summary, Retirement) under `--write-movie`, writes segments.json, and
+  `tools/encode_career_broll.py` cuts it into 1080p clips. It hides the
+  dev-key hint bars from the first frame; a new screen needs no extra work.
 - **A windowed capture gets the user's gamepad.** Godot reads joypads in
   an unfocused window, so a controller in use (the user playing their own
   build alongside) drives your capture too: rows moved, a stat nudged, and
@@ -524,7 +556,11 @@ change should fit them.
   FULL_SIDE reads the stick on the ground, not through the lens (up = far
   touchline, `_side_steer_yaw`), and a switch swing latches the frame once at
   its destination. `chase_camera_audit --mode=side` prints `SIDE_FRAME`;
-  `steer_probe` prints per-frame frame jumps.
+  `steer_probe` prints per-frame frame jumps. `steer_states_probe` (a check) walks the ball-up, kick aim, set shot
+  and goal-kick sweep with the stick held.
+  The switch swing and ruck framing ease on a damped spring (`_spring_view`), not
+  an exponential lerp, whose top speed is on frame one (a visible lurch).
+  `chase_camera_audit` prints `SHAKE` lines for own-frame lens spikes (`--seed=N`).
   Measure the chase camera with `scenes/dev/chase_camera_audit.tscn`.
 - Use `Ball.predicted_drop(height)` (drag, the landing shadow's model) for
   anything that picks players by where a kick comes down.
@@ -559,3 +595,11 @@ change should fit them.
 - **Judge a camera change on the frames it owns, and expect the matches to differ (2026-12-17).** The same seed gives a different all-AI match once the 3rd-person camera behaves differently, so whole-run shake numbers (swamped by restart glides and the ruck framing's swings) can't compare an old and a new automatic view. `chase_camera_audit` now prints CHASE_OWN (shake only on frames with no switch swing, glide or restart) and CHASE_TARGET (view against ball or goals, settle time after a target change, how far `steer_forward` followed the turn); run six seeds of 90 s (`--seed=N`, `--worst=N` lists the worst frames and the rig's state). A faster swing is lens acceleration by geometry (the lens orbits ~9 m out), so cap the swing's acceleration (`CAM_AUTO_TARGET_MAX_ACCEL`) rather than lowering the spring: that kept the shake p99 under ~100 with no overshoot. Zero the automatic swing's speed on any frame something else turns the view, or it resumes with speed banked from before a ruck.
 - **Match export (2026-12-22): `MatchRecorder` listens, `FullGame.match_event` reports FullGame's own decisions.** The recorder connects to PlayerController's signals before FullGame's own handlers (they flip the phase to STOPPAGE), samples bodies at 10 Hz of accumulated physics delta (a paused tree adds nothing), and writes JSON from a worker thread through a `.tmp` rename. `match_export_sim.tscn` plays a short all-AI match and exports it; `match_export_selftest.tscn` checks the file (ids, frame width, t, bounds, score counts, 12 m/s except around the game's own teleports). Gotcha: launched from the Claude desktop app, `DirAccess.make_dir*` through the `user://` junction fails with error 32 while the junction's real target path works, so both dev scenes write to `<project>/userdata/match_exports` (`MatchRecorder.export_dir`).
 - **The move stick's frame must never jump (3rd person, 2026-12-22).** `BroadcastCamera.steer_forward()` is what `HumanBrain` reads the stick against. It is held while the automatic swing turns the view with a steady stick; when the swing ended it used to snap to the camera (a 40-180 degree flip of the run direction). Now a modest gap eases at `CAM_STEER_CATCHUP_RATE`, a gap past `CAM_STEER_HOLD_ANGLE` is held, and switches, recentres, set shots and goal-kick sweeps resync (`_steer_resync`). Measure with `scenes/dev/steer_probe.tscn -- --stick=up|diag|right [--mode=side]`: `STEER_FRAME jumps>1.5deg` should be 0 outside a switch swing.
+- **Inverted faces are invisible in the game and visible in Blender (2026-12-23).** `player_kit.gdshader` is `cull_back`; Blender's Workbench render is not. Hair tufts wound the wrong way and a bmesh "flip the face patches" step that caught the back of the hair shell both read fine in Blender and showed the sky through the head in game. Judge head and hair changes with `build_compare` `head_*` shots, and `build_9thbuild_check.py` fails on back-of-head faces pointing inward.
+- **A get-up clip's lying point is the last frame the hips are within 4 cm of the floor (2026-12-23).** A clip that starts lying and then rolls (`getup_roll`) would have its roll skipped; list it in `PlayerAnimation.GETUP_FROM_START`. Check which clip every downed body plays with `getup_check.tscn`.
+- **Tighter ragdoll joint limits made the wrong-way bend worse (2026-12-23).** `ragdoll_joint_check.tscn` (tackle sweep + push ladder): the elbow went to -36 degrees at the -25 limit, -66 at -8; a spin guard and doubled Jolt steps did not help either. Treat the thresholds there as a regression line.
+- **Air steering is ballistic (2026-12-23).** The ground locomotion kept full authority off the ground (the backpedal/standstill branches set `_heading` to the stick every frame), so a player leaping for a mark could be redirected at will: the "running in the air, helicopter" playtest note. `_update_airborne_locomotion` keeps the horizontal speed and bends it only at `AIR_ACCELERATION` (`Tuning.AIR_BALLISTIC`, `air_steer_check`).
+- **A tackle from behind can never "hold" on closing speed alone (2026-12-23).** `TackleBalance` reads closing speed and squareness; from behind squareness is 0, so a Lunge needs about 8.4 m/s of closing speed, which a body a stride behind a runner never has. Playtest: "right next to the player and it still isn't successful". `PlayerController._wrap_assist` (human tacklers only, `TACKLE_WRAP_ASSIST_*`) scales the carrier's share down within arm's reach of a non-sprinting carrier; `tackle_adjacent_check` shows it (assist off: chase wraps all "broke").
+- **A dead ball coasts.** After a boundary call the ball goes `set_unplayable(true)` (the goal's pattern) instead of `lock_at`, so it keeps rolling for the pause; the restart repositions it (`OUT_OF_BOUNDS_BALL_COASTS`, `oob_coast_check`).
+- **The AI ruckman taps (`AIBrain.wants_hit_out`).** Before, only a human ever pressed a hit-out, so a ball-up was the human's alone (`ruck_ai_check`). AI passes shorter than `AI_KICK_MIN` are handballs, never kicks.
+

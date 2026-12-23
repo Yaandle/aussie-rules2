@@ -10,6 +10,7 @@ edit_mode = true
 [node name="CharacterBackdrop" parent="." instance=ExtResource("2_backdrop")]
 subject_screen_x = 0.833
 dress_field = 2
+follow_career_field = true
 
 [node name="Overlay" type="CanvasLayer" parent="."]
 

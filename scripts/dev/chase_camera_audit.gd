@@ -54,6 +54,8 @@ var _probe := PhysicsShapeQueryParameters3D.new()
 var _auto_full := 0
 var _auto_turning := 0
 ## CHASE_TARGET (see the header).
+## An own-frame lens acceleration worth naming (m/s^2): the p99 is ~80, the outlier ~3000.
+const SHAKE_ALARM := 600.0
 const NEAR := 6.0
 const CHANGE_DEG := 45.0
 const CHANGE_WINDOW := 0.3
@@ -82,6 +84,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seconds="):
 			_seconds = float(arg.get_slice("=", 1))
+		if arg.begins_with("--seed="):
+			seed(int(arg.get_slice("=", 1)))
 		if arg.begins_with("--worst="):
 			_worst = int(arg.get_slice("=", 1))
 		if arg.begins_with("--seed="):
@@ -170,6 +174,10 @@ func _report(dt: float) -> void:
 		accel.append(a)
 		if _own[i] and _own[i - 1] and _own[i - 2]:
 			own.append(a)
+			if a > SHAKE_ALARM:
+				print("SHAKE a=%.0f t=%.2f step=%.2f m (prev %.2f m), focus step %.2f m | %s | prev %s" % [a, 3.0 + i * dt,
+					(_pos[i] - _pos[i - 1]).length(), (_pos[i - 1] - _pos[i - 2]).length(),
+					(_focus[i] - _focus[i - 1]).length(), _state[i], _state[i - 1]])
 		worst.append([a, i])
 		var w1 := _fwd[i - 1].angle_to(_fwd[i]) / dt
 		var w0 := _fwd[i - 2].angle_to(_fwd[i - 1]) / dt

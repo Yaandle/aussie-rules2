@@ -237,15 +237,31 @@ Measured against the reference (`docs/review/9thbuild/cosmetic/`: `before_*` and
 | Boots: a plain slipper | a raised lace strip up the instep (grey `studs` slot) |
 | Forearms thin | thicker at the top of the forearm (`ARM` row 0.425) |
 
-Tried and backed out: thicker upper arms and deltoids (biceps and deltoid +4-6
-mm) put the idle's upper arm 18-21 mm into the lat in the game (arm_clearance:
-it was 3 mm) and start-stop 15 mm. Any bulk added to the upper arm needs
-`fix_9thbuild_arm_clearance.py` re-run from a fresh rig (`--force` on top of
-the old keys would add a second `BASE_LIFT_DEG`). Final in-game clearance with the kept
-changes (`arm_clearance.tscn` + `arm_clearance.py`): idle 4.3 mm, start-stop 1.7, weave 3.1,
-every other move 0 (before: 3, 3.5, 3, 0). Frame cost, `model_cost` stress x36: 4.08 ms
-frame / 3.54 ms GPU / 181 draws, the same as Build 8's 4.07 / 3.60 / 181 (the body gained 4
-triangles).
+## Cosmetic pass 2 (2026-12-22): upper arms and deltoids
+
+The reference's arms are the thing it does best (round deltoid, a full biceps and triceps,
+thick forearm). Pass 1 tried thicker upper arms on the old clips and backed out: the idle's
+upper arm went 18-21 mm into the lat in game. Pass 2 did it properly, from a fresh rig:
+
+* `ARM` rows 0-0.255 m: the deltoid dome 9.6-9.8 cm outer (was 9.0), rounder (squareness 2.0-2.1),
+  biceps 7.2 cm front (was 6.8), triceps and mid-arm +2-5 mm, biceps push 11 mm (was 9).
+  Inner radii unchanged (that is the side the lat is on).
+* The torso above the waist is 6% narrower: ribs .208, chest .211-.214, armpit .212, mid .207 half-widths
+  (was .219-.229). The reference's guernsey is 175 px wide at the chest against the old
+  model's 190, and the arms need the room: with fat arms and the old trunk, clearance flared the
+  idle's arms out to a 30 degree A-pose. `scripts/player/arm_guard.gd`'s trunk rings were
+  changed to match (they are copies of these rings).
+* Rebuilt from nothing (`build_9thbuild_rig.py --save`, `build_9thbuild_mesh.py --save`,
+  `fix_9thbuild_arm_clearance.py --save`, the check, `export_build.py`): the clips' upper-arm
+  keys are re-solved against the new arms. As a result `tackle_held`'s hand-in-hip case (142 mm
+  before) is 0 mm, `tackle_grab` 3.9, `kick` 2.4, `handball` 1.3; `mark_aggressive` still has
+  19.5 mm (the hands crossing in front of the face as the arms go up; CatchReach covers it in play).
+* In the game (`arm_clearance.tscn`): idle 5.1 mm on 12% of frames (the breathing layer; was 3),
+  start-stop 2.6, weave 1.6, every other move 0. Silhouette against the reference: front 0.804
+  (0.801), side 0.781 (0.779), back 0.813 (0.810).
+* `push_ladder_9thbuild` baseline rewritten: the same two falls and the same worst numbers; one
+  poke (`stand_front_400`) now loads the left upper arm first (97 deg) instead of the chest (70).
+* Frame cost, `model_cost` stress x36: 3.70 ms frame / 3.29 ms GPU / 181 draws (Build 8 4.07 / 3.60 / 181).
 
 Clip audit on Build 9 (`tools/blender/audit_8thbuild_motion.py` through a wrapper
 that points it at `B9_Body`, and `scenes/dev/anim_audit.tscn --model=9thbuild`):
@@ -259,21 +275,98 @@ Forearm off-axis (how far the forearm leaves the elbow's hinge plane): run 19
 degrees, `tackled` 21, `getup_face_down` 45 on its first frame; Build 8 has 29,
 16 and 21, so none of these is new.
 
-Still different from the reference, in order: the face is still patches (eyes,
-brow, mouth) on a 13-column head, so no lips, no eyelids; the deltoid is a
-boxier cap than the reference's round one (see the arm note above); hands are
-about right but small; the boots' shine in the game's kit is the shared shader's
-roughness 0.45 (a blue-white sheen on dark boots), the same on every build;
-there is a stipple of shadow acne on surfaces turned from the sun (guernsey side,
-calf) in `build_compare`'s lighting, which is the sun's bias settings, not the
-model.
+## Cosmetic pass 3 (2026-12-23): face, hands, deltoid, boots
+
+* **Face**: the single-triangle mouth is now two lip patches (upper with a cupid's bow, lower
+  fuller, mirrored) with a dark line between them, a lid crescent over each eye (the upper lid
+  covers the top of the white so the eye is not staring) and a thin lower lid, and two
+  nostrils under the nose. `head_surface_y` now interpolates the face's slope between rings, so a
+  detail sits on the surface along its whole height (the old nearest-vertex lookup buried the
+  lips at one end). The nose base is a little less shelf-like. These are still flat patches on
+  the 13-column head, not modelled lips: a real lip volume needs more head rows and columns,
+  and that is not done.
+* **Hands** +10%: palm 47/55/55 mm half-widths over 26/66/104 mm, fingers about 10% longer and
+  thicker, thumb 37/33/28 mm. They are the same hand bone, so no skinning change.
+* **Deltoid**: squareness 1.9 (was 2.0-2.1) on the top four `ARM` rows and the outer radius
+  +1-2 mm, so the top rounds off.
+* Rebuilt from the rig again, arm clearance re-solved; game clearance: idle 4.7 mm, weave 1.2,
+  start-stop 2.1, every other move 0. `build_9thbuild_check` passes. Silhouette IoU front
+  0.805, side 0.786, back 0.814 (the side figure includes the new hand). Frame cost,
+  `model_cost` stress x36: 3.67 ms frame / 3.28 ms GPU / 181 draws.
+* **Boots**: the shader's `kit_boot_rough` instance uniform is set to 0.8 for 8thbuild and
+  9thbuild only (`HumanoidRig.BOOT_MATTE_MODELS`); Builds 6-7 keep 0.45. The studs slot
+  (and Build 9's lace strip, which is in it) is now dark grey matte on every build: it was
+  0.32 at 0.5 roughness and read as a blue-white patch across the instep.
+* `push_ladder_9thbuild` baseline rewritten again: the same two falls and the same worst numbers,
+  one foot-contact observation inside a fall (`stand_right_400` `feet_down_min` 1 to 0).
+
+## Cosmetic pass 4 (2026-12-23): neck, legs, face softening, hair, collar
+
+Side by side with the reference (`docs/review/9thbuild/cosmetic/p4/sheet.png`):
+
+* **Neck and trapezius**: `neck_base` half-width .106 (was .101), `neck_mid` .091 (.084), the
+  shoulder line beside the neck 4-10 mm higher, trapezius push 16 mm (8) over a wider area.
+  The neck no longer reads as a stalk between the head and the shoulders.
+* **Legs**: vastus-medialis teardrop and the quad's outer sweep 14 mm (10 and 8), calves 14 and 12
+  mm (10 and 8), a small bulge on the inner knee, kneecap 15 mm and narrower (34 degrees round,
+  was 45) so it is a block on the knee and not a band across it.
+* **Face**: brow ridge and eye sockets about 30% shallower: at close range the old depth cast
+  a stripe across the face under the brow.
+* **Hair**: the front lifts 24 mm (was 14) and the tufts are 2-4 mm taller, closer to the
+  reference's swept-up crop.
+* **Collar and armhole binding** is now the guernsey's own colour (`BINDING_SLOT = "jersey"`):
+  the reference's trim is dark, and the red line read as a drawn-on outline.
+* Silhouette IoU against the reference: front 0.824 (0.805), side 0.788 (0.786), back 0.833 (0.814).
+  Game arm clearance: idle 0, weave 1.4 mm, every other move 0. `mark_aggressive` is 29.8 mm
+  after the re-solve (was 21): the hands pass the thicker neck on the way up. It is the same
+  case as before (CatchReach covers it in play) and it is the one number that got worse.
+
+Visual clip audit (`render_9thbuild_review.py` pose sheets and `build_compare` shots): get-up
+face up and face down, the knocked-back and tackled falls, `tackle_held`, `tackle_sling`,
+`smother_dive`, marks (safe, running, aggressive), hit-out, handball, kick, run and run-back
+show no collapsed shoulder, no limb through the body and no knee bending backwards.
+
+Still different from the reference, in order: lips and eyelids are patches, not volumes;
+there is a stipple of shadow acne on surfaces turned from the sun (guernsey side, calf) in
+`build_compare`'s lighting, which is the sun's bias settings, not the model.
+
+## Cosmetic pass 5 (2026-12-23): hair you cannot see through, neck inside the collar, get-ups
+
+* **See-through hair, two causes.** (1) All 120 tuft faces were wound inward, so the shader's
+  `cull_back` removed them (Blender's Workbench render shows back faces, which hid it).
+  (2) The generator's "flip the flat face patches" step also flipped every hair face below
+  z 2.07, which included the shell down the back of the head once it was extended to the nape:
+  in game the sky showed through the back and sides. It now flips only the front half
+  (`y < 0.02`). `build_9thbuild_check.py` has a `back_of_head` hard check (no face on the back
+  of the head may point into the skull) so this cannot come back silently.
+* **Hair shape**: the shell starts at the jaw row, the hairline is lower at the back and sides
+  (`HAIRLINE`), the quiff lift is 12 mm (was 24), and body faces above the hairline take the
+  hair slot, a dark scalp, so a gap in the shell shows hair colour and not skin.
+* **Neck and collar**: `neck_base` half-width .084 (was .106), `neck_mid` .077 (.091); the
+  collar opening is 12% wider (`COLLAR_X`) and 4% deeper at the back (`COLLAR_Y_BACK`). The
+  skin ring is inside the collar everywhere, front, side and back (`build_compare` shots
+  `head_*` and `neck_front`).
+* **Get-ups** (8thbuild.blend authors them, Build 9 copies them): `getup_face_down` is rebuilt
+  (prone hold, press-up with the hands planted, knees slide under, all fours, step through,
+  squat, stand; 1.8 s, was 1.1) and there is a new `getup_roll` (on the back, roll over through
+  the side onto the front, then the same get-up; 2.7 s). `PlayerRagdoll._begin_getup` plays
+  `getup_roll` for a back landing on a model that has it (Builds 8 and 9; the others keep
+  `getup_face_up`). `PlayerAnimation._getup_point` takes the lying point from the start for the
+  roll (`GETUP_FROM_START`): for the others it is the last frame the hips are within 4 cm of the
+  floor, which for a roll would skip the roll. `scripts/dev/getup_check.gd` runs the tackle
+  sweep and reports the clip chosen for every downed body.
+* **Joints**: `scripts/dev/ragdoll_joint_check.gd` (tackle sweep + push ladder). Build 9:
+  elbows bend back at most 36 degrees (limit 25), knees 19 (limit 10), feet point 77 (limit
+  45); worst overshoot 32 degrees. Tried and rejected: tighter limits (elbow went to -66), a
+  per-tick spin guard and positional correction (-54), doubled Jolt solver steps (no change).
+  Build 8 reaches -51 on the same sweep. Thresholds are a regression line, not a target.
 
 ## Not done, and known differences
 
 * Not the default model, and not seen in a match by the user yet
   (`docs/PLAYTEST_CHECKLIST.md`).
 * The head is ~7% narrower than the reference's and the neck reads a little
-  long from the front; the face is simple (flat eye and mouth patches).
+  long from the front; the face is simple (flat eye, lid and lip patches).
 * The clips are Build 8's on a refitted skeleton, with the upper arms
   re-keyed to clear the body (above). Hands reach and feet land where the
   bones put them; a clip whose contact depends on 6thbuild's limb lengths (a

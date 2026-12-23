@@ -1440,6 +1440,7 @@ func _show_match_end_screen() -> void:
 			"goals": MatchState.top_goalkickers(CareerMatchEndScreen.LEADERBOARD_SIZE),
 			"disposals": MatchState.top_disposals(CareerMatchEndScreen.LEADERBOARD_SIZE),
 			"player_stats": _home_player_stats(),
+			"opponent_stats": _away_player_stats(),
 		})
 		SceneWipe.change_scene("res://scenes/ui/career_match_end_screen.tscn")
 		return
@@ -1457,6 +1458,19 @@ func _home_player_stats() -> Dictionary:
 		for stat: String in MatchState.PLAYER_STATS:
 			row[stat] = MatchState.player_stat(player.roster_id, stat)
 		stats[int(CareerProfile.roster[i].get("id", i))] = row
+	return stats
+
+
+## The opposition's box score for the league stats, keyed by their roster slot
+## (their ids are "A<slot>", see _spawn_team): what they really did, so the
+## league's stats for your opponent that round aren't made up.
+func _away_player_stats() -> Dictionary:
+	var stats := {}
+	for i in _away_players.size():
+		var row := {}
+		for stat: String in MatchState.PLAYER_STATS:
+			row[stat] = MatchState.player_stat(_away_players[i].roster_id, stat)
+		stats[i] = row
 	return stats
 
 
@@ -1603,10 +1617,14 @@ func _trigger_out_on_the_full(pos: Vector3, kicking_team: Tuning.Team) -> void:
 	GameState.phase = GameState.Phase.STOPPAGE
 	_scoreboard.flash("OUT ON THE FULL", Tuning.OUT_OF_BOUNDS_PAUSE_DURATION)
 	AudioManager.play_whistle()
-	# Freeze the ball at the crossing spot immediately, same "settle before
-	# the pause, not after" shape every other stoppage in this file uses —
-	# otherwise it would keep sailing out over the fence for the whole pause.
-	_ball.lock_at(spot + Vector3.UP * 0.5)
+	# Dead from the crossing, but (Tuning.OUT_OF_BOUNDS_BALL_COASTS) let it finish
+	# its flight: playtest 2026-12-23, "the ball still won't roll out of bounds, it
+	# just freezes". Unplayable keeps it ungatherable and out of the boundary
+	# watch, as after a goal; the restart repositions it (_award_out_on_the_full).
+	if Tuning.OUT_OF_BOUNDS_BALL_COASTS:
+		_ball.set_unplayable(true)
+	else:
+		_ball.lock_at(spot + Vector3.UP * 0.5)
 	_start_pause(Tuning.OUT_OF_BOUNDS_PAUSE_DURATION,
 		_award_out_on_the_full.bind(spot, defenders))
 
@@ -1640,7 +1658,12 @@ func _trigger_out_of_bounds(pos: Vector3) -> void:
 	# it stops the ball rolling on into the fence, and stops anyone
 	# collecting it out of bounds while play is dead. Rests on the turf
 	# rather than hovering just inside the line.
-	_rest_ball_at(throw_in_point)
+	if Tuning.OUT_OF_BOUNDS_BALL_COASTS:
+		# Keeps rolling under its own physics for the pause (ungatherable);
+		# the throw-in's ruck contest puts it back at the line.
+		_ball.set_unplayable(true)
+	else:
+		_rest_ball_at(throw_in_point)
 	match_event.emit(&"stoppage", {"kind": &"out_of_bounds"})
 	MatchState.clock_running = false
 	GameState.phase = GameState.Phase.STOPPAGE

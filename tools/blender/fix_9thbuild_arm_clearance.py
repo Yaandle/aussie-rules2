@@ -97,7 +97,7 @@ CLIPS = ["idle", "walk", "jog_fwd", "run_fwd", "run_back", "strafe_l", "strafe_r
 	"run_back_r", "run_fwd_l", "run_fwd_r", "tackle_grab", "tackle_held", "tackle_takedown", "tackled",
 	"mark_safe", "mark_running", "mark_aggressive", "mark_safe_miss", "mark_running_miss", "kick",
 	"handball", "bounce", "hit_out", "knocked_back", "smothered", "smother_dive", "tackle_sling", "carry",
-	"getup_face_down", "getup_face_up"]
+	"getup_face_down", "getup_face_up", "getup_roll"]
 
 
 class Body:

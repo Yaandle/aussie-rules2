@@ -13,6 +13,10 @@ extends Control
 ##   godot --path . res://scenes/dev/ui_tour.tscn -- --out=C:/tmp/tour --only=main_menu,settings_screen
 ##   godot --path . res://scenes/dev/ui_tour.tscn -- --out=C:/tmp/tour --only=settings_screen --press=ui_down:10
 ##
+## --career=new|mid|season_promoted|season_stay|country9|retired builds that Career
+## state in memory first (scripts/dev/career_fixtures.gd), so the Career screens
+## can be shot in every state without the real save: nothing is written.
+##
 ## --press=action:count[,action:count] sends those input actions to every screen
 ## it shows before the picture (down ten rows to see the bottom of a long list).
 ## Never press ui_accept on a screen that saves or leaves when it is accepted.
@@ -53,6 +57,12 @@ func _ready() -> void:
 			"matchups": AIBrain.flow_matchups = kv[1] != "0"
 			"top": _top = kv[1] != "0"
 			"seed": seed(int(kv[1]))
+			"career":
+				# A known Career state (CareerFixtures.SCENARIOS), built in memory:
+				# the real save is never read back or written.
+				if not CareerFixtures.apply(kv[1]):
+					push_error("ui_tour: unknown --career=%s (try %s)" % [
+						kv[1], ", ".join(CareerFixtures.SCENARIOS)])
 	if _out == "":
 		push_error("ui_tour: pass --out=<directory>")
 		get_tree().quit(1)

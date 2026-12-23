@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/getup_check.gd" id="1_check"]
+
+; Dev-only headless check of which get-up clip the tackle sweep plays.
+
+[node name="GetupCheck" type="Node"]
+script = ExtResource("1_check")

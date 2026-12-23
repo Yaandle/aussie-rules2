@@ -1152,6 +1152,19 @@ func joint_report() -> Dictionary:
 	return worst
 
 
+## Every joint's reading right now: [{"bone", "hinge" (bool), "over", "angle"}, ...]
+## (the same numbers as joint_report(), for all joints at once). A hinge's angle
+## is the signed bend, negative = backwards (ragdoll_joint_check.gd tracks the
+## extremes over a run).
+func joint_readings() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for j: Dictionary in _joints:
+		var reading := _joint_reading(j)
+		reading["hinge"] = j.kind == Joint.HINGE
+		out.append(reading)
+	return out
+
+
 ## Translucent copies of every collision shape, parented to each body so they
 ## ride along. Returned so the caller can toggle them; built once.
 func build_debug_meshes() -> Array[MeshInstance3D]:

@@ -9,38 +9,48 @@ extends Node
 ## script/scene: the draft here binds to CareerProfile instead of
 ## CharacterProfile.
 ##
-## docs/CAREER_AUDIT.md Phase 6 (playtest brief): the card asks only for
-## NAME, POSITION, NUMBER and FOOT — no attribute rows, because attributes
-## are earned now — then a divider and CAREER SETTINGS: DIFFICULTY, Easy
-## or Hard, which sets where every attribute starts (CareerProfile.
-## start_level(): one square on Easy, none on Hard) and is fixed for the
-## career. HEIGHT follows POSITION (CareerProfile.height_for_role()), so the
-## preview resizes as you pick one.
+## 2026-12-23 pass ("the normal character screen in the main menu looks
+## slightly better: better icons, slightly better spacing"): this card now
+## has that screen's own anatomy instead of a cousin of it. A tab strip under
+## the title (PLAYER, then ATTRIBUTES when editing, then APPEARANCE; Tab / Y or
+## a click moves between them) replaces the CUSTOMISE PLAYER button that
+## floated on the turf, and the rows are the main screen's StatRows at its
+## spacing, with a rule over the footer button and the same hint strip under
+## the card. Rows have icons of their own (NAME a figure, POSITION the pitch,
+## NUMBER a guernsey, KICKING FOOT a boot, DIFFICULTY rising bars) where
+## POSITION, NUMBER and DIFFICULTY used to share one sliders glyph, and the
+## attribute bars show the league's cap (squares past it are dots).
 ##
-## CUSTOMISE PLAYER floats under the player, as CUSTOMISE does on the
-## CHARACTER screen (C): Y / Tab or a click swaps the card's rows for that
-## screen's own CUSTOMISE_ROWS (model and kit colours, from its SWATCHES)
-## and eases the camera in; B or the button again comes back. The kit is
-## Career's own (CareerProfile's colour fields), which TeamKit already uses
-## in Career matches.
+## docs/CAREER_AUDIT.md Phase 6 (playtest brief): the PLAYER tab asks only for
+## NAME, POSITION, NUMBER and KICKING FOOT — no attribute rows, because
+## attributes are earned now — then, when creating, DIFFICULTY, Easy or Hard,
+## which sets where every attribute starts (CareerProfile.start_level(): one
+## square on Easy, none on Hard) and is fixed for the career. HEIGHT follows
+## POSITION (CareerProfile.height_for_role()), so the preview resizes as you
+## pick one.
 ##
-## The player stands in the middle of the right third of the screen on
-## Field 2, the bush oval (CharacterBackdrop.subject_screen_x and
-## dress_field = 2, set on this scene's backdrop instance).
+## The APPEARANCE tab swaps in that screen's own CUSTOMISE_ROWS (model and kit
+## colours, from its SWATCHES) and eases the camera in; leaving it eases back.
+## The kit is Career's own (CareerProfile's colour fields), which TeamKit
+## already uses in Career matches.
+##
+## The player stands in the middle of the right third of the screen
+## (CharacterBackdrop.subject_screen_x). Creating, that is Field 2, the bush
+## oval; editing, it's the ground of the league you're in
+## (CharacterBackdrop.follow_career_field).
 ##
 ## CONFIRM writes the draft to CareerProfile and calls its start_career()
 ## (start levels, an 18-player roster with this character spliced into
-## their POSITION's slot, a 12-round season, persisted), then launches the
-## Career Dashboard.
+## their POSITION's slot, a season, persisted), then launches the Career
+## Dashboard.
 ##
 ## `edit_mode` (Phase 7) makes this the Dashboard's EDIT YOUR PLAYER page —
 ## the same script on a second scene, so the two can't drift apart. Same
-## rows and Customise; the CAREER SETTINGS block becomes ATTRIBUTES: the
-## four trainable attributes as bars, where → spends one of
-## CareerProfile.upgrades_available on a square (up to attribute_cap() for
-## the league) and ← takes back only a square added on this visit.
-## Difficulty is fixed once a career starts, so it's in the subtitle, read
-## only. SAVE commits: a new POSITION moves your roster entry
+## tabs, plus ATTRIBUTES: the five trainable attributes as bars, where →
+## spends one of CareerProfile.upgrades_available on a square (up to
+## attribute_cap() for the league) and ← takes back only a square added on
+## this visit. Difficulty is fixed once a career starts, so it's in the
+## subtitle, read only. SAVE commits: a new POSITION moves your roster entry
 ## (CareerProfile.set_position(), which is also where HEIGHT re-sets), a new
 ## NUMBER swaps with whoever wore it (set_number()). Leaving without SAVE
 ## drops the draft. This page replaces the pregame screen's YOUR POSITION.
@@ -48,65 +58,63 @@ extends Node
 ## `kind` picks how _nudge()/_activate()/_row_value_text() treat the row:
 ## "text" (NAME, edited via a hidden LineEdit — see _build_name_edit),
 ## "role" (cycles TeamFormation.Role), "int" (NUMBER, ±1 clamped 1..99),
-## "foot" (two-value LEFT/RIGHT toggle). The Customise panel's rows are
+## "foot" (two-value LEFT/RIGHT toggle), "difficulty" (EASY/HARD), "attr" (a
+## level, spent with upgrades). The APPEARANCE rows are
 ## CharacterScreen.CUSTOMISE_ROWS ("model" and "swatch" kinds).
 const ATTRIBUTE_ROWS := [
-	{"key": "speed", "icon": &"speed", "name": "SPEED", "format": "%.2f m/s"},
-	{"key": "kick_power", "icon": &"kick", "name": "KICKING POWER", "format": "%.2fx"},
-	{"key": "kick_accuracy", "icon": &"accuracy", "name": "KICKING ACCURACY", "format": "%.0f%%"},
-	{"key": "agility", "icon": &"agility", "name": "AGILITY", "format": "%.2fx"},
-	{"key": "jump", "icon": &"jump", "name": "JUMPING", "format": "%.2fx"},
+	{"key": "speed", "icon": &"speed", "name": "SPEED", "kind": "attr", "format": "%.2f m/s"},
+	{"key": "jump", "icon": &"jump", "name": "JUMPING", "kind": "attr", "format": "%.2fx"},
+	{"key": "kick_power", "icon": &"kick", "name": "KICKING POWER", "kind": "attr", "format": "%.2fx"},
+	{"key": "kick_accuracy", "icon": &"accuracy", "name": "KICKING ACCURACY", "kind": "attr",
+		"format": "%.0f%%"},
+	{"key": "agility", "icon": &"agility", "name": "AGILITY", "kind": "attr", "format": "%.2fx"},
 ]
 
-const CAREER_ROWS := [
+const PLAYER_ROWS := [
 	{"key": "player_name", "icon": &"figure", "name": "NAME", "kind": "text", "bar": false},
-	{"key": "position", "icon": &"gear", "name": "POSITION", "kind": "role", "bar": false},
-	{"key": "number", "icon": &"gear", "name": "NUMBER", "kind": "int", "bar": false},
-	{"key": "foot", "icon": &"foot", "name": "FOOT", "kind": "foot", "bar": false},
+	{"key": "position", "icon": &"pitch", "name": "POSITION", "kind": "role", "bar": false},
+	{"key": "number", "icon": &"jersey", "name": "NUMBER", "kind": "int", "bar": false},
+	{"key": "foot", "icon": &"foot", "name": "KICKING FOOT", "kind": "foot", "bar": false},
 ]
+const DIFFICULTY_ROW := {"key": "difficulty", "icon": &"bars", "name": "DIFFICULTY",
+	"kind": "difficulty", "bar": false}
+
+enum Tab { PLAYER, ATTRIBUTES, APPEARANCE }
+const TAB_NAMES := {Tab.PLAYER: "PLAYER", Tab.ATTRIBUTES: "ATTRIBUTES", Tab.APPEARANCE: "APPEARANCE"}
 
 const TITLE := "CREATE YOUR PLAYER"
 const EDIT_TITLE := "EDIT YOUR PLAYER"
-const SUBTITLE := "JUNIORS U18s CAREER"
 const ACTION_TEXT := "CONFIRM — START CAREER"
 const EDIT_ACTION_TEXT := "SAVE — BACK TO DASHBOARD"
-const SETTINGS_TITLE := "CAREER SETTINGS"
-const CUSTOMISE_TEXT := "CUSTOMISE PLAYER"
-const BACK_TEXT := "BACK"
 const DEFAULT_NAME := "PLAYER"
 const NAME_MAX_LENGTH := 20
 
-# ── Left column geometry, in design-resolution px (1280x720) ─────────
-# Same derivation as character_screen.gd's own CARD_* consts: four rows,
-# then the CAREER SETTINGS block, then the button.
-const LEFT_MARGIN := 58.0
-const HEADER_TOP := 62.0
-const STAT_TOP := 160.0
-const ROW_SEPARATION := 8
-const ROW_PITCH := StatRow.HEIGHT + ROW_SEPARATION
-## Edit mode has a row more under the identity rows than there is room for
-## at STAT_TOP: JUMPING joined the four attributes, and the SAVE button was
-## left where the fourth one ended, on top of it. The rows start higher
-## there (the header leaves the room) so the button, the card and the hint
-## bar below it still clear the bottom of the 720 design height.
-const EDIT_STAT_TOP := 140.0
-## What the ATTRIBUTES block spends above its first row (the rule, the
-## heading and their gaps), and the whole height of the CAREER SETTINGS block
-## (rule, heading, DIFFICULTY row, caption) in the create page.
-const ATTRIBUTES_HEAD := 32.0
-const SETTINGS_HEIGHT := 140.0
-
+# ── Geometry, in design-resolution px (1280x720) ─────────────────────
+# The main CHARACTER screen's own numbers (character_screen.gd), with the
+# subtitle line this card carries added to the header.
+const CARD_LEFT := 40.0
+const CARD_TOP := 40.0
 const CARD_PAD := 24.0
-const CARD_LEFT := LEFT_MARGIN - CARD_PAD
-const CARD_TOP := HEADER_TOP - CARD_PAD
-## Includes the selected row's right-hand nudge arrow, which StatRow
-## draws past its own WIDTH (ARROW_RIGHT_X) — without it the arrow sat on
-## the card's 4px border.
+const TAB_TOP := 104.0           ## card-relative, under the title, its rule and the subtitle
+const TAB_HEIGHT := 30.0
+const TAB_PAD_X := 14.0
+const TAB_GAP := 6.0
+const STAT_TOP := TAB_TOP + TAB_HEIGHT + 16.0   ## card-relative
+const ROW_SEPARATION := 6
+## The longest list is APPEARANCE's six rows; every tab keeps that many slots
+## so the card doesn't change height as you move between them.
+const ROW_SLOTS := 6
+const CAPTION_HEIGHT := 40.0
+const CAPTION_GAP := 10.0
+const BUTTON_GAP := 18.0         ## caption to the rule, and the rule to the button
+const CAPTION_TOP := STAT_TOP + ROW_SLOTS * StatRow.HEIGHT + (ROW_SLOTS - 1) * ROW_SEPARATION + CAPTION_GAP
+const BUTTON_TOP := CAPTION_TOP + CAPTION_HEIGHT + BUTTON_GAP
 const CARD_WIDTH := StatRow.WIDTH + StatRow.ARROW_GAP + StatRow.ARROW_SIZE + CARD_PAD * 2.0
+const CARD_HEIGHT := BUTTON_TOP + ActionButton.HEIGHT + CARD_PAD
 
-## Under the player: the middle of the right third (the backdrop's
-## subject_screen_x), low enough to clear the Customise zoom's shoes.
-const CUSTOMISE_CENTRE := Vector2(1280.0 * 0.833, 664.0)
+## The hint strip under the card, clear of its hard shadow.
+const HINTS_TOP := CARD_TOP + CARD_HEIGHT + RetroWindow.SHADOW_OFFSET.y + 12.0
+const HINTS_PAD := Vector2(12.0, 6.0)
 
 
 ## The Edit Player page (see the header). Set on that scene's root.
@@ -117,26 +125,26 @@ const CUSTOMISE_CENTRE := Vector2(1280.0 * 0.833, 664.0)
 
 var _draft := {}
 var _model_ids: Array[String] = ["procedural"]
-var _rows: Array[StatRow] = []   ## pool, sized for the longer of the two row lists
-var _settings_block: Control
-var _difficulty_row: StatRow
-var _difficulty_caption: Label
-var _attribute_rows: Array[StatRow] = []
-var _attribute_heading: Label
+var _rows: Array[StatRow] = []   ## pool, ROW_SLOTS long
+var _tab_panels: Array[Panel] = []
+var _tabs: Array[int] = []       ## Tab values on show, in order
+var _tab := Tab.PLAYER
+var _caption: Label
 var _base_levels := {}   ## levels on arrival — ← can't go below these
 var _upgrades_left := 0
 var _play: ActionButton
-var _customise_button: ActionButton
 var _hints: DeviceHintBar
+var _hint_strip: Control
 var _name_edit: LineEdit
 var _selected := 0
-var _customising := false
 var _busy := false   ## true while a wipe is in flight — input is inert
 var _editing_name := false   ## true while _name_edit holds keyboard focus
 
 
 func _ready() -> void:
 	_model_ids.append_array(HumanoidRig.CHARACTER_MODELS.keys())
+	_tabs.assign([Tab.PLAYER, Tab.ATTRIBUTES, Tab.APPEARANCE] if edit_mode
+		else [Tab.PLAYER, Tab.APPEARANCE])
 	_draft = {
 		"player_name": CareerProfile.player_name,
 		"position": int(CareerProfile.position),
@@ -174,10 +182,12 @@ func _sync_backdrop_height() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _busy or _editing_name:
 		return
-	if _is_customise_press(event):
-		_toggle_customise()
-	elif _customising and event.is_action_pressed(&"decline"):
-		_toggle_customise()
+	if _is_tab_press(event):
+		_set_tab(_tabs[(_tabs.find(_tab) + 1) % _tabs.size()])
+	elif _tab != Tab.PLAYER and event.is_action_pressed(&"decline"):
+		# B inside ATTRIBUTES / APPEARANCE steps back to PLAYER rather than
+		# leaving the screen (the main screen's Customise panel does the same).
+		_set_tab(Tab.PLAYER)
 	elif event.is_action_pressed(&"move_forward") or event.is_action_pressed(&"ui_up"):
 		_move(-1)
 	elif event.is_action_pressed(&"move_back") or event.is_action_pressed(&"ui_down"):
@@ -193,9 +203,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_exit_to_menu()
 
 
-## Y on a pad, Tab on a keyboard — the CHARACTER screen's own Customise
-## keys, read raw for the same reason it gives (character_screen.gd).
-func _is_customise_press(event: InputEvent) -> bool:
+## Y on a pad, Tab on a keyboard — the CHARACTER screen's own tab keys, read
+## raw for the same reason it gives (character_screen.gd).
+func _is_tab_press(event: InputEvent) -> bool:
 	if event is InputEventJoypadButton:
 		return event.is_pressed() and (event as InputEventJoypadButton).button_index == JOY_BUTTON_Y
 	if event is InputEventKey:
@@ -207,24 +217,19 @@ func _is_customise_press(event: InputEvent) -> bool:
 # ── Cursor ───────────────────────────────────────────────────────────
 
 func _active_rows() -> Array:
-	return CharacterScreen.CUSTOMISE_ROWS if _customising else CAREER_ROWS
-
-
-## The DIFFICULTY row's place in the cursor order, -1 while customising
-## (the CAREER SETTINGS block is hidden then) or editing (it's fixed).
-func _difficulty_index() -> int:
-	return -1 if _customising or edit_mode else CAREER_ROWS.size()
-
-
-## Where the ATTRIBUTES rows start in the cursor order, -1 unless editing.
-func _attributes_index() -> int:
-	return CAREER_ROWS.size() if edit_mode and not _customising else -1
+	match _tab:
+		Tab.ATTRIBUTES:
+			return ATTRIBUTE_ROWS
+		Tab.APPEARANCE:
+			return CharacterScreen.CUSTOMISE_ROWS
+	var rows: Array = PLAYER_ROWS.duplicate()
+	if not edit_mode:
+		rows.append(DIFFICULTY_ROW)
+	return rows
 
 
 func _confirm_index() -> int:
-	if _customising:
-		return _active_rows().size()
-	return CAREER_ROWS.size() + (ATTRIBUTE_ROWS.size() if edit_mode else 1)
+	return _active_rows().size()
 
 
 func _row_count() -> int:
@@ -237,20 +242,17 @@ func _move(step: int) -> void:
 
 
 func _nudge(direction: int) -> void:
-	var attribute := _selected - _attributes_index()
-	if _attributes_index() >= 0 and attribute >= 0 and attribute < ATTRIBUTE_ROWS.size():
-		_spend(String(ATTRIBUTE_ROWS[attribute]["key"]), direction)
-		return
-	if _selected == _difficulty_index():
-		_draft["difficulty"] = CareerProfile.DIFFICULTY_HARD \
-			if _draft["difficulty"] == CareerProfile.DIFFICULTY_EASY else CareerProfile.DIFFICULTY_EASY
-		_refresh()
-		return
 	var rows := _active_rows()
 	if _selected >= rows.size():
 		return
 	var row: Dictionary = rows[_selected]
 	match row.get("kind", ""):
+		"attr":
+			_spend(String(row["key"]), direction)
+			return
+		"difficulty":
+			_draft["difficulty"] = CareerProfile.DIFFICULTY_HARD \
+				if _draft["difficulty"] == CareerProfile.DIFFICULTY_EASY else CareerProfile.DIFFICULTY_EASY
 		"role":
 			var count: int = TeamFormation.Role.size()
 			_draft["position"] = (_draft["position"] + direction + count) % count
@@ -293,35 +295,84 @@ func _activate() -> void:
 		_name_edit.grab_focus()
 
 
-# ── Customise ────────────────────────────────────────────────────────
+# ── Tabs ─────────────────────────────────────────────────────────────
 
-func _toggle_customise() -> void:
-	_customising = not _customising
-	_customise_button.set_text(BACK_TEXT if _customising else CUSTOMISE_TEXT)
-	_customise_button.set_icon(&"arrow_right" if _customising else &"gear")
-	if _customising:
+func _set_tab(tab: int) -> void:
+	if tab == _tab:
+		return
+	var was_appearance := _tab == Tab.APPEARANCE
+	_tab = tab as Tab
+	if _tab == Tab.APPEARANCE:
 		_backdrop.zoom_in()
-	else:
+	elif was_appearance:
 		_backdrop.zoom_out()
 	_selected = 0
+	_style_tabs()
 	_apply_row_mode()
 	_refresh()
 
 
+## Two or three chips under the title: the active one solid ink with
+## parchment text, the others a hairline outline with muted text. Panels, not
+## Buttons, for the reason ActionButton gives: the row cursor owns "current".
+func _build_tabs(card_panel: Panel) -> void:
+	var x := CARD_PAD
+	for tab: int in _tabs:
+		var chip := Panel.new()
+		chip.mouse_filter = Control.MOUSE_FILTER_STOP
+		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var label := UIStyle.label(String(TAB_NAMES[tab]), UIStyle.SIZE_LABEL, UIStyle.TEXT_PRIMARY,
+			UIStyle.WEIGHT_BOLD, UIStyle.TRACK_LABEL)
+		label.name = "Label"
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(label)
+		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var width := label.get_minimum_size().x + TAB_PAD_X * 2.0
+		chip.position = Vector2(x, TAB_TOP)
+		chip.size = Vector2(width, TAB_HEIGHT)
+		chip.gui_input.connect(_on_tab_gui_input.bind(tab))
+		card_panel.add_child(chip)
+		_tab_panels.append(chip)
+		x += width + TAB_GAP
+	_style_tabs()
+
+
+func _style_tabs() -> void:
+	for i in _tab_panels.size():
+		var active := _tabs[i] == _tab
+		var style := StyleBoxFlat.new()
+		style.bg_color = UIStyle.TEXT_PRIMARY if active else Color(RetroWindow.PANEL, 0.0)
+		style.border_color = UIStyle.TEXT_PRIMARY if active else Color(UIStyle.TEXT_PRIMARY, 0.35)
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(RetroWindow.RADIUS)
+		_tab_panels[i].add_theme_stylebox_override(&"panel", style)
+		(_tab_panels[i].get_node("Label") as Label).add_theme_color_override(&"font_color",
+			RetroWindow.PANEL if active else UIStyle.TEXT_MUTED)
+
+
+func _on_tab_gui_input(event: InputEvent, tab: int) -> void:
+	if _busy or _editing_name:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_set_tab(tab)
+
+
 ## The shared StatRow pool shows whichever list is active and hides the
-## rest; the CAREER SETTINGS block only shows outside Customise.
+## rest. NAME is edited via Enter (grabs _name_edit), not A/D, so it's the
+## one row without the left/right arrow cue.
 func _apply_row_mode() -> void:
 	var rows := _active_rows()
 	for i in _rows.size():
 		_rows[i].visible = i < rows.size()
 		if i < rows.size():
 			var entry: Dictionary = rows[i]
-			# NAME is edited via Enter (grabs _name_edit), not A/D, so it's the
-			# one row without the left/right arrow cue.
 			_rows[i].configure(entry["icon"], entry["name"], false, entry.get("bar", true),
 				entry.get("kind", "") != "text")
-	_settings_block.visible = not _customising
 
+
+# ── Customise ────────────────────────────────────────────────────────
 
 func _cycle_model(direction: int) -> void:
 	var idx := _model_ids.find(_draft["model_id"])
@@ -420,43 +471,23 @@ func _write_kit() -> void:
 
 
 ## Back to the Dashboard when a career is already in progress (you came
-## here from its New Career, and backing out keeps that career), else the
-## main menu.
+## here from its New Career, and backing out keeps that career), to the
+## retirement screen when it's over, else the main menu.
 func _exit_to_menu() -> void:
 	if _busy:
 		return
 	_busy = true
-	SceneWipe.change_scene("res://scenes/ui/career_dashboard_screen.tscn" if CareerProfile.has_career()
-		else "res://scenes/ui/main_menu.tscn")
+	var scene := "res://scenes/ui/main_menu.tscn"
+	if CareerProfile.has_career():
+		scene = "res://scenes/ui/career_retirement_screen.tscn" if CareerProfile.retired \
+			else "res://scenes/ui/career_dashboard_screen.tscn"
+	SceneWipe.change_scene(scene)
 
 
 # ── Build ────────────────────────────────────────────────────────────
 
-func _stat_top() -> float:
-	return EDIT_STAT_TOP if edit_mode else STAT_TOP
-
-
-## Where the block under the four identity rows starts: CAREER SETTINGS when
-## creating, the ATTRIBUTES heading when editing.
-func _settings_top() -> float:
-	return _stat_top() + ROW_PITCH * 4.0 + 8.0
-
-
-## The action button sits under the block: one pitch per attribute row in
-## edit mode (it counted four, and ATTRIBUTE_ROWS has five), the settings
-## block's own height when creating.
-func _button_top() -> float:
-	if edit_mode:
-		return _settings_top() + ATTRIBUTES_HEAD + ROW_PITCH * ATTRIBUTE_ROWS.size()
-	return _settings_top() + SETTINGS_HEIGHT
-
-
-func _card_height() -> float:
-	return _button_top() + ActionButton.HEIGHT - CARD_TOP + CARD_PAD
-
-
 func _build() -> void:
-	var card_panel := RetroWindow.shell(_ui, Vector2(CARD_WIDTH, _card_height()))
+	var card_panel := RetroWindow.shell(_ui, Vector2(CARD_WIDTH, CARD_HEIGHT))
 	(card_panel.get_parent() as Control).position = Vector2(CARD_LEFT, CARD_TOP)
 
 	var header := VBoxContainer.new()
@@ -476,62 +507,45 @@ func _build() -> void:
 		UIStyle.WEIGHT_REGULAR, UIStyle.TRACK_SUBTITLE))
 	card_panel.add_child(header)
 
+	_build_tabs(card_panel)
+
 	var list := VBoxContainer.new()
-	list.position = Vector2(CARD_PAD, _stat_top() - CARD_TOP)
+	list.position = Vector2(CARD_PAD, STAT_TOP)
 	list.add_theme_constant_override(&"separation", ROW_SEPARATION)
 	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card_panel.add_child(list)
-	for i in maxi(CAREER_ROWS.size(), CharacterScreen.CUSTOMISE_ROWS.size()):
+	for _i in ROW_SLOTS:
 		var row := StatRow.new()
 		list.add_child(row)
 		_rows.append(row)
 
-	if edit_mode:
-		_build_attributes_block(card_panel)
-	else:
-		_build_settings_block(card_panel)
+	# One line under the rows saying what the cursor's row (or the tab) means:
+	# the difficulty's terms, how many upgrades are left, what a position
+	# change does. Two lines of room, so it never moves the footer.
+	_caption = UIStyle.label("", UIStyle.SIZE_SUBTITLE, UIStyle.TEXT_MUTED,
+		UIStyle.WEIGHT_REGULAR, 0)
+	_caption.position = Vector2(CARD_PAD, CAPTION_TOP)
+	_caption.size = Vector2(StatRow.WIDTH, CAPTION_HEIGHT)
+	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_panel.add_child(_caption)
+
+	# A hairline over the footer, so the button reads as the card's action
+	# rather than one more row.
+	var rule := ColorRect.new()
+	rule.color = Color(UIStyle.TEXT_PRIMARY, 0.18)
+	rule.position = Vector2(CARD_PAD, BUTTON_TOP - BUTTON_GAP * 0.5 - 1.0)
+	rule.size = Vector2(CARD_WIDTH - CARD_PAD * 2.0, 2.0)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_panel.add_child(rule)
 
 	_play = ActionButton.new(EDIT_ACTION_TEXT if edit_mode else ACTION_TEXT)
 	_play.mouse_filter = Control.MOUSE_FILTER_STOP
 	_play.gui_input.connect(_on_play_gui_input)
-	_play.position = Vector2(CARD_PAD, _button_top() - CARD_TOP)
+	_play.position = Vector2(CARD_PAD, BUTTON_TOP)
 	card_panel.add_child(_play)
 
-	_customise_button = ActionButton.new(CUSTOMISE_TEXT)
-	_customise_button.set_icon(&"gear")
-	_customise_button.mouse_filter = Control.MOUSE_FILTER_STOP
-	_customise_button.gui_input.connect(func(event: InputEvent) -> void:
-		if not _busy and event is InputEventMouseButton and event.pressed \
-				and event.button_index == MOUSE_BUTTON_LEFT:
-			_toggle_customise())
-	# Centred under the player once it knows its own width (ActionButton
-	# sizes itself to its label after layout).
-	_customise_button.resized.connect(func() -> void:
-		_customise_button.position = CUSTOMISE_CENTRE - Vector2(_customise_button.size.x * 0.5, 0.0))
-	_customise_button.position = CUSTOMISE_CENTRE
-	_ui.add_child(_customise_button)
-
-	_hints = DeviceHintBar.new()
-	_hints.position = Vector2(LEFT_MARGIN,
-		CARD_TOP + _card_height() + RetroWindow.SHADOW_OFFSET.y + 6.0)
-	_ui.add_child(_hints)
-	_hints.set_hint_sets({
-		InputManager.Device.KEYBOARD: [
-			{"keys": "W / S", "label": "Select"},
-			{"keys": "A / D", "label": "Adjust"},
-			{"keys": "Enter", "label": "Edit / Confirm"},
-			{"keys": "Tab", "label": "Customise"},
-			{"keys": "Esc", "label": "Back"},
-		],
-		InputManager.Device.GAMEPAD: [
-			{"keys": "D-Pad ↕", "label": "Select"},
-			{"keys": "D-Pad ↔", "label": "Adjust"},
-			{"keys": "A", "label": "Confirm"},
-			{"keys": "Y", "label": "Customise"},
-			{"keys": "B", "label": "Back"},
-		],
-	})
-
+	_build_hints()
 	_build_name_edit()
 
 
@@ -542,57 +556,48 @@ func _title() -> String:
 ## Edit mode shows the career's fixed difficulty here.
 func _subtitle() -> String:
 	if not edit_mode:
-		return SUBTITLE
+		return "NEW CAREER · STARTS IN %s" % CareerSeason.league_name(0)
 	return "%s CAREER · %s · SEASON %d" % [CareerProfile.DIFFICULTY_NAMES[CareerProfile.difficulty],
 		CareerSeason.league_name(CareerProfile.league_index), CareerProfile.season_index + 1]
 
 
-## A rule across the card, "CAREER SETTINGS", the DIFFICULTY row and a line
-## saying what the choice means.
-func _build_settings_block(card_panel: Control) -> void:
-	_settings_block = VBoxContainer.new()
-	_settings_block.position = Vector2(CARD_PAD, _settings_top() - CARD_TOP)
-	_settings_block.add_theme_constant_override(&"separation", 8)
-	_settings_block.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card_panel.add_child(_settings_block)
+## The control legend under the card (character_screen.gd's own: no strip
+## behind it, the key chips stand on the field, the labels take the border
+## colour to read on grass).
+func _build_hints() -> void:
+	_hint_strip = Control.new()
+	_hint_strip.position = Vector2(CARD_LEFT, HINTS_TOP)
+	_hint_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_hint_strip)
 
-	var rule := ColorRect.new()
-	rule.color = Color(RetroWindow.BORDER, 0.35)
-	rule.custom_minimum_size = Vector2(StatRow.WIDTH, 2.0)
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_settings_block.add_child(rule)
-	_settings_block.add_child(UIStyle.label(SETTINGS_TITLE, UIStyle.SIZE_SUBTITLE, UIStyle.TEXT_MUTED,
-		UIStyle.WEIGHT_BOLD, UIStyle.TRACK_SUBTITLE))
-	_difficulty_row = StatRow.new()
-	_settings_block.add_child(_difficulty_row)
-	_difficulty_row.configure(&"gear", "DIFFICULTY", false, false, true)
-	_difficulty_caption = UIStyle.label("", UIStyle.SIZE_SUBTITLE, UIStyle.TEXT_MUTED,
-		UIStyle.WEIGHT_REGULAR, 0)
-	_settings_block.add_child(_difficulty_caption)
+	_hints = DeviceHintBar.new()
+	_hints.label_colour = RetroWindow.BORDER
+	_hints.position = HINTS_PAD
+	_hint_strip.add_child(_hints)
+	_hints.minimum_size_changed.connect(_fit_hint_strip)
+	_hints.set_hint_sets({
+		InputManager.Device.KEYBOARD: [
+			{"keys": "W / S", "label": "Select"},
+			{"keys": "A / D", "label": "Adjust"},
+			{"keys": "Tab", "label": "Switch tab"},
+			{"keys": "Enter", "label": "Edit / Confirm"},
+			{"keys": "Esc", "label": "Back"},
+		],
+		InputManager.Device.GAMEPAD: [
+			{"keys": "D-Pad ↕", "label": "Select"},
+			{"keys": "D-Pad ↔", "label": "Adjust"},
+			{"keys": "Y", "label": "Switch tab"},
+			{"keys": "A", "label": "Confirm"},
+			{"keys": "B", "label": "Back"},
+		],
+	})
+	_fit_hint_strip.call_deferred()
 
 
-## Edit mode: a rule, the upgrades heading, and the four attribute bars.
-## Shares _settings_block so Customise hides it the same way.
-func _build_attributes_block(card_panel: Control) -> void:
-	_settings_block = VBoxContainer.new()
-	_settings_block.position = Vector2(CARD_PAD, _settings_top() - CARD_TOP)
-	_settings_block.add_theme_constant_override(&"separation", ROW_SEPARATION)
-	_settings_block.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card_panel.add_child(_settings_block)
-
-	var rule := ColorRect.new()
-	rule.color = Color(RetroWindow.BORDER, 0.35)
-	rule.custom_minimum_size = Vector2(StatRow.WIDTH, 2.0)
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_settings_block.add_child(rule)
-	_attribute_heading = UIStyle.label("", UIStyle.SIZE_SUBTITLE, UIStyle.TEXT_MUTED,
-		UIStyle.WEIGHT_BOLD, UIStyle.TRACK_SUBTITLE)
-	_settings_block.add_child(_attribute_heading)
-	for entry: Dictionary in ATTRIBUTE_ROWS:
-		var row := StatRow.new()
-		_settings_block.add_child(row)
-		row.configure(entry["icon"], entry["name"], false, true, true)
-		_attribute_rows.append(row)
+func _fit_hint_strip() -> void:
+	var needed := _hints.get_combined_minimum_size()
+	_hints.size = needed
+	_hint_strip.size = needed + HINTS_PAD * 2.0
 
 
 ## A LineEdit that's never actually seen — invisible (alpha 0) and
@@ -629,30 +634,49 @@ func _on_play_gui_input(event: InputEvent) -> void:
 
 func _refresh() -> void:
 	var rows := _active_rows()
+	var cap := CareerProfile.attribute_cap()
 	for i in rows.size():
-		_rows[i].set_state(i == _selected, 0, _row_value_text(rows[i]))
-	if edit_mode:
-		for i in ATTRIBUTE_ROWS.size():
-			var entry: Dictionary = ATTRIBUTE_ROWS[i]
-			var key := String(entry["key"])
-			var value := CareerProfile.level_value(key, _draft[key])
-			_attribute_rows[i].set_state(_selected == _attributes_index() + i, _draft[key],
-				(entry["format"] as String) % (value * 100.0 if key == "kick_accuracy" else value))
-		_attribute_heading.text = "ATTRIBUTES  ·  %d UPGRADE%s TO SPEND  ·  MAX %d IN %s" % [
-			_upgrades_left, "" if _upgrades_left == 1 else "S", CareerProfile.attribute_cap(),
-			CareerSeason.league_name(CareerProfile.league_index)]
-	else:
-		_difficulty_row.set_state(_selected == _difficulty_index(), 0,
-			CareerProfile.DIFFICULTY_NAMES[_draft["difficulty"]])
-		_difficulty_caption.text = _difficulty_caption_text()
+		var entry: Dictionary = rows[i]
+		var filled := 0
+		var row_cap := StatRow.SEGMENTS
+		if entry.get("kind", "") == "attr":
+			filled = int(_draft[entry["key"]])
+			row_cap = cap
+		_rows[i].set_state(i == _selected, filled, _row_value_text(entry), row_cap)
 	_play.set_selected(_selected == _confirm_index())
+	_caption.text = _caption_text()
+
+
+## What the line under the rows says, by tab (and by row on PLAYER).
+func _caption_text() -> String:
+	match _tab:
+		Tab.ATTRIBUTES:
+			return "%d upgrade%s to spend  ·  squares past %d unlock as you move up (max %d in %s)." % [
+				_upgrades_left, "" if _upgrades_left == 1 else "s", CareerProfile.attribute_cap(),
+				CareerProfile.attribute_cap(), CareerSeason.league_name(CareerProfile.league_index)]
+		Tab.APPEARANCE:
+			return "Your kit and look, worn in every match you play."
+	var rows := _active_rows()
+	var kind: String = rows[_selected].get("kind", "") if _selected < rows.size() else ""
+	if kind == "difficulty":
+		return _difficulty_caption_text()
+	if kind == "role":
+		return "Your position sets your height. %s" % ("Picking one swaps you with whoever plays it." \
+			if edit_mode else "You start the career there.")
+	if kind == "int":
+		return "Whoever wears the number you pick gets yours."
+	if kind == "text":
+		return "Press Enter to type a name."
+	if kind == "foot":
+		return "The foot you kick off."
+	return ""
 
 
 func _difficulty_caption_text() -> String:
 	if _draft["difficulty"] == CareerProfile.DIFFICULTY_HARD:
-		return "Attributes start at the minimum · %d upgrades a match · tougher opposition." \
+		return "Hard: attributes start at the minimum · %d upgrades a match · tougher opposition." \
 			% Tuning.CAREER_UPGRADES_PER_GAME_HARD
-	return "Attributes start on one square · %d upgrades a match · softer opposition." \
+	return "Easy: attributes start on one square · %d upgrades a match · softer opposition." \
 		% Tuning.CAREER_UPGRADES_PER_GAME_EASY
 
 
@@ -674,6 +698,11 @@ func _row_value_text(entry: Dictionary) -> String:
 			return "#%d" % _draft[key]
 		"foot":
 			return _draft[key]
+		"difficulty":
+			return CareerProfile.DIFFICULTY_NAMES[_draft["difficulty"]]
+		"attr":
+			var value := CareerProfile.level_value(key, _draft[key])
+			return (entry["format"] as String) % (value * 100.0 if key == "kick_accuracy" else value)
 		"model":
 			return (_draft[key] as String).to_upper()
 		"swatch":

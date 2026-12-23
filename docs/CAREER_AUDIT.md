@@ -373,3 +373,73 @@ Known limits:
   league.
 - Nobody has looked at any of these screens in a live window with a pad.
   Every frame check was a headless `--write-movie` capture.
+
+## Career overhaul (2026-12-23): grounds, short seasons, league stats, choices, retirement
+
+The user's list after playing a Season 1 Juniors and a Season 9 Country
+career. All of it is Career only; the quick-play modes are untouched.
+
+**The pathway** (`CareerSeason.LEAGUES`, one row per grade):
+
+| Grade | Clubs | Games | Ground | Names |
+|---|---|---|---|---|
+| JUNIORS U18s | 12 | 6 | park oval (Field 1) | club |
+| REPRESENTATIVE | 12 | 12 | bush oval (Field 2) | club |
+| ACADEMY | 12 | 6 | regional oval (Field 3) | "<Suburb> Academy" |
+| SENIORS | 12 | 12 | regional oval | club |
+| STATE | 8 | 6 | small stadium (Field 4) | the real states and territories |
+| COUNTRY | 12 | 12 | small stadium | club |
+
+The regional oval covers Academy and Seniors; State and Country play on the
+small stadium (2026-12-23, user decision). `Field._apply_environment` reads the league's ground
+when `GameState.career_active`, and never writes `Settings`, so quick play's
+FIELD choice survives. The Edit Player backdrop follows it too
+(`CharacterBackdrop.follow_career_field`). Saves from before the change
+rebuild with the old 12-club, 12-game shape (`LEGACY_*`).
+
+**Season choices.** A promotion is *earned* (`CareerProfile.promotion_earned()`:
+top `CAREER_PROMOTION_PLACES` and more than half the games won) but never
+forced. The Season Summary's outcome chips are buttons: "PROMOTED TO X"
+moves you up to a new club, "ANOTHER SEASON IN Y" stays (the only chip when
+the move was not earned, so a side that missed out plays the grade again).
+START SEASON N takes the first path on offer. A good first season can go up
+at once; there is no wait for season two. `start_next_season(move_up)` will
+not move you up unearned. RETIRE (with a confirm) is on offer at every
+season's end; the career is filed and `retired` is saved.
+
+**League stats.** Every other club's 18 players get box scores from
+`CareerLeagueStats.simulate_team()` (goals and behinds exactly the scoreline,
+the rest dealt by role, quality and form around `CAREER_SIM_*`, which are
+unplaytested feel guesses). They are not saved: `league_player_rows()`
+recomputes them from the played rounds, so old saves work and nothing can
+drift from the ladder. A played match stores the real opponent tallies on the
+round (`opponent_stats`). The dev sim (F8; F9 for the rest of the season) now
+also simulates your own squad's box score, so VIEW STATS moves with the ladder
+(a simmed round earns no upgrades). The stats page has MY TEAM and LEAGUE
+scopes; LEAGUE is the top 18 for the stat, and your player is shown against
+that (their true rank and the gap to 18th, in a row under a divider when
+outside it).
+
+**Retirement.** A new Retirement screen (b-roll of the player on the grounds
+the career visited, congratulations, the career in numbers, season by season,
+START A NEW CAREER, MAIN MENU, and a **locked** "Want to start coaching?"
+button: the placeholder for the coaching mode, a team-management and tactics
+dashboard like the user's AFL analysis dashboard). The main menu's CAREER card
+opens it while the saved career is retired.
+
+**Screens touched:** Create/Edit Player (tabs, per-row icons, spacing as in the
+main-menu character screen), Dashboard (ground, F9, redirect when retired),
+Pregame (match-up card: ground, ladder places and records, ratings by area,
+your player, what the finish is worth), Season Summary (chips, START, RETIRE,
+a scrolling seasons list so nothing clips), Stats (league scope), Retirement
+(new). The Fixture screen is unchanged and works at 6 rounds and 8 clubs.
+
+**Checks.** `scripts/dev/career_check.gd` (in `run_checks.ps1`) covers the
+league table, a simmed season in every grade (ladder totals, goals add up to
+scores for every club), a played match's tallies, promotion/stay/retire and
+every Career screen building in each state. `CareerFixtures` +
+`ui_tour --career=NAME` give any Career state without touching the save.
+
+**Not done / open:** no finals; no match awards or best-and-fairest; the
+retirement b-roll uses the idle pose only; the league leaderboard's numbers
+are generated, not the AI's real play; nobody has played the new flow live.

@@ -85,7 +85,7 @@ SASH_UV_BASE = 2.0
 SASH_HALF_WIDTH = 0.068
 ## The armhole and collar piping: the reference's side and back views show
 ## a thin red edge, so the accent slot. "jersey" makes it plain.
-BINDING_SLOT = "accent"
+BINDING_SLOT = "jersey"
 ## The reference's back is plain; True adds Build 8's number box.
 NUMBER = False
 NUMBER_CENTRE = (0.0, 1.50)
@@ -241,20 +241,20 @@ TRUNK = [
 	("hem", (1.072, 1.072, 1.072), 0.238, 0.160, 0.164, 0.006, 2.8, "jersey"),
 	("belly", (1.150, 1.150, 1.150), 0.228, 0.158, 0.160, 0.004, 2.8, "jersey"),
 	("waist", (1.250, 1.250, 1.250), 0.214, 0.155, 0.152, 0.0, 2.7, "jersey"),
-	("ribs", (1.360, 1.360, 1.360), 0.219, 0.158, 0.150, -0.004, 2.7, "jersey"),
-	("chest_low", (1.460, 1.460, 1.460), 0.225, 0.163, 0.150, -0.006, 2.7, "jersey"),
-	("chest", (1.555, 1.555, 1.555), 0.229, 0.162, 0.150, -0.006, 2.8, "jersey"),
-	("armpit", (1.640, 1.635, 1.640), 0.226, 0.154, 0.148, -0.004, 2.9, "jersey"),
+	("ribs", (1.360, 1.360, 1.360), 0.208, 0.158, 0.150, -0.004, 2.7, "jersey"),
+	("chest_low", (1.460, 1.460, 1.460), 0.211, 0.163, 0.150, -0.006, 2.7, "jersey"),
+	("chest", (1.555, 1.555, 1.555), 0.214, 0.162, 0.150, -0.006, 2.8, "jersey"),
+	("armpit", (1.640, 1.635, 1.640), 0.212, 0.154, 0.148, -0.004, 2.9, "jersey"),
 ]
 ## The ring between the armpit and the shoulder's top: its columns 5-7 are
 ## the arm opening and are never made.
-MID = ("mid", (1.705, 1.712, 1.728), 0.216, 0.142, 0.140, -0.002, 2.9, "jersey")
+MID = ("mid", (1.705, 1.712, 1.728), 0.207, 0.142, 0.140, -0.002, 2.9, "jersey")
 ## The shoulder's top (the armhole's top edge runs along columns 4-8: the
 ## strap) and the collar (the neck opening's edge, a V at the front).
 SHOULDER_TOP = [
 	(0.000, -0.128, 1.722), (0.052, -0.126, 1.732), (0.098, -0.118, 1.750), (0.136, -0.100, 1.768),
-	(0.168, -0.062, 1.780), (0.178, -0.032, 1.790), (0.181, 0.000, 1.794), (0.178, 0.032, 1.792),
-	(0.170, 0.060, 1.790), (0.138, 0.100, 1.804), (0.098, 0.120, 1.812), (0.050, 0.130, 1.814),
+	(0.168, -0.062, 1.784), (0.178, -0.032, 1.794), (0.181, 0.000, 1.798), (0.178, 0.032, 1.796),
+	(0.170, 0.060, 1.796), (0.138, 0.100, 1.812), (0.098, 0.120, 1.822), (0.050, 0.130, 1.824),
 	(0.000, 0.132, 1.800),
 ]
 COLLAR = [
@@ -263,6 +263,11 @@ COLLAR = [
 	(0.084, 0.052, 1.845), (0.072, 0.072, 1.843), (0.052, 0.086, 1.842), (0.027, 0.092, 1.841),
 	(0.000, 0.094, 1.841),
 ]
+## The neck opening is cut wider than the neck, so the neck stands inside the
+## collar with a gap round it (2026-12-23: the neck was wider than the opening
+## and came through the guernsey).
+COLLAR_X = 1.12
+COLLAR_Y_BACK = 1.04
 ## The collar's binding: this much toward the neck's axis and up.
 BINDING_IN = 0.012
 BINDING_UP = 0.004
@@ -271,17 +276,17 @@ BINDING_UP = 0.004
 ## first ring's front is the skin inside the V. Row names are for the
 ## sculpt pass and the face features.
 NECK = [
-	("neck_base", (1.790, 1.858, 1.856), 0.101, 0.086, 0.094, -0.002, 2.4),
-	("neck_mid", (1.862, 1.882, 1.882), 0.084, 0.076, 0.083, -0.008, 2.2),
+	("neck_base", (1.790, 1.852, 1.850), 0.084, 0.078, 0.086, -0.002, 2.3),
+	("neck_mid", (1.862, 1.880, 1.880), 0.077, 0.070, 0.079, -0.008, 2.1),
 ]
 HEAD = [
 	("throat", (1.898, 1.905, 1.905), 0.074, 0.054, 0.076, -0.014, 2.1),
 	("jaw", (1.884, 1.928, 1.930), 0.070, 0.092, 0.087, -0.004, 2.5),
 	("chin", (1.912, 1.950, 1.960), 0.076, 0.100, 0.096, -0.002, 2.4),
 	("mouth", (1.940, 1.958, 1.990), 0.088, 0.100, 0.104, 0.0, 2.3),
-	("lip", (1.962, 1.974, 2.016), 0.093, 0.103, 0.111, 0.002, 2.3),
-	("nose_base", (1.978, 1.988, 2.034), 0.099, 0.104, 0.116, 0.004, 2.3),
-	("nose", (1.998, 2.006, 2.052), 0.104, 0.101, 0.119, 0.006, 2.3),
+	("lip", (1.962, 1.974, 2.016), 0.093, 0.102, 0.111, 0.002, 2.3),
+	("nose_base", (1.978, 1.988, 2.034), 0.099, 0.102, 0.116, 0.004, 2.3),
+	("nose", (1.998, 2.006, 2.052), 0.104, 0.100, 0.119, 0.006, 2.3),
 	("eye_low", (2.018, 2.024, 2.066), 0.109, 0.097, 0.123, 0.008, 2.3),
 	("eye", (2.032, 2.038, 2.078), 0.109, 0.094, 0.125, 0.008, 2.3),
 	("brow", (2.056, 2.062, 2.096), 0.108, 0.106, 0.125, 0.008, 2.3),
@@ -296,12 +301,12 @@ HEAD_TOP = (0.0, 0.012, 2.164)
 ## direction (+ out, - in), and forward (-Y) pushes for the nose.
 FACE_OUT = {
 	# brow ridge (heavy, the reference's straight dark brow) over deep sockets
-	("brow", 0): 0.004, ("brow", 1): 0.008, ("brow", 2): 0.013, ("brow", 3): 0.014, ("brow", 4): 0.010, ("brow", 5): 0.005,
-	("eye", 1): -0.003, ("eye", 2): -0.011, ("eye", 3): -0.013, ("eye", 4): -0.009, ("eye", 5): -0.002,
+	("brow", 0): 0.004, ("brow", 1): 0.007, ("brow", 2): 0.010, ("brow", 3): 0.011, ("brow", 4): 0.008, ("brow", 5): 0.004,
+	("eye", 1): -0.002, ("eye", 2): -0.007, ("eye", 3): -0.009, ("eye", 4): -0.006, ("eye", 5): -0.001,
 	("eye_low", 1): -0.001, ("eye_low", 2): -0.005, ("eye_low", 3): -0.005, ("eye_low", 4): 0.002,
 	("eye_low", 5): 0.008, ("eye_low", 6): 0.006,                          # cheekbones
-	("nose", 3): 0.002, ("nose", 4): 0.004, ("nose", 5): 0.008, ("nose", 6): 0.004,
-	("nose_base", 3): -0.003, ("nose_base", 4): -0.001, ("nose_base", 5): 0.003,
+	("nose", 2): 0.001, ("nose", 3): 0.003, ("nose", 4): 0.004, ("nose", 5): 0.008, ("nose", 6): 0.004,
+	("nose_base", 2): 0.002, ("nose_base", 3): 0.003,
 	# lips full, the groove under the lower lip, a cleft-less strong chin
 	("lip", 0): 0.0,
 	("mouth", 0): 0.0,
@@ -351,17 +356,18 @@ SCULPT = [
 	# shoulder blades
 	("trunk", (0.11, 0.12, 1.58), (0.08, 0.05, 0.09), 0.010),
 	# trapezius over the top of the back
-	("trunk", (0.07, 0.08, 1.75), (0.07, 0.06, 0.06), 0.008),
+	("trunk", (0.09, 0.07, 1.775), (0.08, 0.07, 0.06), 0.016),
 	# glutes, under the shorts
 	("trunk", (0.11, 0.14, 1.04), (0.09, 0.06, 0.07), 0.012),
 	# the quad's outer sweep and the teardrop above the knee
-	("leg", (0.20, -0.02, 0.80), (0.05, 0.07, 0.12), 0.010),
-	("leg", (0.095, -0.07, 0.71), (0.035, 0.04, 0.05), 0.008),
+	("leg", (0.20, -0.02, 0.80), (0.05, 0.07, 0.12), 0.014),
+	("leg", (0.095, -0.07, 0.71), (0.035, 0.04, 0.05), 0.014),
+	("leg", (0.14, -0.06, 0.60), (0.03, 0.05, 0.04), 0.004),
 	# hamstrings
 	("leg", (0.14, 0.06, 0.82), (0.06, 0.05, 0.12), 0.006),
 	# calves: the inner head lower than the outer
-	("leg", (0.11, 0.09, 0.50), (0.04, 0.04, 0.07), 0.010),
-	("leg", (0.17, 0.085, 0.53), (0.04, 0.04, 0.06), 0.008),
+	("leg", (0.11, 0.09, 0.50), (0.04, 0.04, 0.07), 0.014),
+	("leg", (0.17, 0.085, 0.53), (0.04, 0.04, 0.06), 0.012),
 ]
 
 
@@ -396,12 +402,12 @@ def build_trunk_and_head(P, J):
 	rings.append([Vector(p) for p in SHOULDER_TOP])
 	slots.append("jersey")
 	names.append("shoulder_top")
-	rings.append([Vector(p) for p in COLLAR])
+	collar = [Vector((p[0] * COLLAR_X, p[1] * (COLLAR_Y_BACK if p[1] > 0 else 1.0), p[2])) for p in COLLAR]
+	rings.append(collar)
 	slots.append(BINDING_SLOT)
 	names.append("collar")
 	bind = []
-	for p in COLLAR:
-		q = Vector(p)
+	for q in collar:
 		d = Vector((q.x, q.y - 0.0, 0.0))
 		q = q - d.normalized() * BINDING_IN if d.length > 1e-6 else q
 		bind.append(q + Vector((0.0, 0.0, BINDING_UP)))
@@ -438,17 +444,25 @@ def build_trunk_and_head(P, J):
 		idx.append(row)
 	armpit = names.index("armpit")
 	top = names.index("shoulder_top")
+	scalp_row = names.index("jaw")
 	for k in range(len(rings) - 1):
 		a, b = idx[k], idx[k + 1]
 		for c in range(len(a) - 1):
 			if k in (armpit, mid) and HOLE_COLS[0] <= c < HOLE_COLS[1]:
 				continue
-			P.f((a[c], a[c + 1], b[c + 1], b[c]), slots[k])
+			slot = slots[k]
+			if k >= scalp_row and slot == "skin":
+				# The scalp under the hair is hair coloured, so nothing shows
+				# through a gap in the shell.
+				zs = sum(P.co[i].z for i in (a[c], a[c + 1], b[c + 1], b[c])) / 4.0
+				if zs > hairline((HEAD_ANGLES[c] + HEAD_ANGLES[c + 1]) / 2.0):
+					slot = "hair"
+			P.f((a[c], a[c + 1], b[c + 1], b[c]), slot)
 	# The head's top: a fan to one vertex on the midline.
 	pole = P.v(Vector(HEAD_TOP), {"head": 1.0}, "trunk:top")
 	last = idx[-1]
 	for c in range(len(last) - 1):
-		P.f((last[c], last[c + 1], pole), "skin")
+		P.f((last[c], last[c + 1], pole), "hair")
 
 	hole = ([idx[armpit][c] for c in range(HOLE_COLS[0], HOLE_COLS[1] + 1)]
 		+ [idx[mid][HOLE_COLS[1]]]
@@ -596,9 +610,9 @@ def build_leg_and_boot(P, J, crotch_ring):
 			# above it and the tibial tuberosity below (the reference's
 			# knees are the sharpest-drawn thing on the legs).
 			dphi = abs(angdiff(phi, 0.0))
-			if dphi < 45:
-				cap = math.exp(-(((z - knee_z) / 0.020) ** 2)) * (1.0 - (dphi / 45.0) ** 2)
-				p = p + f * 0.011 * cap
+			if dphi < 34:
+				cap = math.exp(-(((z - knee_z) / 0.022) ** 2)) * (1.0 - (dphi / 34.0) ** 2)
+				p = p + f * 0.015 * cap
 				if dphi < 20:
 					p = p + f * 0.004 * math.exp(-(((z - (knee_z - 0.05)) / 0.016) ** 2))
 			# The shin's flat front below the knee.
@@ -677,13 +691,13 @@ def stud(P, c):
 ## inner (medial) radius, squareness. The first two blend from the
 ## opening's own shape (ARM_BLEND).
 ARM = [
-	(-0.045, 0.066, 0.070, 0.080, 0.058, 2.2),
-	(0.000, 0.072, 0.076, 0.090, 0.060, 2.2),     # over the joint: the deltoid's dome
-	(0.050, 0.070, 0.072, 0.090, 0.062, 2.2),
-	(0.100, 0.066, 0.066, 0.080, 0.060, 2.1),
-	(0.150, 0.063, 0.062, 0.068, 0.058, 2.0),     # deltoid insertion
-	(0.200, 0.068, 0.062, 0.064, 0.060, 2.0),     # biceps
-	(0.255, 0.064, 0.060, 0.062, 0.058, 2.0),
+	(-0.045, 0.066, 0.070, 0.080, 0.058, 1.9),
+	(0.000, 0.074, 0.078, 0.097, 0.060, 1.9),     # over the joint: the deltoid's dome
+	(0.050, 0.073, 0.075, 0.100, 0.062, 1.9),
+	(0.100, 0.070, 0.070, 0.092, 0.060, 1.95),
+	(0.150, 0.067, 0.065, 0.078, 0.058, 2.0),     # deltoid insertion
+	(0.200, 0.072, 0.064, 0.072, 0.060, 2.0),     # biceps
+	(0.255, 0.068, 0.062, 0.067, 0.058, 2.0),
 	(0.300, 0.054, 0.056, 0.058, 0.054, 2.0),     # above the elbow
 	(0.345, 0.049, 0.057, 0.055, 0.050, 2.0),     # elbow (olecranon behind)
 	(0.380, 0.058, 0.055, 0.062, 0.056, 2.0),     # below the elbow
@@ -697,7 +711,7 @@ ARM_BLEND = {0: 0.45, 1: 0.80}
 ## the arm (0 front, 90 outside, 180 back), width along, width round,
 ## amount m). The sculpt pass for the arms.
 ARM_MUSCLES = [
-	(0.200, 0.0, 0.055, 45.0, 0.009),     # biceps peak
+	(0.200, 0.0, 0.055, 45.0, 0.011),     # biceps peak
 	(0.160, 180.0, 0.070, 50.0, 0.007),   # triceps, long head
 	(0.050, 35.0, 0.040, 30.0, 0.006),    # deltoid, front head
 	(0.050, 150.0, 0.040, 30.0, 0.006),   # deltoid, back head
@@ -777,19 +791,19 @@ def build_arm_and_hand(P, J, hole):
 ## The hand, in the hand bone's frame (front = thumb side, out = back of
 ## the hand). Palm rings: (distance from the wrist, half width front to
 ## back, half thickness).
-PALM = [(0.024, 0.044, 0.020), (0.060, 0.050, 0.019), (0.095, 0.050, 0.015)]
+PALM = [(0.026, 0.047, 0.021), (0.066, 0.055, 0.020), (0.104, 0.055, 0.016)]
 ## Fingers, index to little: (length of each phalanx, curl per joint in
 ## degrees, half width, half thickness). A relaxed hand's curl, more toward
 ## the little finger: there are no finger bones, so this is the hand in every
 ## clip. The first cut (10-28 degrees) read as an open claw beside the hip
 ## (2026-12-18 review).
 FINGERS = [
-	((0.042, 0.027, 0.023), (24, 38, 24), 0.0115, 0.0105),
-	((0.046, 0.030, 0.025), (28, 42, 26), 0.0120, 0.0105),
-	((0.043, 0.028, 0.024), (32, 46, 28), 0.0115, 0.0100),
-	((0.034, 0.022, 0.020), (36, 50, 30), 0.0100, 0.0090),
+	((0.046, 0.030, 0.025), (24, 38, 24), 0.0124, 0.0113),
+	((0.051, 0.033, 0.027), (28, 42, 26), 0.0130, 0.0113),
+	((0.047, 0.031, 0.026), (32, 46, 28), 0.0124, 0.0108),
+	((0.037, 0.024, 0.022), (36, 50, 30), 0.0108, 0.0097),
 ]
-THUMB = ((0.034, 0.030, 0.026), 0.0125, 0.0115)
+THUMB = ((0.037, 0.033, 0.028), 0.0135, 0.0124)
 
 
 def build_hand(P, J, wrist, wrist_phis):
@@ -889,19 +903,25 @@ def extrude_digit(P, loop, direction, lengths, curls, hw, ht, palm_dir, W):
 # ── face details, ears and hair (separate islands, rigid to the head) ──
 
 def head_surface_y(P, x, z, front=True):
-	"""The head's surface (front or back) at (x, z): from the nearest
-	head vertices, good enough to sit a detail on."""
-	best = None
+	"""The head's surface (front or back) at (x, z), to sit a detail on:
+	each ring's vertex nearest in x, then a straight line in z between the
+	two rings that bracket z (the face slopes 5 mm over a lip's height, so one
+	nearest vertex left lips buried at one end)."""
+	rows = {}
 	for i, t in enumerate(P.tag):
 		if not t.startswith("trunk:") or P.co[i].z < 1.88:
 			continue
 		p = P.co[i]
 		if (p.y < 0) != front:
 			continue
-		d = (p.x - x) ** 2 + (p.z - z) ** 2
-		if best is None or d < best[0]:
-			best = (d, p.y)
-	return best[1]
+		k = t
+		if k not in rows or abs(p.x - x) < abs(rows[k].x - x):
+			rows[k] = p
+	pts = sorted(((p.z, p.y) for p in rows.values()))
+	for (z0, y0), (z1, y1) in zip(pts, pts[1:]):
+		if z0 <= z <= z1 and z1 > z0:
+			return lerp(y0, y1, (z - z0) / (z1 - z0))
+	return min(pts, key=lambda q: abs(q[0] - z))[1]
 
 
 def add_patch(P, centre, half_w, half_h, slot, normal_y=-1.0, segments=8, bulge=0.0):
@@ -925,6 +945,8 @@ EYE_SIZE = (0.0170, 0.0072)
 IRIS_SIZE = (0.0074, 0.0064)
 BROW = (0.038, 2.055, 0.022, 0.0062)
 MOUTH = (0.0, 1.945, 0.022, 0.0030)
+## Where the nostrils sit (x, z).
+NOSTRIL = (0.0085, 1.9725)
 
 
 def build_face(P):
@@ -935,13 +957,34 @@ def build_face(P):
 	bx, bz, bw, bh = BROW
 	by = head_surface_y(P, bx, bz) - 0.002
 	add_patch(P, Vector((bx, by, bz)), bw, bh, "hair", segments=8, bulge=0.002)
+	# Lids: a skin-dark crescent over each eye (the upper lid covers the top
+	# of the white, so the eye isn't staring) and a thin lower lid line.
+	ex, ez = EYE
+	ey = head_surface_y(P, ex, ez) - 0.0030
+	add_patch(P, Vector((ex, ey, ez + EYE_SIZE[1] * 0.78)), EYE_SIZE[0] * 1.10, 0.0036, "mouth", segments=8, bulge=0.0012)
+	add_patch(P, Vector((ex, ey + 0.0006, ez - EYE_SIZE[1] * 1.05)), EYE_SIZE[0] * 0.85, 0.0016, "mouth", segments=6, bulge=0.0008)
+	# Nostrils: two dark patches under the nose's tip.
+	nx, nz = NOSTRIL
+	ny = head_surface_y(P, 0.0, nz) - 0.0015
+	add_patch(P, Vector((nx, ny, nz)), 0.0042, 0.0026, "eyes", segments=6, bulge=0.0)
+	# Lips. Half a mouth (the mirror makes the other half); the outlines run
+	# from the middle to the corner, the line between them is dark. The
+	# upper lip has a cupid's bow, the lower lip is fuller.
 	mx, mz, mw, mh = MOUTH
-	my = head_surface_y(P, 0.012, mz) - 0.0012
-	# Half a mouth: the mirror makes the other half (its centre on the plane).
+	my = head_surface_y(P, 0.012, mz) - 0.0018
 	W = {"head": 1.0}
-	pts = [P.v(Vector((0.0, my - 0.001, mz + mh)), W, "face"), P.v(Vector((mw, my + 0.004, mz + 0.0005)), W, "face"),
-		P.v(Vector((0.0, my - 0.001, mz - mh)), W, "face")]
-	P.f(pts, "mouth")
+
+	def lip(points, slot, lift=0.0016):
+		ids = [P.v(Vector((x, head_surface_y(P, x, mz + dz) - lift + back, mz + dz)), W, "face") for x, dz, back in points]
+		P.f(ids, slot)
+
+	half = mw
+	lip([(0.0, 0.0006, 0.0), (half, 0.0006, 0.0030), (half * 0.78, 0.0050, 0.0022),
+		(half * 0.34, 0.0090, 0.0006), (0.0, 0.0078, 0.0)], "mouth")
+	lip([(0.0, -0.0006, 0.0), (0.0, -0.0094, 0.0), (half * 0.50, -0.0086, 0.0006),
+		(half * 0.86, -0.0042, 0.0022), (half, -0.0006, 0.0030)], "mouth")
+	# The line between the lips, a hair thick (a hair more proud of the lips).
+	lip([(0.0, 0.0006, -0.0004), (half * 1.02, 0.0006, 0.0028), (half * 1.02, -0.0006, 0.0028), (0.0, -0.0006, -0.0004)], "eyes", lift=0.0021)
 
 
 def build_ear(P):
@@ -975,7 +1018,7 @@ def build_ear(P):
 ## The hairline: (column angle, z) round the head; the hair covers the
 ## head above it. Thickness on top, less at the sides and back.
 HAIRLINE = [(0, 2.101), (14, 2.101), (27, 2.092), (40, 2.082), (52, 2.066), (62, 2.040), (72, 2.012),
-	(88, 2.012), (110, 2.000), (132, 1.978), (152, 1.958), (180, 1.950)]
+	(88, 2.012), (110, 1.992), (132, 1.965), (152, 1.940), (180, 1.925)]
 HAIR_TOP = 0.028
 HAIR_SIDE = 0.006
 
@@ -994,7 +1037,7 @@ def build_hair(H, P, trunk):
 	the top rows get a little tuft noise (the reference's textured crop)."""
 	idx = trunk["idx"]
 	names = trunk["names"]
-	start = names.index("eye_low")
+	start = names.index("jaw")
 	rows = []
 	for k in range(start, len(idx)):
 		name = names[k]
@@ -1014,7 +1057,7 @@ def build_hair(H, P, trunk):
 					thick += 0.006 * ((c + k) % 2) * ramp(p.z, 2.10, 2.15)
 				# The front lifts a little (the quiff), up rather than out.
 				if c <= 4 and p.z > 2.10:
-					thick += 0.014 * ramp(p.z, 2.09, 2.14)
+					thick += 0.012 * ramp(p.z, 2.09, 2.14)
 			q = p + out * thick
 			if c in (0, len(idx[k]) - 1):
 				q.x = 0.0
@@ -1043,7 +1086,7 @@ def build_hair(H, P, trunk):
 			# Swept back and low: taller, narrower ones stood up like thorns
 			# (2026-12-18 review); the reference's crop is textured, not spiked.
 			tip_dir = (out + Vector((0.0, 0.70, 0.15))).normalized()
-			h = 0.006 + 0.004 * ((c * 7 + k * 3) % 3) / 2.0
+			h = 0.008 + 0.006 * ((c * 7 + k * 3) % 3) / 2.0
 			r = 0.020
 			side = out.cross(Vector((0.0, 0.0, 1.0)))
 			side = side.normalized() if side.length > 1e-6 else Vector((1.0, 0.0, 0.0))
@@ -1052,7 +1095,10 @@ def build_hair(H, P, trunk):
 				for a in (0.0, 2.094, 4.189)]
 			tip = H.v(p + tip_dir * h, {"head": 1.0}, "tuft")
 			for i in range(3):
-				H.f((base[i], base[(i + 1) % 3], tip), "hair")
+				# The base runs counter-clockwise seen from inside the head, so
+				# the other way round for the face to look out (they were
+				# culled, leaving holes, until 2026-12-23).
+				H.f((base[(i + 1) % 3], base[i], tip), "hair")
 
 
 # ── objects ────────────────────────────────────────────────────────────
@@ -1175,7 +1221,8 @@ def full_object(half, name, collection):
 	if lay is not None:
 		flat = {SLOTS["eyewhite"], SLOTS["eyes"], SLOTS["mouth"]}
 		for f in bm.faces:
-			if (f[lay] in flat or (f[lay] == SLOTS["hair"] and f.calc_center_median().z < 2.07)) and f.normal.y > 0:
+			if (f[lay] in flat or (f[lay] == SLOTS["hair"] and f.calc_center_median().z < 2.07
+						and f.calc_center_median().y < 0.02)) and f.normal.y > 0:
 				f.normal_flip()
 	bm.to_mesh(me)
 	bm.free()

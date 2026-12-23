@@ -35,13 +35,21 @@ const BAND_GAP := SoftBrutalist.SPACE_4
 const ROW_HEIGHT := 44.0
 const ROW_PAD := 16.0
 const SUB_ROW_INDENT := 28.0
-const PREVIEW_SIZE := Vector2(380.0, 460.0)
+## 340 wide (it was 380) to leave the match-up card room: the three columns
+## have 1168 px on the 1280 design width, and the middle one is as wide as its
+## hint bar (~450 px), so the other two share what is left.
+const PREVIEW_SIZE := Vector2(340.0, 460.0)
 const CAMERA_FIELD_HEIGHT := 190.0
 ## A real camera's own aspect, not this panel's own wide/short rect — see
 ## the AspectRatioContainer each live preview is wrapped in, in
 ## _build_camera_panel().
 const CAMERA_PREVIEW_ASPECT := 16.0 / 9.0
 const SELECTED_BORDER_WIDTH := 3
+## The match-up card beside the settings (CareerPregameScreen._build_matchup_card()).
+const MATCHUP_WIDTH := 316.0
+## TeamFormation.Line (BACK, HALF_BACK, CENTRE, HALF_FORWARD, FORWARD, FOLLOWERS)
+## to the three areas the card rates.
+const AREA_OF_LINE := ["DEFENCE", "DEFENCE", "MIDFIELD", "ATTACK", "ATTACK", "MIDFIELD"]
 
 var _settings: Array[SettingsScreen.Row] = []
 var _row_panels: Array[Panel] = []
@@ -211,9 +219,9 @@ func _build() -> void:
 		else CareerProfile.current_fixture()
 	header.add_child(CareerTheme.label(opponent, SoftBrutalist.SIZE_TITLE,
 		CareerTheme.TEXT, SoftBrutalist.WEIGHT_HEAVY))
-	header.add_child(CareerTheme.label("ROUND %d OF %d — %s" % [
+	header.add_child(CareerTheme.label("ROUND %d OF %d — %s · %s" % [
 		mini(CareerProfile.games_played + 1, CareerProfile.season_length()),
-		CareerProfile.season_length(), CareerProfile.team_name],
+		CareerProfile.season_length(), CareerProfile.team_name, CareerProfile.ground_name()],
 		SoftBrutalist.SIZE_BODY, CareerTheme.TEXT_MUTED))
 	column.add_child(header)
 
@@ -225,6 +233,8 @@ func _build() -> void:
 
 	body.add_child(_build_preview_panel())
 	body.add_child(_build_settings_column())
+	if not CareerProfile.season_complete():
+		body.add_child(_build_matchup_card())
 
 
 func _build_preview_panel() -> Control:
@@ -258,6 +268,157 @@ func _build_preview_panel() -> Control:
 	_build_camera_panel(_camera_container)
 
 	return panel
+
+
+## THE MATCH-UP: what this fixture is before you start it. The ground, where you
+## and your opponent sit on the ladder, the two squads' ratings by area of the
+## ground, your player's rating, and what finishing here is worth. A card, not
+## a row: nothing on it can be changed (the settings stay in the middle
+## column), so it takes no cursor. The ratings are CareerSeason.team_ovr(), the
+## same numbers that decide the other clubs' results, so "they are ahead of
+## us" here means the same thing it does on the ladder.
+func _build_matchup_card() -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size.x = MATCHUP_WIDTH
+	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	card.add_theme_stylebox_override(&"panel", CareerTheme.panel_style())
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var inner := MarginContainer.new()
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "top", "bottom"]:
+		inner.add_theme_constant_override(StringName("margin_" + side), 18)
+	card.add_child(inner)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 8)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_child(column)
+
+	column.add_child(_caption("THE MATCH-UP"))
+
+	var venue := HBoxContainer.new()
+	venue.add_theme_constant_override(&"separation", 8)
+	venue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pin := UIIcon.new()
+	pin.icon_name = &"pitch"
+	pin.custom_minimum_size = Vector2(20.0, 20.0)
+	pin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pin.line_colour = CareerTheme.PANEL_TEXT
+	venue.add_child(pin)
+	venue.add_child(CareerTheme.label("%s  ·  %s" % [CareerProfile.ground_name(),
+		CareerSeason.league_name(CareerProfile.league_index)], SoftBrutalist.SIZE_LABEL,
+		CareerTheme.PANEL_TEXT, SoftBrutalist.WEIGHT_BOLD))
+	column.add_child(venue)
+
+	var opponent := CareerProfile.current_fixture()
+	column.add_child(_standing_row(CareerProfile.team_name, true))
+	column.add_child(_standing_row(opponent, false))
+	column.add_child(CareerTable.rule(Color(CareerTheme.PANEL_TEXT, 0.25), 1.0))
+
+	column.add_child(_ratings_header())
+	var mine := _area_ratings(CareerProfile.roster)
+	var theirs := _area_ratings(CareerProfile.opponent_roster())
+	for area: String in ["OVERALL", "DEFENCE", "MIDFIELD", "ATTACK"]:
+		column.add_child(_rating_row(area, float(mine[area]), float(theirs[area])))
+	column.add_child(CareerTable.rule(Color(CareerTheme.PANEL_TEXT, 0.25), 1.0))
+
+	var player_index := CareerProfile.player_roster_index()
+	if player_index >= 0:
+		var entry: Dictionary = CareerProfile.roster[player_index]
+		column.add_child(_caption("YOUR PLAYER"))
+		column.add_child(CareerTheme.label("%s  ·  #%d  ·  %s  ·  OVR %d" % [CareerProfile.player_name,
+			CareerProfile.number, TeamFormation.position_label(TeamFormation.roster_slot(player_index)),
+			RosterGenerator.overall(entry)], SoftBrutalist.SIZE_LABEL, CareerTheme.PANEL_TEXT,
+			SoftBrutalist.WEIGHT_BOLD))
+	if CareerProfile.upgrades_available > 0:
+		var upgrades := CareerTheme.label("%d upgrade%s waiting on Edit Player" % [
+			CareerProfile.upgrades_available, "" if CareerProfile.upgrades_available == 1 else "s"],
+			SoftBrutalist.SIZE_LABEL, CareerTheme.NEGATIVE, SoftBrutalist.WEIGHT_BOLD)
+		column.add_child(upgrades)
+	var stakes := CareerTheme.label(CareerProfile.promotion_rule_text(), SoftBrutalist.SIZE_CAPTION,
+		CareerTheme.PANEL_TEXT.lightened(0.3))
+	stakes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stakes.custom_minimum_size.x = MATCHUP_WIDTH - 36.0
+	column.add_child(stakes)
+	return card
+
+
+func _caption(text: String) -> Label:
+	return CareerTheme.label(text, SoftBrutalist.SIZE_CAPTION, CareerTheme.PANEL_TEXT.lightened(0.3),
+		SoftBrutalist.WEIGHT_BOLD, 1)
+
+
+## "Carrum Demons        1st  ·  W5 L0" — a club's place and record on this
+## season's ladder (yours in bold).
+func _standing_row(team: String, you: bool) -> Control:
+	var ladder := CareerProfile.ladder()
+	var place := 0
+	var record := "no games yet"
+	for i in ladder.size():
+		if String(ladder[i]["team"]) == team:
+			place = i + 1
+			var row: Dictionary = ladder[i]
+			record = "W%d L%d" % [row["won"], row["lost"]] if int(row["drawn"]) == 0 \
+				else "W%d L%d D%d" % [row["won"], row["lost"], row["drawn"]]
+			break
+	var row_box := HBoxContainer.new()
+	row_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var weight := SoftBrutalist.WEIGHT_BOLD if you else SoftBrutalist.WEIGHT_REGULAR
+	var name_label := CareerTheme.label(team, SoftBrutalist.SIZE_BODY, CareerTheme.PANEL_TEXT, weight)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.clip_text = true
+	row_box.add_child(name_label)
+	row_box.add_child(CareerTheme.label("%s  ·  %s" % [CareerSeason.ordinal(place) if place > 0 else "—",
+		record], SoftBrutalist.SIZE_LABEL, CareerTheme.PANEL_TEXT, weight))
+	return row_box
+
+
+func _ratings_header() -> Control:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title := _caption("RATINGS")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	for text in ["YOU", "THEM"]:
+		var cell := _caption(text)
+		cell.custom_minimum_size.x = 52.0
+		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(cell)
+	return row
+
+
+## The stronger side's number in bold and full ink, the other's lighter.
+func _rating_row(area: String, mine: float, theirs: float) -> Control:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title := CareerTheme.label(area, SoftBrutalist.SIZE_LABEL, CareerTheme.PANEL_TEXT,
+		SoftBrutalist.WEIGHT_BOLD if area == "OVERALL" else SoftBrutalist.WEIGHT_REGULAR, 1)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	for pair: Array in [[mine, mine >= theirs], [theirs, theirs >= mine]]:
+		var cell := CareerTheme.label("%.0f" % pair[0], SoftBrutalist.SIZE_BODY,
+			CareerTheme.PANEL_TEXT if pair[1] else CareerTheme.PANEL_TEXT.lightened(0.4),
+			SoftBrutalist.WEIGHT_BOLD if pair[1] else SoftBrutalist.WEIGHT_REGULAR)
+		cell.custom_minimum_size.x = 52.0
+		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(cell)
+	return row
+
+
+## A squad's average OVERALL, whole and by area of the ground (the six
+## formation lines folded into three): {OVERALL, DEFENCE, MIDFIELD, ATTACK}.
+## A roster index maps to its formation slot through TeamFormation.roster_slot().
+static func _area_ratings(roster: Array[Dictionary]) -> Dictionary:
+	var totals := {"OVERALL": 0.0, "DEFENCE": 0.0, "MIDFIELD": 0.0, "ATTACK": 0.0}
+	var counts := {"OVERALL": 0, "DEFENCE": 0, "MIDFIELD": 0, "ATTACK": 0}
+	for i in roster.size():
+		var overall := float(RosterGenerator.overall(roster[i]))
+		var area: String = AREA_OF_LINE[int(TeamFormation.roster_slot(i)["line"])]
+		for key: String in ["OVERALL", area]:
+			totals[key] += overall
+			counts[key] += 1
+	for key: String in totals:
+		totals[key] = totals[key] / maxf(float(counts[key]), 1.0)
+	return totals
 
 
 ## "ZOOM" + "‹  100%  ›" along the bottom of the camera panel, in the tan

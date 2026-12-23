@@ -146,6 +146,18 @@ var _steer_yaw := 0.0
 var _steer_move := Vector2.ZERO
 ## The switch swing's destination frame has been taken (see _update_steer).
 var _steer_swing_latched := false
+## The switch swing and the ruck framing ease the view on a critically damped spring
+## (_spring_view) so they start from rest: the exponential ease they used had its
+## top speed on the first frame (a 14/s switch ease turned the view 38 degrees in
+## the one frame on a 180 degree swing; the ruck's 8 per frame, 2026-12-23
+## chase_camera_audit SHAKE lines). Their speeds, and whether this frame used them.
+var _ease_yaw_vel := 0.0
+var _ease_pitch_vel := 0.0
+var _easing_view := false
+var _was_easing := false
+## The automatic swing's yaw speed as the frame began: an ease that takes over from a
+## swing in motion starts at that speed, not from a dead stop.
+var _yaw_vel_in := 0.0
 ## True on a frame the player is turning the view himself (right stick or mouse):
 ## the move stick's frame follows it at once, not at CAM_STEER_CATCHUP_RATE.
 var _looking_now := false
@@ -186,6 +198,7 @@ func _process(delta: float) -> void:
 	_switch_timer = maxf(0.0, _switch_timer - delta)
 	_auto_driving = false
 	_looking_now = false
+	_easing_view = false
 	if target is CharacterBody3D:
 		var v := (target as CharacterBody3D).velocity
 		_vel_smooth = _vel_smooth.lerp(Vector3(v.x, 0.0, v.z), 1.0 - exp(-Tuning.CAM_VEL_SMOOTH_RATE * delta))
@@ -225,6 +238,10 @@ func _process(delta: float) -> void:
 		_update_fov(delta)
 		_update_arm_length(delta)
 	_clamp_camera_height()
+	if not _easing_view:
+		_ease_yaw_vel = 0.0
+		_ease_pitch_vel = 0.0
+	_was_easing = _easing_view
 	_update_steer(delta)
 
 
@@ -448,6 +465,7 @@ func _update_goal_kick_sweep(delta: float) -> void:
 
 
 func _update_rotation(delta: float) -> void:
+	_yaw_vel_in = _yaw_vel
 	# While the player is in kick stance, the right stick/mouse drives kick
 	# aim instead (PlayerController._update_kick_aim) — so the camera has
 	# to stop consuming that input for the duration, not fight over it.
@@ -764,12 +782,25 @@ func _update_steer(delta: float) -> void:
 
 func _ease_toward_switch_target(delta: float) -> void:
 	var forward := -target.global_transform.basis.z
-	var desired_yaw := atan2(-forward.x, -forward.z)
-	var rate := 1.0 - exp(-Tuning.CAM_SWITCH_YAW_RATE * delta)
-	_yaw = lerp_angle(_yaw, desired_yaw, rate)
-	_pitch = lerpf(_pitch, deg_to_rad(Tuning.CAM_PITCH_DEFAULT), rate)
-	_yaw_pivot.rotation.y = lerp_angle(_yaw_pivot.rotation.y, _yaw, rate)
-	_pitch_pivot.rotation.x = lerpf(_pitch_pivot.rotation.x, _pitch, rate)
+	_spring_view(atan2(-forward.x, -forward.z), deg_to_rad(Tuning.CAM_PITCH_DEFAULT),
+		Tuning.CAM_SWITCH_YAW_RATE, delta)
+
+
+## One step of the view's critically damped ease onto a yaw and pitch: from rest,
+## no overshoot, settling in about 4.7 / rate seconds. Yaw goes the short way round.
+func _spring_view(goal_yaw: float, goal_pitch: float, rate: float, delta: float) -> void:
+	if not _was_easing and not _easing_view:
+		_ease_yaw_vel = _yaw_vel_in
+	var smooth_time := 2.0 / maxf(rate, 0.01)
+	var y := _damp(_yaw, _ease_yaw_vel, _yaw + angle_difference(_yaw, goal_yaw), smooth_time, delta)
+	var p := _damp(_pitch, _ease_pitch_vel, goal_pitch, smooth_time, delta)
+	_yaw = y.x
+	_ease_yaw_vel = y.y
+	_pitch = p.x
+	_ease_pitch_vel = p.y
+	_easing_view = true
+	_yaw_pivot.rotation.y = _yaw
+	_pitch_pivot.rotation.x = _pitch
 
 
 func _is_target_aiming() -> bool:
@@ -844,11 +875,8 @@ func _is_target_ruck_contesting() -> bool:
 ## side-on yaw/pitch at the gentler CAM_RUCK_SIDE_EASE_RATE, so the swing
 ## round is one smooth constant ease whatever angle it starts from.
 func _ease_toward_ruck_side(delta: float) -> void:
-	var rate := 1.0 - exp(-Tuning.CAM_RUCK_SIDE_EASE_RATE * delta)
-	_yaw = lerp_angle(_yaw, Tuning.CAM_RUCK_SIDE_YAW, rate)
-	_pitch = lerpf(_pitch, deg_to_rad(Tuning.CAM_RUCK_SIDE_PITCH), rate)
-	_yaw_pivot.rotation.y = _yaw
-	_pitch_pivot.rotation.x = _pitch
+	_spring_view(Tuning.CAM_RUCK_SIDE_YAW, deg_to_rad(Tuning.CAM_RUCK_SIDE_PITCH),
+		Tuning.CAM_RUCK_SIDE_EASE_RATE, delta)
 
 
 ## Positions the rig off to the side of the left<->right line, level with

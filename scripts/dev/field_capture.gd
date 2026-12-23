@@ -7,7 +7,7 @@ extends Node
 ## the lens, the scoreboard, the HUD and the ground are exactly what a player gets.
 ##
 ##   Godot_console.exe --path . res://scenes/dev/field_capture.tscn -- \
-##       [--field=park|bush|regional] [--mode=side|chase] [--seconds=60] [--seed=1] \
+##       [--field=park|bush|regional|state] [--mode=side|chase] [--seconds=60] [--seed=1] \
 ##       [--out=res://highlights/captures/field] [--shots=6,14,22,...] [--teleport=x,z] \
 ##       [--views="cx,cy,cz,lx,ly,lz[,fov];..." [--nohud]]
 ##   (windowed: it needs a GPU; --headless has no renderer.)
@@ -41,6 +41,12 @@ var _views: Array[PackedFloat32Array] = []
 var _view_cam: Camera3D
 var _view_index := 0
 var _view_at := 2.0
+## Per-lens render cost, sampled while a --views lens settles (the 0.2 s before
+## its screenshot), printed as FIELD_BENCH. A fixed lens makes this repeatable;
+## the live-match means below move with where the ball is.
+var _bench_draws: Array[float] = []
+var _bench_prims: Array[float] = []
+var _bench_gpu: Array[float] = []
 var _draws: Array[float] = []
 var _prims: Array[float] = []
 var _objs: Array[float] = []
@@ -61,6 +67,8 @@ func _ready() -> void:
 			Settings.field_style = Settings.FieldStyle.CLASSIC
 		"bush":
 			Settings.field_style = Settings.FieldStyle.OVAL_1
+		"state":
+			Settings.field_style = Settings.FieldStyle.SMALL_STADIUM
 		_:
 			Settings.field_style = Settings.FieldStyle.REGIONAL
 	if _args.has("shots"):
@@ -106,7 +114,17 @@ func _process(delta: float) -> void:
 		_view_cam.global_position = Vector3(v[0], v[1], v[2])
 		_view_cam.look_at(Vector3(v[3], v[4], v[5]))
 		_view_cam.make_current()
+		if _sim >= _view_at + 0.3:
+			var vrid := get_viewport().get_viewport_rid()
+			_bench_draws.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+			_bench_prims.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+			_bench_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vrid))
 		if _sim >= _view_at + 0.5:
+			print("FIELD_BENCH view=%d draws=%.0f prims=%.0f gpu_ms=%.2f" % [_view_index,
+				_mean(_bench_draws), _mean(_bench_prims), _mean(_bench_gpu)])
+			_bench_draws.clear()
+			_bench_prims.clear()
+			_bench_gpu.clear()
 			var path := _out.path_join("view_%02d.png" % _view_index)
 			get_viewport().get_texture().get_image().save_png(path)
 			print("view ", path)

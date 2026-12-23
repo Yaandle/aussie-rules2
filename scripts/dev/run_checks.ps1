@@ -43,16 +43,24 @@ $checks = @(
 	@{ Name = "pass_lead";     Scene = "pass_lead_check";     Engine = @("--fixed-fps", "60");                      User = @();            Must = "" },
 	@{ Name = "juke";          Scene = "juke_check";          Engine = @("--fixed-fps", "60");                      User = @();            Must = "" },
 	@{ Name = "juke_lb";       Scene = "juke_lb_check";       Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "steer_states";  Scene = "steer_states_probe";  Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "fend";          Scene = "fend_check";          Engine = @("--fixed-fps", "60");                      User = @();            Must = "" },
 	@{ Name = "tackle_press";  Scene = "tackle_press_check";  Engine = @("--fixed-fps", "60");                      User = @();            Must = "no press swallowed" },
 	@{ Name = "scenario_b6";   Scene = "scenario_batch";      Engine = @("--fixed-fps", "60", "--quit-after", "900"); User = @("--compare"); Must = "scenarios match" },
 	@{ Name = "push_ladder_b9"; Scene = "scenario_batch";     Engine = @("--fixed-fps", "60", "--quit-after", "900"); User = @("--set=res://data/scenarios/push_ladder.json", "--compare"); Must = "scenarios match" },
+	@{ Name = "getup_b9";      Scene = "getup_check";         Engine = @("--fixed-fps", "60", "--quit-after", "3000"); User = @("--model=9thbuild"); Must = "0 failures" },
+	@{ Name = "ragdoll_joints_b9"; Scene = "ragdoll_joint_check"; Engine = @("--fixed-fps", "60", "--quit-after", "3000"); User = @("--model=9thbuild"); Must = "worst hinge reverse" },
 	@{ Name = "centre_square"; Scene = "centre_square_check"; Engine = @("--fixed-fps", "60");                      User = @("--seed=1");  Must = "closed to all but the on-ballers" },
 	@{ Name = "siren_kick";    Scene = "siren_kick_check";    Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "mark_stoppage"; Scene = "mark_stoppage_check"; Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "mark_dive";      Scene = "mark_dive_check";      Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "air_steer";      Scene = "air_steer_check";      Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "tackle_adjacent"; Scene = "tackle_adjacent_check"; Engine = @("--fixed-fps", "60");                  User = @();            Must = "all as expected" },
+	@{ Name = "oob_coast";      Scene = "oob_coast_check";      Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "ruck_ai";        Scene = "ruck_ai_check";        Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "play_on_banner"; Scene = "play_on_banner_check"; Engine = @("--fixed-fps", "60");                    User = @();            Must = "all as expected" },
-	@{ Name = "quick_setup";   Scene = "quick_setup_check";   Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" }
+	@{ Name = "quick_setup";   Scene = "quick_setup_check";   Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "career";        Scene = "career_check";        Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true }
 )
 
 # Every screen and mode: a boot with no script errors. Path is a res:// scene; NoErrors

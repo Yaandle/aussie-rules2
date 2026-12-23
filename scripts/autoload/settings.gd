@@ -55,12 +55,14 @@ var camera_zoom := Tuning.CAM_ZOOM_DEFAULT:
 ## OVAL_1 is "Field 2", the bush oval (scenes/field/oval1_environment.tscn).
 ## REGIONAL is "Field 3", the regional oval with small stands (scenes/field/
 ## regional_environment.tscn; docs/FIELD_TIERS.md).
+## SMALL_STADIUM is "Field 4", the small stadium: one 1,700-seat grandstand with
+## a clubhouse, the other side an open hill (scenes/field/small_stadium_environment.tscn).
 ## The enum names stay as they were. Only the dressing changes — lines,
 ## goal posts, collision and every Tuning dimension stay identical, so this
 ## is purely visual. Read at Field._ready(), so it applies from the next
 ## scene load (the pregame screens are always one load away from a match).
 ## Ordinal order is the save format: append, never reorder.
-enum FieldStyle { CLASSIC, OVAL_1, REGIONAL }
+enum FieldStyle { CLASSIC, OVAL_1, REGIONAL, SMALL_STADIUM }
 var field_style: FieldStyle = FieldStyle.OVAL_1
 
 ## false (default): right-click holds kick stance/aim (like a gamepad's
