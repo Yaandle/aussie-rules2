@@ -361,6 +361,33 @@ there is a stipple of shadow acne on surfaces turned from the sun (guernsey side
   per-tick spin guard and positional correction (-54), doubled Jolt solver steps (no change).
   Build 8 reaches -51 on the same sweep. Thresholds are a regression line, not a target.
 
+## Cosmetic pass 6 (2026-12-24): boots, hair volume, ears, skin facets
+
+Iterated with the 17-second loop in `tools/blender/render_9thbuild_review.py --close` (run the
+mesh script without `--save`, then the renderer: `blender 9thbuild.blend -b --python
+build_9thbuild_mesh.py --python render_9thbuild_review.py -- OUT --close`), which now also
+renders `boot_side`, `boot_front`, `head_34` and `legs`. `build_compare` gained the shots
+`boot_side`, `boot_front`, `legs_front`, `full_34` and `torso_back`.
+
+* **Boots** were a long flat slipper with studs hanging under the ground plane. Now: a padded
+  collar standing 8 mm proud of the sock (a ledge, then the collar, then into the heel counter),
+  a taller, rounder toe box, a thicker sole whose underside is 14 mm up (`SOLE_Z`) with ten
+  six-sided studs standing on the ground (six forefoot, four heel; `STUD_POS`), a rounder heel.
+* **Hair**: forehead 8 mm taller, a hairline that follows the curve (`build_hair` slides the
+  shell's edge vertices up the scalp to `hairline()` instead of dropping whole rows, which
+  stepped), sideburns that stop at the top of the ear, fuller sides and back (`HAIR_SIDE`,
+  `HAIR_BACK`), a quiff that lifts off the brow, tufts swept back. Ears now stand clear of
+  the hair and 8-12 mm off the skull (they were buried in the cheek and covered by hair).
+* **Face**: square, proud chin and a defined jaw angle, cheekbones, fuller lips, heavier brows.
+* **Skin facets** (`facet_noise`): 3 mm of seeded jitter along the outward direction on legs and
+  forearms and 2.6 mm on the head, so flat shading breaks into the reference's varied triangles
+  where smooth quad rings shaded as bands. Skin only; cloth stays clean; the mirror plane keeps
+  its vertices.
+* **Legs**: stronger vastus medialis teardrop, quad sweep, rectus femoris, hamstrings, calves and
+  kneecap (+3 to +6 mm). Arms untouched, so the arm clearance numbers stand.
+* Silhouette IoU: front 0.825, side 0.785, back 0.832 (it was 0.824, 0.788, 0.833: the pass
+  changed surface and detail, not outline).
+
 ## Not done, and known differences
 
 * Not the default model, and not seen in a match by the user yet
