@@ -195,6 +195,25 @@ modern scoreboard) on top of `stand_kit.py`.
 - **Not done:** the career ladder (`CareerSeason.LEAGUES`) still uses Field 3 for Academy and up;
   point the top tiers at Field 4 (ordinal 3) once it has been played. No spectators.
 
+## B-roll and showcase footage
+
+`scripts/dev/field_broll.gd` (`scenes/dev/field_broll.tscn`) flies a free camera through scripted
+shots (crane, orbits, slow and fast pans, dollies, low and high lenses, telephoto follows of
+the ball) over a live AI-v-AI match, per ground (`_clips_for`: Field 3 and Field 4 lists). The
+match runs in CHASE mode so `clear_broadcast_side` never strips the south. Record, then encode:
+
+```
+Godot_console.exe --path . --write-movie <frames>/f.png --fixed-fps 30 res://scenes/dev/field_broll.tscn -- field=state|regional out=<frames>
+python tools/encode_field_broll.py <frames_root> <out_dir>
+```
+
+`preview=1` writes three stills per clip (aim a lens in a minute, not a 20-minute recording) and
+`only=06,10` re-takes named clips. `--resolution` is ignored by the movie writer: for 1080p put
+a temporary `override.cfg` (`[display]` `window/size/window_width_override=1920`, `..._height_...=1080`)
+in the project root and delete it afterwards. Recording runs about 3 frames a second at 1080p.
+The ground plane ends ~500 m out; the tool adds a huge plane under it and matches the fog to the sky so a
+high lens does not show the edge (a faint hairline can remain in the highest frames).
+
 ## Captures
 
 `docs/media/field4/`: overview, stand front, the roof from the east, a FULL_SIDE frame, a chase
