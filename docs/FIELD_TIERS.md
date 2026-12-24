@@ -236,3 +236,12 @@ ball on the north wing, ball on the south wing, ball beside the scoreboard),
 `chase_third_person.jpg` the third-person lens, `overview_high.jpg` a fixed high lens.
 Regenerate: `field_capture.tscn -- --mode=side|chase --seed=N --shots=8,20 --nohud`
 (`--teleport=x,z` drops the ball; `--views=...` places a fixed lens).
+
+## Player stills for a detector dataset
+
+`scripts/dev/player_photos.gd` (`scenes/dev/player_photos.tscn`, 2026-12-24) flies a free camera over a live
+AI-v-AI match and saves 1920x1080 JPGs of players: solo, pairs, packs, close, far, high, low, front, side, back.
+`field=park|bush|regional|state kit=0..7 count=N only=solo_close,solo_mid seed=N out=...`, run windowed with
+`--resolution 1920x1080` and the scene as a positional argument. `kit` picks the home guernsey (the away side
+takes the contrasting preset). `manifest.json` in `out` lists the ground, kit, shot kind and how many players
+stand at least 28 px tall in frame. Those counts are the tool's own bone projection, not annotations.
