@@ -440,6 +440,68 @@ scores for every club), a played match's tallies, promotion/stay/retire and
 every Career screen building in each state. `CareerFixtures` +
 `ui_tour --career=NAME` give any Career state without touching the save.
 
-**Not done / open:** no finals; no match awards or best-and-fairest; the
+**Not done / open:** (finals are done, see below) no match awards or best-and-fairest; the
 retirement b-roll uses the idle pose only; the league leaderboard's numbers
 are generated, not the AI's real play; nobody has played the new flow live.
+
+## Finals and health (2026-12-25): finals, injuries, recovery
+
+**Finals.** Each grade has a `finals` size in `CareerSeason.LEAGUES`: the top 4
+play (Semi Finals, then the Grand Final) in the 6-game grades (Juniors,
+Academy, State, where State's 8 clubs send half), the top 6 in the 12-game
+ones (Representative, Seniors, Country: Semi Finals 3v6 and 4v5 with the top two
+on a bye, Preliminary Finals, Grand Final). Every round is re-seeded best v worst
+(`CareerSeason.finals_pairings()`), a series is drawn by `CareerProfile._ensure_finals()` when the last round is
+recorded (also for a save from before finals, from the ladder) and kept in
+`CareerProfile.finals` = `{seeds, rounds:[{name, games, byes}], out, premier}`.
+Every game that is not yours is simmed straight away; yours is a real match you
+play from the Dashboard's "Finals · Semi Final" card. A loss ends your season (the
+rest of the finals are simmed so the season can end), a win moves you on. A
+level real final goes to the higher seed (no extra time yet), a simmed one is
+never level. `season_complete()` still means "every round is in";
+`season_over()` is rounds + finals and is what the Season Summary, "start next
+season" and retiring wait on. The flag always earns the move up (promotion rule:
+top 2 with a winning record, or premiers); in the top grade "champions" means
+premiers. Real finals add to career stats and earn upgrades, not to the season's
+stats (the league tables compare everyone over the same rounds). The Dashboard
+swaps the ladder for the bracket (`CareerFinalsView`) once it is drawn; the Match
+End card says what a final settled; summaries and retirement count premierships.
+
+**Health and injuries.** `CareerHealth` (static helpers) and the profile's
+`health`, `injury`, `recovery_hours_left`, `recovery_used`, `played_hurt`.
+`PlayerController.body_hit` fires on every fall (sized by the hit's impulse) and every
+knock that costs balance; `full_game.gd` tallies your player's into a
+`CareerHealth.Load` and sends it as `body_load` with the result. At full time a
+match costs base wear plus falls plus knocks (capped), the week's rest brings 8% back,
+and an injury roll (seeded off the career, round and body, never a match-contest
+roll) can only land on a body worn under 55% or after one huge hit: minor,
+moderate or major. Below 70% health your player's speed, jump, agility and kick
+power and accuracy are scaled down up to 20% (at 0%). Injured rounds are simulated
+without you (no game, no stats) and take a game off the layoff.
+
+**Recovery.** Edit Player's PLAYER tab ends with HEALTH (bar, % or INJURED) and
+RECOVERY (hours left); Enter or a click opens the Recovery card. Six hours a week to
+spend: ice bath (1 h, +6%), massage (2 h, +13%), physio (3 h, +20% and a game off a
+minor or moderate injury), injection (2 h, +25%, plays you through a minor or moderate
+injury this round, then it flares: a game longer and 12% health), surgery (6 h, a major
+injury only, once: 8 games become 4). The same treatment twice a week gives half. It is a row
+under HEALTH rather than a chip beside it: the StatRow's bar and value columns leave no room.
+
+**Numbers.** All `Tuning.CAREER_*`, unplaytested feel guesses. `body_load_probe.tscn`
+(AI v AI, same physics) gives the floor: a 120 s quarter put ~0.1 falls and ~2 knocks
+on an average player, so about 5 health in a quarter's worth of hits plus the base wear.
+A human in the packs takes more (tackled, bumped), which is what the numbers
+leave room for.
+
+**Checks.** `career_finals_check.gd` (in `run_checks.ps1`): bracket maths for 4 and 6
+teams, a simmed season with finals in every grade, your own finals as real matches
+(win, loss, level), the season waiting for the finals, health maths, every
+treatment, injuries (sit-out, injection, surgery, off-season), the legacy save
+reading, a ConfigFile round trip of a mid-series bracket, and each Career screen in
+the new states. Fixtures: `finals`, `finals_gf`, `premiers`, `finals_out`, `missed`,
+`injured`, `final_won`, `final_lost`.
+
+**Not done / open:** no extra time in a drawn final; no injury news or "return
+round" on the Dashboard card beyond the header line; surgery cannot be
+chosen for a minor injury (by design); the Coach mode that will use the weekly
+hours has its own audit (`docs/COACH_MODE_AUDIT.md`).
