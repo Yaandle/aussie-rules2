@@ -488,10 +488,12 @@ injury only, once: 8 games become 4). The same treatment twice a week gives half
 under HEALTH rather than a chip beside it: the StatRow's bar and value columns leave no room.
 
 **Numbers.** All `Tuning.CAREER_*`, unplaytested feel guesses. `body_load_probe.tscn`
-(AI v AI, same physics) gives the floor: a 120 s quarter put ~0.1 falls and ~2 knocks
-on an average player, so about 5 health in a quarter's worth of hits plus the base wear.
-A human in the packs takes more (tackled, bumped), which is what the numbers
-leave room for.
+(AI v AI, same physics) gives the floor: a whole 4 x 120 s match put 0.6 falls and 8.7
+knocks on an average player (seed 2), costing 7.8 health on average (4 of that is the base
+wear), 13 at the 90th percentile and 15.7 at the worst. A fresh body was never injured; a body
+at 45% was in 4 of 36 cases. A human in the packs takes more (tackled, bumped), perhaps
+twice that, so a rough match costs 15-25 and a week of rest (+8) plus six recovery hours
+(up to ~25-30) can win it back: the numbers were left to sit there until someone plays it.
 
 **Checks.** `career_finals_check.gd` (in `run_checks.ps1`): bracket maths for 4 and 6
 teams, a simmed season with finals in every grade, your own finals as real matches
