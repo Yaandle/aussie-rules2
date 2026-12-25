@@ -39,6 +39,9 @@ const SETTLE_FRAMES := 3
 ## the field, and the lens may stand anywhere in it.
 const FIELD_A := 84.0
 const FIELD_B := 70.0
+## Where a broadcast lens may stand: south of the pitch, out to just past the fence line.
+const BCAST_MAX_X := 112.0
+const BCAST_MAX_Z := 94.0
 
 ## Home kits: [jersey, shorts, socks] hex, "" for the game's own.
 const KITS := [
@@ -78,6 +81,15 @@ const KINDS := [
 	["full_one", 1, Vector2(3.2, 5.0), Vector2(1.0, 1.8), Vector2(38, 50), false, 1, 1],
 	["full_two_three", 2, Vector2(5.0, 9.0), Vector2(1.2, 2.4), Vector2(40, 55), false, 2, 3],
 	["full_four_five", 5, Vector2(9.0, 15.0), Vector2(1.5, 3.5), Vector2(42, 58), false, 4, 5],
+	## Broadcast kinds (2026-12-26): the lens sits on the south side, high and looking down
+	## through a telephoto, as the game's FULL_SIDE rig does (90 m off the centreline, 20 m up),
+	## with the same held player count. The lens may stand outside the fence (BCAST_*), so the
+	## subject is picked from the north 2/3 of the pitch, where a lens 30-60 m south of it fits.
+	## (A shallower 14-20 degree variant at 48-85 m, fov 15-30, was tried: players read well
+	## but the frame is mostly empty grass; raise the distances to get it.)
+	["bcast_one", 1, Vector2(28.0, 45.0), Vector2(13.0, 22.0), Vector2(20, 30), false, 1, 1, true],
+	["bcast_two_three", 2, Vector2(30.0, 50.0), Vector2(14.0, 24.0), Vector2(22, 32), false, 2, 3, true],
+	["bcast_four_five", 5, Vector2(36.0, 58.0), Vector2(15.0, 26.0), Vector2(26, 38), false, 4, 5, true],
 ]
 
 var _args := {}
@@ -201,6 +213,12 @@ func _place_next() -> void:
 	_attempts += 1
 	# Half the subjects are chosen near the ball, where the contests are; the rest at random.
 	var lead: PlayerController
+	var is_bcast: bool = kind.size() > 8 and kind[8]
+	if is_bcast:
+		players = players.filter(func(p: PlayerController) -> bool: return p.global_position.z < 55.0)
+		if players.size() < 3:
+			_next_shot = _clock + 1.0
+			return
 	var ball := _camera.ball
 	if ball != null and _rng.randf() < 0.5:
 		var best := INF
@@ -239,17 +257,21 @@ func _place_next() -> void:
 	var want_lo: int = kind[6] if kind.size() > 7 else 0
 	var want_hi: int = kind[7] if kind.size() > 7 else 0
 	var searched := solo or want_hi > 0
+	var bcast: bool = kind.size() > 8 and kind[8]
 	var cam_pos := Vector3.ZERO
 	var ok := false
 	for _try in (72 if want_hi > 0 else (48 if solo else 14)):
 		var h := _rng.randf_range(height_range.x, height_range.y)
+		if bcast:
+			bearing = PI * 0.5 + _rng.randf_range(-0.9, 0.9)     # south of the subject, looking north
 		cam_pos = Vector3(centre.x + cos(bearing) * dist, h, centre.z + sin(bearing) * dist)
 		var clear := true
 		for p in players:
 			if Vector2(p.global_position.x - cam_pos.x, p.global_position.z - cam_pos.z).length() < 1.4 \
 					and p not in group:
 				clear = false
-		if _on_field(cam_pos) and clear:
+		var lens_ok := (absf(cam_pos.x) < BCAST_MAX_X and cam_pos.z < BCAST_MAX_Z) if bcast else _on_field(cam_pos)
+		if lens_ok and clear:
 			if not searched:
 				ok = true
 				break
