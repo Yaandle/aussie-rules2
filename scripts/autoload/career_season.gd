@@ -30,23 +30,39 @@ extends RefCounted
 ##   CareerProfile.field_style() while a Career match is on. Academy and
 ##   Seniors play on the regional oval, State and Country on the small
 ##   stadium, Field 4 (docs/FIELD_TIERS.md).
+## * `finals` is how many of the league's teams play finals once the home and
+##   away season is over (2026-12-25): the top 4 (a short 6-game season, or the
+##   8-team State league: Semi Finals, then the Grand Final) or the top 6 (a
+##   12-game season: Semi Finals, Preliminary Finals, Grand Final, with the top
+##   two sides waiting out the first round). See finals_pairings().
 ## * `naming` picks the club names (RosterGenerator.generate_league_names()):
 ##   "club" is "{Suburb} {Mascot}", "academy" is "{Suburb} Academy" and
 ##   "state" is the eight states and territories, one team each.
 const LEAGUES := [
 	{"name": "JUNIORS U18s", "tagline": "WHERE IT ALL STARTS", "teams": 12, "rounds": 6,
-		"field": 0, "ground": "PARK OVAL", "naming": "club"},
+		"field": 0, "ground": "PARK OVAL", "naming": "club", "finals": 4},
 	{"name": "REPRESENTATIVE", "tagline": "PUT YOUR HAND UP", "teams": 12, "rounds": 12,
-		"field": 1, "ground": "BUSH OVAL", "naming": "club"},
+		"field": 1, "ground": "BUSH OVAL", "naming": "club", "finals": 6},
 	{"name": "ACADEMY", "tagline": "THE PATHWAY GETS SERIOUS", "teams": 12, "rounds": 6,
-		"field": 2, "ground": "REGIONAL OVAL", "naming": "academy"},
+		"field": 2, "ground": "REGIONAL OVAL", "naming": "academy", "finals": 4},
 	{"name": "SENIORS", "tagline": "MAN'S FOOTY NOW", "teams": 12, "rounds": 12,
-		"field": 2, "ground": "REGIONAL OVAL", "naming": "club"},
+		"field": 2, "ground": "REGIONAL OVAL", "naming": "club", "finals": 6},
 	{"name": "STATE", "tagline": "PLAYING FOR THE JUMPER", "teams": 8, "rounds": 6,
-		"field": 3, "ground": "SMALL STADIUM", "naming": "state"},
+		"field": 3, "ground": "SMALL STADIUM", "naming": "state", "finals": 4},
 	{"name": "COUNTRY", "tagline": "THE HIGHEST HONOUR THERE IS", "teams": 12, "rounds": 12,
-		"field": 3, "ground": "SMALL STADIUM", "naming": "club"},
+		"field": 3, "ground": "SMALL STADIUM", "naming": "club", "finals": 6},
 ]
+
+## The finals round names, by how many rounds the series has (the last is always
+## the Grand Final, the one before it the Preliminary Final, and so on back).
+## One Grand Final; a 4-team series is two rounds, a 6- or 8-team series three
+## or four. Singular on purpose: a game is "the Semi Final" to the two clubs in it.
+const FINALS_ROUND_NAMES := {
+	1: ["Grand Final"],
+	2: ["Semi Final", "Grand Final"],
+	3: ["Semi Final", "Preliminary Final", "Grand Final"],
+	4: ["Elimination Final", "Semi Final", "Preliminary Final", "Grand Final"],
+}
 
 ## Version-1 and early version-2 saves: a 12-team league, 12 rounds.
 const LEGACY_LEAGUE_SIZE := 12
@@ -87,6 +103,74 @@ static func naming(index: int) -> String:
 
 static func is_top_league(index: int) -> bool:
 	return index >= LEAGUES.size() - 1
+
+
+## Teams in league `index`'s finals (0 for a league with none).
+static func finals_teams(index: int) -> int:
+	return int(_league(index).get("finals", 0))
+
+
+## Rounds a series of `finalists` teams takes to find a premier: a knockout
+## halves the field each round, and a field that isn't a power of two plays a
+## short first round (finals_pairings()), so 4 teams is 2 rounds and 6 is 3.
+static func finals_round_count(finalists: int) -> int:
+	if finalists < 2:
+		return 0
+	var rounds_needed := 0
+	var p := 1
+	while p < finalists:
+		p *= 2
+		rounds_needed += 1
+	return rounds_needed
+
+
+## Name of round `round_index` (0-based) of a `finalists`-team series.
+static func finals_round_name(finalists: int, round_index: int) -> String:
+	var total := finals_round_count(finalists)
+	var names: Array = FINALS_ROUND_NAMES[clampi(total, 1, 4)]
+	return String(names[clampi(round_index, 0, names.size() - 1)])
+
+
+## One round of a knockout from the teams still alive, best seed first (the
+## ladder order they qualified in). A field that isn't a power of two gives
+## the top seeds a bye: with 6 alive the lowest four play (3 v 6, 4 v 5) and 1
+## and 2 wait, with 4 or 8 everyone plays. Each game is the best seed left in
+## the group at home against the worst (re-seeded every round, so a long-shot
+## winner meets the top seed). Returns {games: [{home, away}], byes: [team]}.
+static func finals_pairings(alive: Array[String]) -> Dictionary:
+	var count := alive.size()
+	var power := 1
+	while power * 2 <= count:
+		power *= 2
+	var playing := count if count == power else 2 * (count - power)
+	var byes: Array[String] = []
+	byes.assign(alive.slice(0, count - playing))
+	var in_play := alive.slice(count - playing)
+	var games: Array[Dictionary] = []
+	for i in floori(playing / 2.0):
+		games.append({"home": in_play[i], "away": in_play[playing - 1 - i]})
+	return {"games": games, "byes": byes}
+
+
+## One behind added to a "G.B (P)" score: how a level final is settled (below).
+## The match itself has no extra time yet, so a drawn final goes to the
+## higher-seeded side, which is always the home side of its pairing.
+static func score_plus_behind(score: String) -> String:
+	var gb := parse_score(score)
+	return scoreline(gb.x, gb.y + 1)
+
+
+## sim_match() for a final: a draw is settled by a single extra behind to the
+## home (higher-seeded) side. {home_score, away_score, home_points,
+## away_points, extra_time}.
+static func sim_final_match(seed_key: String, home_ovr: float, away_ovr: float) -> Dictionary:
+	var result := sim_match(seed_key, home_ovr, away_ovr)
+	result["extra_time"] = false
+	if int(result["home_points"]) == int(result["away_points"]):
+		result["home_score"] = score_plus_behind(String(result["home_score"]))
+		result["home_points"] = int(result["home_points"]) + 1
+		result["extra_time"] = true
+	return result
 
 
 ## The G and B of a "G.B (P)" scoreline (scoreline()'s text), (0, 0) if it

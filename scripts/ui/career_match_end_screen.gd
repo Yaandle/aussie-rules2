@@ -25,6 +25,11 @@ extends CanvasLayer
 ## * input is ignored for INPUT_GRACE seconds after it appears;
 ## * layout per the playtest: your team left, the opposition right, each
 ##   score underneath, a rule, top 3 goalkickers, a rule, top 3 disposals.
+##
+## 2026-12-25: a final says what it settled (through to the next round,
+## knocked out, premiers: the result's `finals` note), and a match says what it
+## did to your body (the result's `body` note: falls and knocks taken, health
+## before and after, an injury, an injury made worse by playing on).
 
 const LEADERBOARD_SIZE := 3
 const CARD_WIDTH := 520.0
@@ -100,6 +105,12 @@ func _ready() -> void:
 	if upgrades > 0 and return_scene == DASHBOARD_SCENE:
 		column.add_child(CareerTheme.label("+%d UPGRADES — spend them in Edit Player" % upgrades,
 			SoftBrutalist.SIZE_LABEL, CareerTheme.POSITIVE, SoftBrutalist.WEIGHT_BOLD, 1))
+	for line: Dictionary in _verdict_lines():
+		var label := CareerTheme.label(String(line["text"]), line.get("size", SoftBrutalist.SIZE_LABEL),
+			line["colour"], line.get("weight", SoftBrutalist.WEIGHT_BOLD), line.get("tracking", 1))
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = CARD_WIDTH - 56.0
+		column.add_child(label)
 	column.add_child(_build_rule())
 	column.add_child(_build_leaderboard("TOP GOALKICKERS", _entries("goals")))
 	column.add_child(_build_rule())
@@ -134,6 +145,55 @@ func _ready() -> void:
 			{"keys": "B", "label": "Menu"}]
 			+ HighlightsScreen.offer_hints(InputManager.Device.GAMEPAD),
 	})
+
+
+## What the match settled and what it cost: [{text, colour, ...}] under the
+## scoreline. Nothing for a plain home-and-away match that left no mark.
+func _verdict_lines() -> Array[Dictionary]:
+	var lines: Array[Dictionary] = []
+	var finals: Dictionary = _result.get("finals", {})
+	if not finals.is_empty():
+		var round_name := String(finals["round"]).to_upper()
+		match String(finals["outcome"]):
+			"premiers":
+				lines.append({"text": "PREMIERS! YOU WON THE GRAND FINAL", "colour": CareerTheme.POSITIVE})
+			"advance":
+				lines.append({"text": "THROUGH TO THE %s" % String(finals["next"]).to_upper(),
+					"colour": CareerTheme.POSITIVE})
+			"runner_up":
+				lines.append({"text": "LOST THE GRAND FINAL", "colour": CareerTheme.NEGATIVE})
+			_:
+				lines.append({"text": "KNOCKED OUT IN THE %s" % round_name, "colour": CareerTheme.NEGATIVE})
+		if bool(finals.get("level", false)):
+			lines.append({"text": "Level at full time: the higher seed goes through.",
+				"colour": CareerTheme.PANEL_TEXT.lightened(0.3), "size": SoftBrutalist.SIZE_CAPTION,
+				"weight": SoftBrutalist.WEIGHT_REGULAR, "tracking": 0})
+	var body: Dictionary = _result.get("body", {})
+	if not body.is_empty():
+		if bool(body.get("sat_out", false)):
+			var back := String(body.get("recovered", ""))
+			lines.append({"text": "YOU SAT THIS ONE OUT, INJURED", "colour": CareerTheme.NEGATIVE})
+			if not back.is_empty():
+				lines.append({"text": "Your %s has healed: you are back next week." % back.to_lower(),
+					"colour": CareerTheme.PANEL_TEXT.lightened(0.3), "size": SoftBrutalist.SIZE_CAPTION,
+					"weight": SoftBrutalist.WEIGHT_REGULAR, "tracking": 0})
+		else:
+			lines.append({"text": "BODY  ·  %d falls, %d knocks  ·  HEALTH %.0f%% → %.0f%%" % [
+				int(body.get("falls", 0)), int(body.get("contacts", 0)), float(body.get("health_before", 100.0)),
+				float(body.get("health_after", 100.0))],
+				"colour": CareerTheme.PANEL_TEXT, "size": SoftBrutalist.SIZE_CAPTION})
+			var injury: Dictionary = body.get("injury", {})
+			if not injury.is_empty():
+				var out := int(injury["games_out"])
+				lines.append({"text": "INJURED: %s, out %d game%s" % [String(injury["name"]), out,
+					"" if out == 1 else "s"], "colour": CareerTheme.NEGATIVE})
+				lines.append({"text": "Open Edit Player and use Recovery to treat it.",
+					"colour": CareerTheme.PANEL_TEXT.lightened(0.3), "size": SoftBrutalist.SIZE_CAPTION,
+					"weight": SoftBrutalist.WEIGHT_REGULAR, "tracking": 0})
+			if bool(body.get("aggravated", false)):
+				lines.append({"text": "Playing on made the injury worse.", "colour": CareerTheme.NEGATIVE,
+					"size": SoftBrutalist.SIZE_CAPTION})
+	return lines
 
 
 func _build_scoreline() -> Control:

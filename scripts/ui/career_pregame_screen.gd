@@ -25,6 +25,13 @@ extends CanvasLayer
 ## START MATCH sets GameState.career_active so full_game.gd pulls rosters from
 ## CareerProfile/the generated opponent instead of the generic spawn, and launches
 ## the same full_game.tscn Full Game does.
+##
+## 2026-12-25: a final says so in the header (FINALS · SEMI FINAL) and in the
+## stakes line, and the match-up card shows your body (health, how much slower
+## it makes you, an injury). With an injury that rules you out the button reads
+## SIT THIS ROUND OUT and the round is simulated without you
+## (CareerProfile.sim_current_round(true)); treat it first from Edit Player's
+## Recovery and the same button is START MATCH again.
 
 const CAMERA_ROW := 0
 const CAMERA_ZOOM_ROW := 1
@@ -147,7 +154,10 @@ func _nudge(direction: int) -> void:
 
 func _activate() -> void:
 	if _selected == _settings.size():
-		_start_match()
+		if CareerProfile.is_sidelined():
+			_sit_out()
+		else:
+			_start_match()
 
 
 func _set_camera_mode(index: int) -> void:
@@ -183,6 +193,14 @@ func _start_match() -> void:
 	SceneWipe.change_scene("res://scenes/modes/full_game.tscn")
 
 
+## An injured player's round: simulated without you, then back to the Dashboard.
+func _sit_out() -> void:
+	if _busy:
+		return
+	CareerProfile.sim_current_round(true)
+	_exit_to_dashboard()
+
+
 func _exit_to_dashboard() -> void:
 	if _busy:
 		return
@@ -215,14 +233,16 @@ func _build() -> void:
 	var header := VBoxContainer.new()
 	header.add_theme_constant_override(&"separation", 4)
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var opponent := "SEASON COMPLETE" if CareerProfile.season_complete() \
+	var opponent := "SEASON COMPLETE" if CareerProfile.season_over() \
 		else CareerProfile.current_fixture()
 	header.add_child(CareerTheme.label(opponent, SoftBrutalist.SIZE_TITLE,
 		CareerTheme.TEXT, SoftBrutalist.WEIGHT_HEAVY))
-	header.add_child(CareerTheme.label("ROUND %d OF %d — %s · %s" % [
-		mini(CareerProfile.games_played + 1, CareerProfile.season_length()),
-		CareerProfile.season_length(), CareerProfile.team_name, CareerProfile.ground_name()],
-		SoftBrutalist.SIZE_BODY, CareerTheme.TEXT_MUTED))
+	var round_text := "FINALS · %s" % CareerProfile.finals_round_name().to_upper() \
+		if CareerProfile.is_finals_match() else "ROUND %d OF %d" % [
+			mini(CareerProfile.games_played + 1, CareerProfile.season_length()),
+			CareerProfile.season_length()]
+	header.add_child(CareerTheme.label("%s — %s · %s" % [round_text, CareerProfile.team_name,
+		CareerProfile.ground_name()], SoftBrutalist.SIZE_BODY, CareerTheme.TEXT_MUTED))
 	column.add_child(header)
 
 	var body := HBoxContainer.new()
@@ -233,7 +253,7 @@ func _build() -> void:
 
 	body.add_child(_build_preview_panel())
 	body.add_child(_build_settings_column())
-	if not CareerProfile.season_complete():
+	if not CareerProfile.season_over():
 		body.add_child(_build_matchup_card())
 
 
@@ -334,12 +354,53 @@ func _build_matchup_card() -> Control:
 			CareerProfile.upgrades_available, "" if CareerProfile.upgrades_available == 1 else "s"],
 			SoftBrutalist.SIZE_LABEL, CareerTheme.NEGATIVE, SoftBrutalist.WEIGHT_BOLD)
 		column.add_child(upgrades)
-	var stakes := CareerTheme.label(CareerProfile.promotion_rule_text(), SoftBrutalist.SIZE_CAPTION,
+	column.add_child(_build_body_lines())
+	var stakes := CareerTheme.label(_stakes_text(), SoftBrutalist.SIZE_CAPTION,
 		CareerTheme.PANEL_TEXT.lightened(0.3))
 	stakes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stakes.custom_minimum_size.x = MATCHUP_WIDTH - 36.0
 	column.add_child(stakes)
 	return card
+
+
+## What is on the line: a final is a knockout, a round is the ladder and the
+## way up.
+func _stakes_text() -> String:
+	if not CareerProfile.is_finals_match():
+		return CareerProfile.promotion_rule_text()
+	if CareerProfile.finals_round_name() == CareerSeason.finals_round_name(2, 1):
+		return "Win the Grand Final and the premiership is yours, and with it a move up."
+	return "A knockout final: win and you play on, lose and the season is over."
+
+
+## Your body going in: "BODY  SORE · 52%", what it costs you, and an injury.
+func _build_body_lines() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 2)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var injured := not CareerProfile.injury.is_empty()
+	var colour := CareerTheme.NEGATIVE if injured else CareerTheme.PANEL_TEXT
+	var headline := CareerTheme.label("BODY  ·  %s" % CareerProfile.health_text(), SoftBrutalist.SIZE_LABEL,
+		colour, SoftBrutalist.WEIGHT_BOLD)
+	headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	headline.custom_minimum_size.x = MATCHUP_WIDTH - 36.0
+	box.add_child(headline)
+	var note := ""
+	if CareerProfile.is_sidelined():
+		note = "Out this round: it will be simulated without you. Treat it from Edit Player."
+	elif CareerProfile.played_hurt:
+		note = "Numbed for this round. You can play, but it will flare up."
+	else:
+		var slower := 1.0 - CareerHealth.performance_scale(CareerProfile.match_health())
+		if slower > 0.005:
+			note = "A worn body: you will play about %.0f%% slower. Recovery in Edit Player helps." \
+				% (slower * 100.0)
+	if not note.is_empty():
+		var label := CareerTheme.label(note, SoftBrutalist.SIZE_CAPTION, CareerTheme.PANEL_TEXT.lightened(0.3))
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = MATCHUP_WIDTH - 36.0
+		box.add_child(label)
+	return box
 
 
 func _caption(text: String) -> Label:
@@ -624,18 +685,26 @@ func _indent_sub_row(row_panel: Panel, index: int) -> Control:
 	return indent
 
 
+func _start_text() -> String:
+	return "SIT THIS ROUND OUT (INJURED)" if CareerProfile.is_sidelined() else "START MATCH"
+
+
+func _start_fill() -> Color:
+	return CareerTheme.NEGATIVE if CareerProfile.is_sidelined() else CareerTheme.POSITIVE
+
+
 func _build_start_row() -> Panel:
 	_start_panel = Panel.new()
 	_start_panel.custom_minimum_size = Vector2(0.0, ROW_HEIGHT + 8.0)
 	_start_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_start_panel.add_theme_stylebox_override(&"panel", CareerTheme.panel_style(CareerTheme.POSITIVE))
+	_start_panel.add_theme_stylebox_override(&"panel", CareerTheme.panel_style(_start_fill()))
 
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_start_panel.add_child(centre)
 
-	_start_label = CareerTheme.label("START MATCH", SoftBrutalist.SIZE_LABEL,
+	_start_label = CareerTheme.label(_start_text(), SoftBrutalist.SIZE_LABEL,
 		CareerTheme.TEXT, SoftBrutalist.WEIGHT_BOLD, 1)
 	centre.add_child(_start_label)
 
@@ -692,7 +761,7 @@ func _refresh() -> void:
 		_refresh_row(i)
 	var start_selected := _selected == _settings.size()
 	_start_panel.add_theme_stylebox_override(&"panel",
-		CareerTheme.panel_style(CareerTheme.POSITIVE, Color.BLACK,
+		CareerTheme.panel_style(_start_fill(), Color.BLACK,
 			SELECTED_BORDER_WIDTH if start_selected else 0))
 	_set_camera_preview_active(_selected == CAMERA_ROW or _selected == CAMERA_ZOOM_ROW)
 	_sync_camera_preview()

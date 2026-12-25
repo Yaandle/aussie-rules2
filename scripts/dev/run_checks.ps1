@@ -61,6 +61,7 @@ $checks = @(
 	@{ Name = "play_on_banner"; Scene = "play_on_banner_check"; Engine = @("--fixed-fps", "60");                    User = @();            Must = "all as expected" },
 	@{ Name = "quick_setup";   Scene = "quick_setup_check";   Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "career";        Scene = "career_check";        Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true },
+	@{ Name = "career_finals"; Scene = "career_finals_check"; Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true },
 	@{ Name = "coach";         Scene = "coach_check";         Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true }
 )
 

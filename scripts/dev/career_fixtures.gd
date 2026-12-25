@@ -21,6 +21,15 @@ extends RefCounted
 ##                     Seniors (four seasons filed) and just finished a State season
 ##                     that earned the move up
 ##   pathway_retired   the whole pathway, Juniors to Country, retired
+##   finals            a Juniors season whose rounds are all in with you in the finals:
+##                     your Semi Final is the next game
+##   finals_gf         the same, you have won through and the Grand Final is next
+##   premiers          a finished Juniors season that you won the Grand Final of
+##   finals_out        a finished season you were knocked out of in a final
+##   missed            a finished season you missed the finals in
+##   final_won         full time after winning a Semi Final (the Match End card's finals and body lines)
+##   final_lost        full time after losing a final, hurt (an injury, knocked out)
+##   injured           mid-season, health 38 % and a hamstring strain keeping you out two games
 ##
 ## The squads and results are the game's own generators and sims, seeded, so
 ## the same name always gives the same screen.
@@ -29,7 +38,8 @@ extends RefCounted
 static var player_name := "Scratch Tester"
 
 const SCENARIOS := ["new", "mid", "state_mid", "season_promoted", "season_stay", "country9", "retired",
-		"pathway_summary", "pathway_retired"]
+		"pathway_summary", "pathway_retired", "finals", "finals_gf", "premiers", "finals_out", "missed",
+		"injured", "final_won", "final_lost"]
 
 
 ## Returns false for a name that is not a scenario.
@@ -69,6 +79,30 @@ static func apply(scenario: String) -> bool:
 			# all three grounds).
 			_pathway(5, false)
 			CareerProfile.retire()
+		"finals":
+			_find_finals(false)
+		"finals_gf":
+			_find_finals(true)
+		"premiers":
+			_find_result("premiers")
+		"finals_out":
+			_find_result("eliminated")
+		"missed":
+			_find_result("missed")
+		"final_won":
+			_find_finals(false)
+			_play_final(90, 60, 3, 4)
+		"final_lost":
+			_find_finals(false)
+			CareerProfile.health = 18.0
+			_play_final(40, 80, 14, 10)
+		"injured":
+			_start(1)
+			for _i in 3:
+				CareerProfile.sim_current_round()
+			CareerProfile.health = 38.0
+			CareerProfile.injury = {"name": "Hamstring strain", "severity": CareerHealth.MODERATE,
+				"games_out": 2}
 		"country9", "retired":
 			_long_career(8)
 			CareerProfile.sim_rest_of_season()
@@ -105,6 +139,51 @@ static func _find_finished_season(want_promotion: bool) -> void:
 		_reseed(seed_value)
 		CareerProfile.sim_rest_of_season()
 		if CareerProfile.promotion_earned() == want_promotion:
+			return
+
+
+## Plays the home-and-away rounds of a Juniors season (not the finals) on
+## successive seeds until you are in the finals, or in the Grand Final if
+## `grand_final` (the Semi Final is won on the way: a sim, so a seed that does it).
+static func _find_finals(grand_final: bool) -> void:
+	CareerProfile.start_career()
+	for seed_value in range(1, 600):
+		_reseed(seed_value)
+		while not CareerProfile.season_complete():
+			CareerProfile.sim_current_round()
+		if grand_final:
+			while CareerProfile.is_finals_match() and CareerProfile.finals_round_name() != "Grand Final":
+				CareerProfile.sim_current_round()
+		if CareerProfile.is_finals_match():
+			return
+
+
+## Plays your next final as a real match with `falls` and `knocks` taken, so last_result
+## carries the Match End card's notes.
+static func _play_final(mine: int, theirs: int, falls: int, knocks: int) -> void:
+	var stats := {}
+	for entry in CareerProfile.roster:
+		stats[int(entry["id"])] = {"kicks": 2, "handballs": 1, "marks": 1, "tackles": 1, "goals": 0,
+			"behinds": 0, "hitouts": 0}
+	var load := CareerHealth.Load.new()
+	for _i in falls:
+		load.add(&"fall", 1.6)
+	for _i in knocks:
+		load.add(&"contact", 0.4)
+	CareerProfile.record_result({"opponent": CareerProfile.current_fixture(),
+		"home_score": "%d.0 (%d)" % [mine / 6, mine], "away_score": "%d.0 (%d)" % [theirs / 6, theirs],
+		"home_points": mine, "away_points": theirs, "player_stats": stats, "opponent_stats": {},
+		"body_load": load.to_dict()})
+
+
+## A whole Juniors season, finals included, on successive seeds until your
+## finals_result() is `result` ("premiers", "eliminated" or "missed").
+static func _find_result(result: String) -> void:
+	CareerProfile.start_career()
+	for seed_value in range(1, 600):
+		_reseed(seed_value)
+		CareerProfile.sim_rest_of_season()
+		if String(CareerProfile.finals_result()["result"]) == result:
 			return
 
 

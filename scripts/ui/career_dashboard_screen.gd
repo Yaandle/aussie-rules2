@@ -11,10 +11,14 @@ extends CanvasLayer
 ## doesn't apply there too.
 ##
 ## The NEXT GAME card walks the season round by round into the Career
-## pregame; once the last round is in it becomes SEASON COMPLETE and opens
-## the Season Summary (career_season_summary_screen.gd), which starts the
-## next season. The league ladder sits on the right (CareerLadderTable),
-## with a green line under the promotion places. VIEW ROSTER is an overlay
+## pregame; once the last round is in, a league with finals goes on to your
+## Semi Final, Preliminary Final and Grand Final (the card reads "Finals ·
+## <round>"), and when the season is over (the finals too) it becomes SEASON
+## COMPLETE and opens the Season Summary (career_season_summary_screen.gd),
+## which starts the next season. The league ladder sits on the right
+## (CareerLadderTable), with a green line under the promotion places; once the
+## finals are drawn up it gives way to the bracket (CareerFinalsView). Your
+## health is in the header line, red with an injury. VIEW ROSTER is an overlay
 ## reading CareerProfile.roster, VIEW STATS opens the season stats page
 ## (career_stats_screen.gd), whose LAST MATCH reopens the full-time card.
 ## The lock screen that used to follow game 1 is gone.
@@ -158,10 +162,16 @@ func _build() -> void:
 	header_row.add_child(header)
 	header.add_child(CareerTheme.label(CareerProfile.team_name, SoftBrutalist.SIZE_TITLE,
 		CareerTheme.TEXT, SoftBrutalist.WEIGHT_HEAVY))
-	header.add_child(CareerTheme.label("%s · %s · SEASON %d — %s" % [
+	var sub_row := HBoxContainer.new()
+	sub_row.add_theme_constant_override(&"separation", 0)
+	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(sub_row)
+	sub_row.add_child(CareerTheme.label("%s · %s · SEASON %d — %s" % [
 		CareerSeason.league_name(CareerProfile.league_index), CareerProfile.ground_name(),
 		CareerProfile.season_index + 1, CareerProfile.player_name],
 		SoftBrutalist.SIZE_BODY, CareerTheme.TEXT_MUTED))
+	sub_row.add_child(CareerTheme.label("  ·  " + CareerProfile.health_text(), SoftBrutalist.SIZE_BODY,
+		_health_colour(), SoftBrutalist.WEIGHT_BOLD))
 	_new_career_button = _build_action_button("New Career", &"", true, _open_new_career_confirm,
 		SMALL_BUTTON_SIZE)
 	_new_career_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -271,12 +281,27 @@ func _link_focus(column: Array, row: Array) -> void:
 			control.focus_neighbor_top = control.get_path_to(above)
 
 
+## Green while fit, yellow once worn down, red with an injury.
+static func _health_colour() -> Color:
+	if not CareerProfile.injury.is_empty():
+		return Color("#E0705A")
+	if CareerProfile.health < Tuning.CAREER_HEALTH_FIT:
+		return CareerTheme.MARKER
+	return Color("#8FB892")
+
+
 ## "LADDER" over the league table, your row tinted and the promotion places
-## (or, in the top league, first place) above a green line.
+## (or, in the top league, first place) above a green line. Once the finals are
+## drawn up the bracket takes its place.
 func _build_ladder_column() -> Control:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 10)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if CareerProfile.has_finals():
+		column.add_child(CareerTheme.label("FINALS — %s" % CareerSeason.league_name(CareerProfile.league_index),
+			SoftBrutalist.SIZE_LABEL, CareerTheme.TEXT, SoftBrutalist.WEIGHT_BOLD, 1))
+		column.add_child(CareerFinalsView.build(CareerProfile.finals, CareerProfile.team_name, LADDER_WIDTH))
+		return column
 	column.add_child(CareerTheme.label("LADDER — %s" % CareerSeason.league_name(CareerProfile.league_index),
 		SoftBrutalist.SIZE_LABEL, CareerTheme.TEXT, SoftBrutalist.WEIGHT_BOLD, 1))
 	var cut := 1 if CareerSeason.is_top_league(CareerProfile.league_index) \
@@ -345,24 +370,38 @@ func _build_next_game_card() -> Control:
 	heading_row.add_theme_constant_override(&"separation", 8)
 	heading_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rows.add_child(heading_row)
-	var season_over := CareerProfile.season_complete()
-	var heading := "Season Complete" if season_over else "Next Game · Round %d of %d" % [
-		CareerProfile.games_played + 1, CareerProfile.season_length()]
+	var season_over := CareerProfile.season_over()
+	var in_finals := CareerProfile.is_finals_match()
+	var heading := "Season Complete" if season_over \
+		else ("Finals · %s" % CareerProfile.finals_round_name() if in_finals
+			else "Next Game · Round %d of %d" % [CareerProfile.games_played + 1, CareerProfile.season_length()])
 	heading_row.add_child(CareerTheme.label(heading, SoftBrutalist.SIZE_LABEL, CareerTheme.PANEL_TEXT,
 		SoftBrutalist.WEIGHT_BOLD))
 	var icon := ExclamationIcon.new()
 	heading_row.add_child(icon)
 
-	var title := "Finished %s" % CareerSeason.ordinal(CareerProfile.ladder_position()) if season_over \
-		else CareerProfile.current_fixture()
+	var title := _season_over_title() if season_over else CareerProfile.current_fixture()
 	rows.add_child(CareerTheme.label(title, SoftBrutalist.SIZE_TITLE, CareerTheme.PANEL_TEXT,
 		SoftBrutalist.WEIGHT_HEAVY))
 	var hint_text := "%s — click for the season summary" % CareerProfile.season_outcome_text() \
 		if season_over \
-		else "%s — click to set up the match" % CareerProfile.ground_name()
+		else ("%s — you are out injured, click to sit it out" % CareerProfile.ground_name()
+			if CareerProfile.is_sidelined()
+			else "%s — click to set up the match" % CareerProfile.ground_name())
 	rows.add_child(CareerTheme.label(hint_text, SoftBrutalist.SIZE_BODY, CareerTheme.PANEL_TEXT.lightened(0.3)))
 
 	return panel
+
+
+## The SEASON COMPLETE card's headline: the flag, or where the season ended.
+func _season_over_title() -> String:
+	var result: Dictionary = CareerProfile.finals_result()
+	match String(result["result"]):
+		"premiers":
+			return "Premiers!"
+		"runner_up", "eliminated":
+			return "%s · finished %s" % [result["text"], CareerSeason.ordinal(CareerProfile.ladder_position())]
+	return "Finished %s" % CareerSeason.ordinal(CareerProfile.ladder_position())
 
 
 func _on_next_game_gui_input(event: InputEvent) -> void:
@@ -374,7 +413,7 @@ func _on_next_game_gui_input(event: InputEvent) -> void:
 	# pad) activates it the same way a click does, for the gamepad
 	# navigation that focus_mode exists for in the first place.
 	if clicked or event.is_action_pressed(&"confirm"):
-		_leave(SUMMARY_SCENE if CareerProfile.season_complete()
+		_leave(SUMMARY_SCENE if CareerProfile.season_over()
 			else "res://scenes/ui/career_pregame_screen.tscn")
 
 

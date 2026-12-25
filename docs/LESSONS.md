@@ -445,6 +445,11 @@ change should fit them.
   nothing is saved; `ui_tour.tscn -- --career=NAME --only=SCREEN` shoots a
   Career screen in that state, and `career_check.tscn` runs the league,
   promotion, retirement and league-stats checks the same way.
+  `career_finals_check.tscn` does finals, health, recovery and injuries
+  (fixtures `finals`, `finals_gf`, `premiers`, `finals_out`, `missed`,
+  `injured`, `final_won`, `final_lost`). `body_load_probe.tscn` is an AI v AI
+  match that tallies every player's falls and knocks: what the
+  `Tuning.CAREER_BODY_*` health numbers were set against.
   Footage of it: `scenes/dev/career_broll.tscn -- clip=menu|summary|create|state
   out=<dir>` presses real input at the real screens (menu, CAREER and its
   loading screen, Dashboard, Roster, Stats, Fixture, Edit Player, Pregame,

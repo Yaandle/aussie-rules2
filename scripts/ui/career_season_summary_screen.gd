@@ -2,8 +2,11 @@ class_name CareerSeasonSummaryScreen
 extends CanvasLayer
 
 ## End of a Career season — reached from the Dashboard's SEASON COMPLETE
-## card. Left-anchored like the Dashboard: where you finished, what it
-## means, your record, the final ladder, and the seasons before this one.
+## card (once the finals, if the league has them, are played too: the
+## premiership, or how your finals went, sits under the title and a flag
+## earns the move up whatever the ladder said). Left-anchored like the
+## Dashboard: where you finished, what it means, your record, the final
+## ladder, and the seasons before this one.
 ##
 ## What happens next is the player's choice (docs/CAREER_AUDIT.md, "Season
 ## choices"):
@@ -49,8 +52,9 @@ func _ready() -> void:
 	if CareerProfile.retired:
 		SceneWipe.change_scene.call_deferred(RETIREMENT_SCENE)
 		return
-	if not CareerProfile.season_complete():
-		# Nothing to summarise (reached by hand mid-season) — go home.
+	if not CareerProfile.season_over():
+		# Nothing to summarise (reached by hand mid-season, or the finals are still to be
+		# played) — go home.
 		SceneWipe.change_scene.call_deferred(DASHBOARD_SCENE)
 		return
 	_build()
@@ -153,8 +157,10 @@ func _build_header() -> Control:
 	title_row.add_theme_constant_override(&"separation", int(SoftBrutalist.SPACE_3))
 	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(title_row)
-	title_row.add_child(CareerTheme.label("Finished %s" % CareerSeason.ordinal(CareerProfile.ladder_position()),
-		SoftBrutalist.SIZE_TITLE, CareerTheme.TEXT, SoftBrutalist.WEIGHT_HEAVY))
+	var title := "Premiers!" if CareerProfile.is_premier() \
+		else "Finished %s" % CareerSeason.ordinal(CareerProfile.ladder_position())
+	title_row.add_child(CareerTheme.label(title, SoftBrutalist.SIZE_TITLE, CareerTheme.TEXT,
+		SoftBrutalist.WEIGHT_HEAVY))
 	var chip_row := HBoxContainer.new()
 	chip_row.add_theme_constant_override(&"separation", 10)
 	chip_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -167,9 +173,16 @@ func _build_header() -> Control:
 		_chips.append(chip)
 
 	var row: Dictionary = CareerProfile.ladder()[CareerProfile.ladder_position() - 1]
-	header.add_child(CareerTheme.label("W%d  ·  L%d  ·  D%d  ·  %.1f%%  ·  %d points" % [
-		row["won"], row["lost"], row["drawn"], row["percentage"], row["points"]],
-		SoftBrutalist.SIZE_BODY, CareerTheme.TEXT_MUTED))
+	var record := "W%d  ·  L%d  ·  D%d  ·  %.1f%%  ·  %d points" % [
+		row["won"], row["lost"], row["drawn"], row["percentage"], row["points"]]
+	if CareerProfile.finals_size() >= 2:
+		record = "Finished %s  ·  %s" % [CareerSeason.ordinal(CareerProfile.ladder_position()), record] \
+			if CareerProfile.is_premier() else record
+	header.add_child(CareerTheme.label(record, SoftBrutalist.SIZE_BODY, CareerTheme.TEXT_MUTED))
+	var finals_line := _finals_text()
+	if not finals_line.is_empty():
+		header.add_child(CareerTheme.label(finals_line, SoftBrutalist.SIZE_BODY, CareerTheme.TEXT,
+			SoftBrutalist.WEIGHT_BOLD))
 	header.add_child(CareerTheme.label(_verdict_text(row), SoftBrutalist.SIZE_BODY,
 		CareerTheme.TEXT_MUTED))
 	return header
@@ -194,11 +207,29 @@ func _outcome_options() -> Array[Dictionary]:
 	return options
 
 
+## How the finals went, in one line ("" for a league with none).
+static func _finals_text() -> String:
+	var result: Dictionary = CareerProfile.finals_result()
+	match String(result["result"]):
+		"premiers":
+			return "Finals: you won the Grand Final"
+		"runner_up":
+			return "Finals: lost the Grand Final"
+		"eliminated":
+			return "Finals: knocked out in the %s" % result["round"]
+		"missed":
+			return "Finals: missed out, the top %d play" % CareerProfile.finals_size()
+	return ""
+
+
 ## Why the season came out the way it did, in one line.
 func _verdict_text(row: Dictionary) -> String:
 	var league := CareerProfile.league_index
 	match CareerProfile.season_outcome():
 		CareerProfile.OUTCOME_PROMOTED:
+			if CareerProfile.is_premier():
+				return "The flag earns a move up. Take it, or stay and defend it in %s." \
+					% CareerSeason.league_name(league)
 			return "You earned a move up. Take it, or stay and play another season in %s." \
 				% CareerSeason.league_name(league)
 		CareerProfile.OUTCOME_CHAMPIONS:
@@ -308,6 +339,8 @@ static func _history_text(entry: Dictionary) -> String:
 	var text := "Season %d  ·  %s  ·  %s  ·  W%d L%d" % [
 		entry["season"], entry["league"], CareerSeason.ordinal(int(entry["position"])),
 		entry["won"], entry["lost"]]
+	if bool(entry.get("premier", false)):
+		text += "  ·  premiers"
 	if bool(entry.get("moved_up", false)):
 		text += "  ·  moved up"
 	return text

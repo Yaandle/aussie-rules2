@@ -2864,6 +2864,39 @@ const CAREER_AI_PRESS_HARD := 1.15
 const CAREER_AI_REACTION_EASY := 1.3
 const CAREER_AI_REACTION_HARD := 0.75
 
+## Career health and injuries (CareerHealth, 2026-12-25). Your player has a
+## health % (100 fresh). A match takes some off for playing at all and more
+## for every hard hit: a fall to the turf (PlayerController.body_hit "fall",
+## sized by the hit's impulse against CAREER_BODY_FALL_REF_IMPULSE) and every
+## knock taken on the feet (a "contact", sized by TackleBalance's balance
+## loss b, 0-1). Below CAREER_HEALTH_FIT the body plays worse; weeks of rest
+## and the Recovery treatments put it back; a worn-out body that keeps taking
+## hits can pick up an injury that costs games. None of it is a contest in a
+## match (RULES_REFERENCE §3): health only scales the player's attributes
+## before the whistle, and the injury roll is a seeded career-level draw made
+## after the match, like CareerSeason.sim_match. All unplaytested feel guesses
+## until the body_load_probe numbers are checked against a real playtest.
+const CAREER_HEALTH_FIT := 70.0                ## at or above this the player is at full strength
+const CAREER_HEALTH_MAX_PENALTY := 0.20        ## attribute scale lost at 0 % health (0.2 = 20 % slower)
+const CAREER_HEALTH_HURT_CAP := 45.0           ## effective health when playing through an injury
+const CAREER_BODY_FALL_REF_IMPULSE := 400.0    ## N·s of a "normal" bump or tackle fall (severity 1.0)
+const CAREER_BODY_FALL_COST := 2.0             ## health points a reference fall costs
+const CAREER_BODY_CONTACT_COST := 0.6          ## health points per unit of balance loss on a knock
+const CAREER_BODY_MATCH_WEAR := 4.0            ## health points just for playing four quarters
+const CAREER_BODY_MATCH_MAX := 40.0            ## most one match can take off
+const CAREER_HEALTH_WEEKLY_REST := 8.0         ## health a week of ordinary rest gives back
+const CAREER_HEALTH_OFFSEASON_REST := 45.0     ## and the off-season between two seasons
+const CAREER_RECOVERY_HOURS := 6               ## recovery time you have each week (hours)
+const CAREER_INJURY_RISK_BELOW := 55.0         ## below this health after a match the injury risk starts
+const CAREER_INJURY_RISK_MAX := 0.55           ## risk at 0 % health after a match
+const CAREER_INJURY_BIG_HIT := 1.6             ## a single fall this many reference falls hard is a "big hit"
+const CAREER_INJURY_BIG_HIT_RISK := 0.12       ## extra risk when the match had one
+const CAREER_INJURY_PLAYED_HURT_GAMES := 1     ## games an injury is aggravated by when you play through it
+const CAREER_INJURY_PLAYED_HURT_COST := 12.0   ## and the health it costs
+const CAREER_INJURY_MAJOR_GAMES := 8           ## a major injury left alone
+const CAREER_INJURY_SURGERY_GAMES := 4         ## the same injury after surgery
+const CAREER_INJURY_OFFSEASON_GAMES := 4       ## games of an injury the off-season heals
+
 ## Quick-play difficulty (Settings.quick_difficulty, the FULL GAME pregame
 ## DIFFICULTY card). For now it only moves the opposition's attributes: every
 ## AWAY player gets his own random draw (RosterGenerator.difficulty_squad())
