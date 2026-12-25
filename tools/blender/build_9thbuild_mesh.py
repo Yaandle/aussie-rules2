@@ -281,10 +281,10 @@ NECK = [
 ]
 HEAD = [
 	("throat", (1.898, 1.905, 1.905), 0.074, 0.054, 0.076, -0.014, 2.1),
-	("jaw", (1.884, 1.928, 1.930), 0.070, 0.092, 0.087, -0.004, 2.5),
-	("chin", (1.912, 1.950, 1.960), 0.076, 0.100, 0.096, -0.002, 2.4),
-	("mouth", (1.940, 1.958, 1.990), 0.088, 0.100, 0.104, 0.0, 2.3),
-	("lip", (1.962, 1.974, 2.016), 0.093, 0.102, 0.111, 0.002, 2.3),
+	("jaw", (1.884, 1.928, 1.930), 0.072, 0.097, 0.087, -0.004, 2.5),
+	("chin", (1.912, 1.950, 1.960), 0.078, 0.105, 0.096, -0.002, 2.4),
+	("mouth", (1.940, 1.958, 1.990), 0.089, 0.103, 0.104, 0.0, 2.3),
+	("lip", (1.962, 1.974, 2.016), 0.094, 0.104, 0.111, 0.002, 2.3),
 	("nose_base", (1.978, 1.988, 2.034), 0.099, 0.102, 0.116, 0.004, 2.3),
 	("nose", (1.998, 2.006, 2.052), 0.104, 0.100, 0.119, 0.006, 2.3),
 	("eye_low", (2.018, 2.024, 2.066), 0.109, 0.097, 0.123, 0.008, 2.3),
@@ -304,14 +304,15 @@ FACE_OUT = {
 	("brow", 0): 0.004, ("brow", 1): 0.007, ("brow", 2): 0.010, ("brow", 3): 0.011, ("brow", 4): 0.008, ("brow", 5): 0.004,
 	("eye", 1): -0.002, ("eye", 2): -0.007, ("eye", 3): -0.009, ("eye", 4): -0.006, ("eye", 5): -0.001,
 	("eye_low", 1): -0.001, ("eye_low", 2): -0.005, ("eye_low", 3): -0.005, ("eye_low", 4): 0.002,
-	("eye_low", 5): 0.008, ("eye_low", 6): 0.006,                          # cheekbones
+	("eye_low", 5): 0.011, ("eye_low", 6): 0.009,                          # cheekbones
 	("nose", 2): 0.001, ("nose", 3): 0.003, ("nose", 4): 0.004, ("nose", 5): 0.008, ("nose", 6): 0.004,
 	("nose_base", 2): 0.002, ("nose_base", 3): 0.003,
 	# lips full, the groove under the lower lip, a cleft-less strong chin
 	("lip", 0): 0.0,
 	("mouth", 0): 0.0,
-	("chin", 0): 0.003, ("chin", 1): 0.003,
-	("jaw", 6): 0.004, ("jaw", 7): 0.005,             # the jaw's angle
+	("chin", 0): 0.008, ("chin", 1): 0.008, ("chin", 2): 0.004,   # a square, proud chin
+	("jaw", 0): 0.004, ("jaw", 1): 0.003,
+	("jaw", 5): 0.003, ("jaw", 6): 0.008, ("jaw", 7): 0.009,      # the jaw's angle
 	("forehead", 2): 0.002, ("forehead", 3): 0.002,
 }
 ## The nose: (row, column) -> forward push (m) beyond the face.
@@ -360,14 +361,16 @@ SCULPT = [
 	# glutes, under the shorts
 	("trunk", (0.11, 0.14, 1.04), (0.09, 0.06, 0.07), 0.012),
 	# the quad's outer sweep and the teardrop above the knee
-	("leg", (0.20, -0.02, 0.80), (0.05, 0.07, 0.12), 0.014),
-	("leg", (0.095, -0.07, 0.71), (0.035, 0.04, 0.05), 0.014),
-	("leg", (0.14, -0.06, 0.60), (0.03, 0.05, 0.04), 0.004),
+	("leg", (0.20, -0.02, 0.80), (0.05, 0.07, 0.12), 0.017),
+	("leg", (0.095, -0.07, 0.71), (0.035, 0.045, 0.055), 0.020),
+	("leg", (0.14, -0.06, 0.60), (0.03, 0.05, 0.04), 0.006),
+	# the rectus femoris down the front of the thigh
+	("leg", (0.125, -0.085, 0.80), (0.025, 0.04, 0.10), 0.008),
 	# hamstrings
-	("leg", (0.14, 0.06, 0.82), (0.06, 0.05, 0.12), 0.006),
+	("leg", (0.14, 0.06, 0.82), (0.06, 0.05, 0.12), 0.010),
 	# calves: the inner head lower than the outer
-	("leg", (0.11, 0.09, 0.50), (0.04, 0.04, 0.07), 0.014),
-	("leg", (0.17, 0.085, 0.53), (0.04, 0.04, 0.06), 0.012),
+	("leg", (0.11, 0.09, 0.50), (0.04, 0.04, 0.07), 0.019),
+	("leg", (0.17, 0.085, 0.53), (0.04, 0.04, 0.06), 0.017),
 ]
 
 
@@ -383,6 +386,46 @@ def sculpt(part, kind, mask):
 				fall = math.exp(-d * 1.4)
 				part.co[i] = p + outward(p) * amt * fall if kind == "trunk" else p + mask[i] * amt * fall
 				p = part.co[i]
+
+
+FACET_LIMB = 0.0030
+FACET_HEAD = 0.0026
+
+
+def seg_radial(p, a, b):
+	ab = b - a
+	t = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+	d = p - (a + ab * t)
+	return d.normalized() if d.length > 1e-6 else Vector()
+
+
+def facet_noise(P, J):
+	"""A few millimetres of jitter along the skin's outward direction so the
+	flat shading breaks into the reference's varied triangles, where smooth
+	rings of quads shade as bands. Deterministic, skin only (the cloth stays
+	clean), and the mirror plane's vertices stay on it."""
+	import random
+	rnd = random.Random(9)
+	for i, p in enumerate(P.co):
+		r = rnd.uniform(-1.0, 1.0)
+		tag = P.tag[i]
+		w = P.w[i]
+		d = None
+		amp = 0.0
+		if tag == "leg" and 0.41 < p.z < 0.83 and w.get("upperleg.l", 0.0) + w.get("lowerleg.l", 0.0) > 0.9:
+			a, b = (J["upperleg.l"][0], J["lowerleg.l"][0]) if p.z > J["lowerleg.l"][0].z else (J["lowerleg.l"][0], J["foot.l"][0])
+			d, amp = seg_radial(p, a, b), FACET_LIMB
+		elif tag == "arm" and w.get("upperarm.l", 0.0) + w.get("lowerarm.l", 0.0) > 0.9:
+			a, b = (J["upperarm.l"][0], J["lowerarm.l"][0]) if w.get("upperarm.l", 0.0) >= w.get("lowerarm.l", 0.0) else (J["lowerarm.l"][0], J["hand.l"][0])
+			d, amp = seg_radial(p, a, b), FACET_LIMB
+		elif tag.startswith("trunk:") and p.z > 1.89:
+			d, amp = outward(p, 0.008), FACET_HEAD
+		if d is None or amp == 0.0:
+			continue
+		q = p + d * amp * r
+		if abs(p.x) < 1e-6:
+			q.x = 0.0
+		P.co[i] = q
 
 
 def build_trunk_and_head(P, J):
@@ -499,32 +542,40 @@ LEG = [
 	(0.340, 0.050, 0.068, 0.057, 0.055, 2.0, "accent"),   # band
 	(0.316, 0.049, 0.064, 0.055, 0.053, 2.0, "socks"),
 	(0.250, 0.046, 0.054, 0.050, 0.048, 2.0, "socks"),
-	(0.200, 0.045, 0.052, 0.048, 0.046, 2.0, "socks"),    # the ankle, in the sock
-	(0.168, 0.052, 0.058, 0.053, 0.051, 2.0, "boot"),     # boot collar, at the ankle
+	(0.196, 0.045, 0.052, 0.048, 0.046, 2.0, "boot"),     # the ankle, in the sock (the band below is the collar's ledge)
+	(0.186, 0.055, 0.060, 0.058, 0.056, 2.0, "boot"),     # the boot's collar stands proud of the sock
+	(0.166, 0.058, 0.063, 0.061, 0.059, 2.0, "boot"),     # the padded collar
+	(0.148, 0.057, 0.064, 0.058, 0.056, 2.0, "boot"),     # collar into the heel counter
 ]
 ## Boot rings below the collar: (roll about X in degrees: 0 = horizontal
 ## ring, 90 = a section across the foot), centre (y, z), front (instep),
 ## back (heel / sole), outer, inner radius, squareness. Front and back
 ## turn with the roll: at 90 the front is the instep and the back the sole.
 BOOT = [
-	(0, (0.024, 0.128), 0.060, 0.072, 0.054, 0.052, 2.2),
-	(35, (0.028, 0.070), 0.064, 0.100, 0.057, 0.054, 2.8),    # heel counter
-	(75, (-0.040, 0.054), 0.052, 0.056, 0.058, 0.054, 3.0),   # instep
-	(90, (-0.100, 0.046), 0.042, 0.046, 0.059, 0.055, 3.2),
-	(90, (-0.160, 0.039), 0.034, 0.039, 0.060, 0.056, 3.2),   # ball of the foot, widest
-	(90, (-0.215, 0.034), 0.027, 0.034, 0.053, 0.050, 3.0),
-	(90, (-0.258, 0.030), 0.020, 0.030, 0.041, 0.039, 2.6),   # toe box
-	(90, (-0.285, 0.028), 0.012, 0.026, 0.027, 0.026, 2.2),
+	(0, (0.024, 0.128), 0.062, 0.068, 0.057, 0.055, 2.2),
+	(35, (0.028, 0.070), 0.064, 0.100, 0.060, 0.057, 2.7),    # heel counter, rounder and fuller
+	(75, (-0.040, 0.056), 0.056, 0.058, 0.060, 0.056, 2.9),   # instep, a taller throat
+	(90, (-0.100, 0.048), 0.046, 0.048, 0.062, 0.058, 3.0),
+	(90, (-0.160, 0.042), 0.039, 0.042, 0.064, 0.060, 2.9),   # ball of the foot, widest
+	(90, (-0.215, 0.038), 0.035, 0.038, 0.059, 0.055, 2.7),
+	(90, (-0.258, 0.034), 0.031, 0.034, 0.051, 0.048, 2.5),   # toe box, tall and round (the reference's is chunky)
+	(90, (-0.284, 0.031), 0.024, 0.031, 0.039, 0.037, 2.2),
 ]
-BOOT_TIP = (-0.297, 0.026)
+BOOT_TIP = (-0.300, 0.030)
 ## How far the lace strip stands off the instep.
 LACE_LIFT = 0.006
 ## The sole stands this far out from the upper and up this high. Were
 ## 0.004 and 0.020 until the 2026-12-18 review: the boot read as a slipper,
 ## where the reference's has a thick sole edge and studs that show.
-SOLE_LIP = 0.007
-SOLE_TOP = 0.024
-SOLE_Z = 0.010
+SOLE_LIP = 0.008
+SOLE_TOP = 0.032
+## The sole's underside is this high off the ground; the studs make up the
+## difference (they used to hang below the ground plane, where the grass
+## hid them, and the reference's studs stand clear of the turf).
+SOLE_Z = 0.014
+STUD_R = 0.0125
+STUD_POS = ((-0.255, -0.021), (-0.255, 0.021), (-0.205, -0.037), (-0.205, 0.037), (-0.150, -0.041), (-0.150, 0.041),
+	(0.058, -0.031), (0.058, 0.031), (0.098, -0.017), (0.098, 0.017))
 LEG_SIDES = 16
 
 
@@ -612,7 +663,7 @@ def build_leg_and_boot(P, J, crotch_ring):
 			dphi = abs(angdiff(phi, 0.0))
 			if dphi < 34:
 				cap = math.exp(-(((z - knee_z) / 0.022) ** 2)) * (1.0 - (dphi / 34.0) ** 2)
-				p = p + f * 0.015 * cap
+				p = p + f * 0.019 * cap
 				if dphi < 20:
 					p = p + f * 0.004 * math.exp(-(((z - (knee_z - 0.05)) / 0.016) ** 2))
 			# The shin's flat front below the knee.
@@ -637,12 +688,13 @@ def build_leg_and_boot(P, J, crotch_ring):
 		row = []
 		for phi in phis:
 			p = limb_point(c, f, o, phi, rf, rb, ro, ri, n)
+			z_in = p.z
 			if p.z < SOLE_Z:
-				p.z = 0.0
-			if p.z < SOLE_TOP and roll > 0:
+				p.z = SOLE_Z
+			if z_in < SOLE_TOP and roll > 0:
 				# The sole's edge stands proud of the upper.
 				d = Vector((p.x - c.x, 0.0, 0.0))
-				p = p + d.normalized() * SOLE_LIP * (1.0 - p.z / SOLE_TOP) if d.length > 1e-6 else p
+				p = p + d.normalized() * SOLE_LIP * (1.0 - max(z_in, 0.0) / SOLE_TOP) if d.length > 1e-6 else p
 			w = mix(("lowerleg.l", ramp(p.z, 0.10, 0.20) * (1 - ramp(-p.y, 0.0, 0.05))), ("foot.l", 1.0))
 			row.append(P.v(p, w, "boot"))
 		boot_rings.append(row)
@@ -669,17 +721,17 @@ def build_leg_and_boot(P, J, crotch_ring):
 	for k, (idx, slot) in enumerate(P.faces):
 		if slot == "boot" and all(P.co[i].z < SOLE_TOP + 0.002 for i in idx):
 			P.faces[k] = (idx, "sole")
-	# Studs: six low blocks under the sole (four forefoot, two heel).
-	for (y, dx) in ((-0.20, -0.026), (-0.20, 0.026), (-0.14, -0.028), (-0.14, 0.028), (0.03, -0.024), (0.03, 0.024)):
-		stud(P, Vector((ank.x + dx, y, 0.0)))
+	# Studs: six on the forefoot's edge and four on the heel, standing on the ground.
+	for (y, dx) in STUD_POS:
+		stud(P, Vector((ank.x + dx, y, SOLE_Z)))
 
 
 def stud(P, c):
-	r, h = 0.011, 0.014
-	top = [P.v(c + Vector((math.cos(a) * r, math.sin(a) * r, 0.001)), {"foot.l": 1.0}, "stud")
-		for a in (0.0, math.pi * 0.5, math.pi, math.pi * 1.5)]
-	bot = [P.v(c + Vector((math.cos(a) * r * 0.6, math.sin(a) * r * 0.6, -h)), {"foot.l": 1.0}, "stud")
-		for a in (0.0, math.pi * 0.5, math.pi, math.pi * 1.5)]
+	"""A six-sided tapered stud from the sole (at c.z) down to the ground."""
+	r = STUD_R
+	angs = [2 * math.pi * k / 6 for k in range(6)]
+	top = [P.v(Vector((c.x + math.cos(a) * r, c.y + math.sin(a) * r, c.z + 0.001)), {"foot.l": 1.0}, "stud") for a in angs]
+	bot = [P.v(Vector((c.x + math.cos(a) * r * 0.62, c.y + math.sin(a) * r * 0.62, 0.0)), {"foot.l": 1.0}, "stud") for a in angs]
 	P.strip(top, bot, "studs")
 	P.f(list(reversed(bot)), "studs")
 
@@ -943,8 +995,8 @@ def add_patch(P, centre, half_w, half_h, slot, normal_y=-1.0, segments=8, bulge=
 EYE = (0.036, 2.034)          # centre (x, z)
 EYE_SIZE = (0.0170, 0.0072)
 IRIS_SIZE = (0.0074, 0.0064)
-BROW = (0.038, 2.055, 0.022, 0.0062)
-MOUTH = (0.0, 1.945, 0.022, 0.0030)
+BROW = (0.038, 2.055, 0.024, 0.0074)
+MOUTH = (0.0, 1.945, 0.025, 0.0030)
 ## Where the nostrils sit (x, z).
 NOSTRIL = (0.0085, 1.9725)
 
@@ -979,10 +1031,10 @@ def build_face(P):
 		P.f(ids, slot)
 
 	half = mw
-	lip([(0.0, 0.0006, 0.0), (half, 0.0006, 0.0030), (half * 0.78, 0.0050, 0.0022),
-		(half * 0.34, 0.0090, 0.0006), (0.0, 0.0078, 0.0)], "mouth")
-	lip([(0.0, -0.0006, 0.0), (0.0, -0.0094, 0.0), (half * 0.50, -0.0086, 0.0006),
-		(half * 0.86, -0.0042, 0.0022), (half, -0.0006, 0.0030)], "mouth")
+	lip([(0.0, 0.0006, 0.0), (half, 0.0006, 0.0030), (half * 0.78, 0.0056, 0.0022),
+		(half * 0.34, 0.0102, 0.0006), (0.0, 0.0088, 0.0)], "mouth")
+	lip([(0.0, -0.0006, 0.0), (0.0, -0.0102, 0.0), (half * 0.50, -0.0096, 0.0006),
+		(half * 0.86, -0.0052, 0.0022), (half, -0.0006, 0.0030)], "mouth")
 	# The line between the lips, a hair thick (a hair more proud of the lips).
 	lip([(0.0, 0.0006, -0.0004), (half * 1.02, 0.0006, 0.0028), (half * 1.02, -0.0006, 0.0028), (0.0, -0.0006, -0.0004)], "eyes", lift=0.0021)
 
@@ -990,9 +1042,9 @@ def build_face(P):
 def build_ear(P):
 	"""A C-shaped ear: a short loft of an elongated ring, tilted back."""
 	W = {"head": 1.0}
-	c = Vector((0.099, 0.020, 2.008))
+	c = Vector((0.102, 0.022, 2.008))
 	rows = []
-	for k, (dx, s) in enumerate(((-0.006, 0.80), (0.006, 1.0), (0.012, 0.85))):
+	for k, (dx, s) in enumerate(((-0.008, 0.80), (0.006, 1.0), (0.015, 0.85))):
 		row = []
 		for j in range(8):
 			a = 2 * math.pi * j / 8
@@ -1017,10 +1069,15 @@ def build_ear(P):
 
 ## The hairline: (column angle, z) round the head; the hair covers the
 ## head above it. Thickness on top, less at the sides and back.
-HAIRLINE = [(0, 2.101), (14, 2.101), (27, 2.092), (40, 2.082), (52, 2.066), (62, 2.040), (72, 2.012),
-	(88, 2.012), (110, 1.992), (132, 1.965), (152, 1.940), (180, 1.925)]
+## The sideburn stops at the top of the ear and the ear stands clear of the
+## hair (it was covered until 2026-12-24); behind it the hair drops to the nape.
+HAIRLINE = [(0, 2.120), (14, 2.123), (27, 2.116), (40, 2.108), (46, 2.100), (52, 2.074), (62, 2.052), (72, 2.056),
+	(88, 2.064), (100, 2.062), (112, 2.040), (125, 2.000), (140, 1.962), (160, 1.935), (180, 1.925)]
 HAIR_TOP = 0.028
-HAIR_SIDE = 0.006
+HAIR_SIDE = 0.009
+## The back and sides are fuller than the scalp's shell (the reference's crop
+## stands off the head at the nape and behind the ears).
+HAIR_BACK = 0.016
 
 
 def hairline(deg):
@@ -1039,37 +1096,54 @@ def build_hair(H, P, trunk):
 	names = trunk["names"]
 	start = names.index("jaw")
 	rows = []
+	live = []
 	for k in range(start, len(idx)):
 		name = names[k]
 		row = []
+		lv = []
 		for c, vi in enumerate(idx[k]):
 			p = P.co[vi]
 			deg = HEAD_ANGLES[c]
 			above = p.z - hairline(deg)
+			if above < -0.004 and k + 1 < len(idx):
+				# Below the hairline: if the row above clears it, slide this
+				# vertex up the scalp to the hairline so the shell's edge
+				# follows the curve and not the rows' steps.
+				pu = P.co[idx[k + 1][c]]
+				zh = hairline(deg)
+				if pu.z > zh + 0.002:
+					p = p.lerp(pu, (zh - p.z) / (pu.z - p.z))
+					above = 0.0
+			lv.append(above >= -0.004)
 			yc = 0.008
 			out = Vector((p.x, p.y - yc, p.z - 2.02)).normalized()
 			if above < -0.004:
 				thick = -0.002
 			else:
 				thick = lerp(HAIR_SIDE, HAIR_TOP, ramp(p.z, 2.06, 2.15)) * ramp(above, -0.004, 0.035)
+				if deg >= 88:
+					thick = max(thick, lerp(HAIR_SIDE, HAIR_BACK, ramp(deg, 88, 130)) * ramp(above, -0.004, 0.030))
 				# Tufts: alternate columns and rows up, more toward the front top.
 				if p.z > 2.10:
-					thick += 0.006 * ((c + k) % 2) * ramp(p.z, 2.10, 2.15)
+					thick += 0.004 * ((c + k) % 2) * ramp(p.z, 2.10, 2.15)
 				# The front lifts a little (the quiff), up rather than out.
 				if c <= 4 and p.z > 2.10:
-					thick += 0.012 * ramp(p.z, 2.09, 2.14)
+					thick += 0.008 * ramp(p.z, 2.09, 2.14)
 			q = p + out * thick
+			if c <= 5 and p.z > 2.09 and above >= -0.004:
+				# The quiff stands up and a little forward off the brow.
+				q = q + Vector((0.0, -0.004, 0.014)) * ramp(p.z, 2.09, 2.13)
 			if c in (0, len(idx[k]) - 1):
 				q.x = 0.0
 			row.append(H.v(q, {"head": 1.0}, "hair"))
 		rows.append(row)
+		live.append(lv)
 	pole = H.v(Vector(HEAD_TOP) + Vector((0.0, 0.0, HAIR_TOP)), {"head": 1.0}, "hair")
 	for k in range(len(rows) - 1):
 		a, b = rows[k], rows[k + 1]
 		for c in range(len(a) - 1):
-			pa, pb = H.co[a[c]], H.co[b[c + 1]]
 			# Keep only faces above the hairline (some at the temples are cut).
-			if max(H.co[i].z - hairline(HEAD_ANGLES[min(cc, 12)]) for i, cc in ((a[c], c), (a[c + 1], c + 1))) < -0.002:
+			if not (live[k][c] or live[k][c + 1] or live[k + 1][c] or live[k + 1][c + 1]):
 				continue
 			H.f((a[c], a[c + 1], b[c + 1], b[c]), "hair")
 	for c in range(len(rows[-1]) - 1):
@@ -1085,9 +1159,9 @@ def build_hair(H, P, trunk):
 			out = Vector((p.x, p.y - 0.008, p.z - 2.04)).normalized()
 			# Swept back and low: taller, narrower ones stood up like thorns
 			# (2026-12-18 review); the reference's crop is textured, not spiked.
-			tip_dir = (out + Vector((0.0, 0.70, 0.15))).normalized()
-			h = 0.008 + 0.006 * ((c * 7 + k * 3) % 3) / 2.0
-			r = 0.020
+			tip_dir = (out + Vector((0.0, 0.95, 0.10))).normalized()
+			h = 0.009 + 0.006 * ((c * 7 + k * 3) % 3) / 2.0
+			r = 0.022
 			side = out.cross(Vector((0.0, 0.0, 1.0)))
 			side = side.normalized() if side.length > 1e-6 else Vector((1.0, 0.0, 0.0))
 			fwd = side.cross(out).normalized()
@@ -1307,6 +1381,7 @@ def build():
 			d = d - ax * d.dot(ax)
 			leg_dirs[i] = d.normalized() if d.length > 1e-6 else Vector()
 	sculpt(P, "leg", leg_dirs)
+	facet_noise(P, J)
 	build_face(P)
 	build_ear(P)
 	H = Part()

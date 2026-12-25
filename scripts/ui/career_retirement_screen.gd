@@ -300,7 +300,7 @@ func _story_text() -> String:
 		text += " You played it all in %s." % _summary["top_league_name"]
 	var titles := int(_summary["titles"])
 	if titles > 0:
-		text += " %d time%s on top of the ladder." % [titles, "" if titles == 1 else "s"]
+		text += " %d premiership%s." % [titles, "" if titles == 1 else "s"]
 	return text
 
 
@@ -324,7 +324,7 @@ func _build_card() -> Control:
 		["SEASONS", "%d" % _summary["seasons"]],
 		["GAMES", "%d" % _summary["games"]],
 		["WIN – LOSS", "%d – %d" % [_summary["wins"], _summary["losses"]]],
-		["TOP OF THE LADDER", "%d" % _summary["titles"]],
+		["PREMIERSHIPS", "%d" % _summary["titles"]],
 		["PROMOTIONS", "%d" % _summary["promotions"]],
 	]))
 	column.add_child(_figure_row([

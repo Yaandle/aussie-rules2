@@ -58,6 +58,23 @@ extends Node
 ## retire() (season summary → RETIRE) ends the career: `retired` is set, the
 ## final season is filed, and the CAREER card opens the retirement screen
 ## until a new career starts.
+##
+## Finals (2026-12-25): once the last home-and-away round is in, the league's
+## top CareerSeason.finals_teams() sides play off (`finals`): Semi Finals, then
+## Preliminary Finals, then the Grand Final, a knockout re-seeded each round
+## with byes for the top seeds when the field isn't a power of two. Your
+## finals are real matches (current_fixture() names your opponent, record_
+## result() takes the result), everyone else's are simmed, and if you miss out
+## or lose the rest is simmed straight away so the season ends. season_
+## complete() still means "the home-and-away rounds are all in"; season_over()
+## is the whole season. A drawn final goes to the higher seed. Winning the
+## flag always earns the move up (promotion_earned()) and is what "champions"
+## means at the top.
+##
+## Health (2026-12-25, CareerHealth): `health` is a % that a match wears down
+## (falls, knocks) and a week of rest and the Recovery treatments put back;
+## `injury` is {name, severity, games_out} while one keeps you out, and a
+## sidelined round is simulated without you (sim_current_round(true)).
 
 const CONFIG_PATH := "user://career_profile.cfg"
 const SECTION := "career"
@@ -193,6 +210,24 @@ var games_played: int:
 ## screen is gone (playtest: "still cannot see the stats page"). Empty
 ## until a Career match has finished.
 var last_result: Dictionary = {}
+
+## The finals series once the home-and-away season is over, {} before that:
+## {seeds: [team, ...] best first, rounds: [{name, games: [{home, away,
+## played, winner, home_score, away_score, home_points, away_points,
+## simulated, level}], byes: [team]}], out: [teams knocked out], premier: team
+## or ""}. Rebuilt from the ladder by _ensure_finals() if a save lacks it.
+var finals := {}
+
+## Your player's body (CareerHealth): health % (100 fresh), the injury keeping
+## you out ({} or {name, severity, games_out, operated}), the recovery hours
+## still to spend this week, how often each treatment has been used this week
+## (a repeat gives half) and whether an injection has you playing through an
+## injury this round.
+var health := CareerHealth.MAX_HEALTH
+var injury := {}
+var recovery_hours_left := Tuning.CAREER_RECOVERY_HOURS
+var recovery_used := {}
+var played_hurt := false
 
 
 func _ready() -> void:
@@ -425,10 +460,16 @@ func season_complete() -> bool:
 	return games_played >= rounds.size()
 
 
+## Who you play next: the home-and-away round's opponent, or in the finals the
+## side across from you in your unplayed final. "" when you have no game (the
+## season is over, or you are out of the finals).
 func current_fixture() -> String:
 	var index := games_played
 	if index >= rounds.size():
-		return ""
+		var game := finals_game()
+		if game.is_empty():
+			return ""
+		return String(game["away"]) if String(game["home"]) == team_name else String(game["home"])
 	return String(rounds[index]["opponent"])
 
 
@@ -455,6 +496,9 @@ func start_career() -> void:
 	player_id = 0
 	_ovr_cache.clear()
 	_lines_cache = {}
+	health = CareerHealth.MAX_HEALTH
+	injury = {}
+	_new_week()
 	_enter_league()
 	_start_season()
 	last_result = {}
@@ -483,16 +527,22 @@ func _start_season() -> void:
 		order[i] = order[j]
 		order[j] = tmp
 	rounds = CareerSeason.build_rounds(order, CareerSeason.season_rounds(league_index))
+	finals = {}
 	_lines_cache = {}
 
 
 ## Records the current round's result and advances to the next one. Score
 ## text is whatever MatchState.scoreline() produced for each side, kept as
 ## display strings; the points are kept as numbers for the ladder. The
-## round's other games are scored here too (_sim_other_games()).
+## round's other games are scored here too (_sim_other_games()). Once every
+## round is in, a result is a finals game's (_record_final()). The week closes
+## either way (_close_week()): a played match wears your body down, a round
+## you sat out heals an injury a game, and the weekly rest comes in.
 func record_result(result: Dictionary = {}) -> void:
 	var index := games_played
 	if index >= rounds.size():
+		if is_finals_match():
+			_record_final(result)
 		return
 	var round_entry := rounds[index]
 	round_entry["played"] = true
@@ -511,13 +561,22 @@ func record_result(result: Dictionary = {}) -> void:
 		result["upgrades"] = upgrades_per_game()
 	elif result.get("sim_stats") is Dictionary:
 		_add_player_stats(result["sim_stats"])
+	_close_week(result, index)
 	_lines_cache = {}
-	if not result.is_empty():
-		last_result = result
-		# Folded in above; the card doesn't need them.
-		for key in ["player_stats", "sim_stats", "opponent_stats"]:
-			last_result.erase(key)
+	_remember_result(result)
+	# The last round in opens the finals.
+	_ensure_finals()
 	save()
+
+
+## The full-time card's copy of a result: everything but the box scores, which
+## are folded into the stats above.
+func _remember_result(result: Dictionary) -> void:
+	if result.is_empty():
+		return
+	last_result = result
+	for key in ["player_stats", "sim_stats", "opponent_stats", "body_load"]:
+		last_result.erase(key)
 
 
 ## `stats` is FullGame's {roster id: {stat: n}} for every HOME player.
@@ -550,14 +609,21 @@ func season_line(id: int) -> Dictionary:
 	return season_stats.get(id, {})
 
 
-## Dev-only (the Dashboard's debug key): scores your own game with the
-## same off-screen sim as everyone else's and records it, so seasons can be
-## run through without playing them. Marked "simulated" on the round. Its
-## box score is simulated too (CareerLeagueStats), for your own club here
-## and for the other clubs through league_player_rows(), so VIEW STATS moves
-## with the ladder instead of staying at zero; no upgrades come of it.
-func sim_current_round() -> void:
+## Scores your own game with the same off-screen sim as everyone else's and
+## records it, so a season can be run through without playing it: the
+## Dashboard's debug key (F8), and the real way an injured player's rounds are
+## played (`sit_out`, or automatically while is_sidelined()): the club plays
+## on without you and you get no game or stats out of it. Marked "simulated" on the
+## round. Its box score is simulated too (CareerLeagueStats), for your own club
+## here and for the other clubs through league_player_rows(), so VIEW STATS
+## moves with the ladder instead of staying at zero; no upgrades come of it.
+## In the finals it plays your final (_sim_your_final()).
+func sim_current_round(sit_out := false) -> void:
+	sit_out = sit_out or is_sidelined()
 	if season_complete():
+		_ensure_finals()
+		if is_finals_match():
+			_sim_your_final(sit_out)
 		return
 	var opponent := current_fixture()
 	var key := _game_key(games_played, team_name, opponent)
@@ -565,6 +631,7 @@ func sim_current_round() -> void:
 	var result := CareerSeason.sim_match(key, mine, _team_ovr(opponent))
 	result["opponent"] = opponent
 	result["simulated"] = true
+	result["sat_out"] = sit_out
 	var score := CareerSeason.parse_score(String(result["home_score"]))
 	var lines := CareerLeagueStats.simulate_team(key + "|you", roster, score.x, score.y,
 		mine - _team_ovr(opponent))
@@ -572,13 +639,19 @@ func sim_current_round() -> void:
 	for i in mini(lines.size(), roster.size()):
 		lines[i].erase("games")
 		stats[int(roster[i].get("id", i))] = lines[i]
+	if sit_out:
+		# You weren't there: no game and no stats for you this round.
+		stats.erase(player_id)
 	result["sim_stats"] = stats
 	record_result(result)
 
 
-## Dev-only: sims every round left in the season.
+## Dev-only: sims every round left in the season, finals included.
 func sim_rest_of_season() -> void:
 	while not season_complete():
+		sim_current_round()
+	_ensure_finals()
+	while is_finals_match():
 		sim_current_round()
 
 
@@ -614,13 +687,16 @@ func ladder_position() -> int:
 	return table.size()
 
 
-## True when this finish earns a move up: a place in the top
-## Tuning.CAREER_PROMOTION_PLACES AND more than
+## True when this finish earns a move up: the premiership, or a place in the
+## top Tuning.CAREER_PROMOTION_PLACES AND more than
 ## Tuning.CAREER_PROMOTION_MIN_WIN_SHARE of your games won. The top league
-## has nowhere to go to. A season you didn't finish earns nothing.
+## has nowhere to go to. A season you didn't finish (finals included) earns
+## nothing.
 func promotion_earned() -> bool:
-	if CareerSeason.is_top_league(league_index) or not season_complete():
+	if CareerSeason.is_top_league(league_index) or not season_over():
 		return false
+	if is_premier():
+		return true
 	var row: Dictionary = ladder()[ladder_position() - 1]
 	var played := int(row["played"])
 	return ladder_position() <= Tuning.CAREER_PROMOTION_PLACES and played > 0 \
@@ -630,7 +706,7 @@ func promotion_earned() -> bool:
 ## What finishing where you are now means, once the season is over.
 func season_outcome() -> String:
 	if CareerSeason.is_top_league(league_index):
-		return OUTCOME_CHAMPIONS if ladder_position() == 1 else OUTCOME_STAY
+		return OUTCOME_CHAMPIONS if is_premier() else OUTCOME_STAY
 	return OUTCOME_PROMOTED if promotion_earned() else OUTCOME_STAY
 
 
@@ -648,7 +724,10 @@ func season_outcome_text() -> String:
 ## screens ("Finish top 2 with a winning record to go up.").
 func promotion_rule_text() -> String:
 	if CareerSeason.is_top_league(league_index):
-		return "Finish 1st."
+		return "Win the premiership." if finals_size() >= 2 else "Finish 1st."
+	if finals_size() >= 2:
+		return "Finish top %d with a winning record, or win the premiership, to go up." \
+			% Tuning.CAREER_PROMOTION_PLACES
 	return "Finish top %d with a winning record to go up." % Tuning.CAREER_PROMOTION_PLACES
 
 
@@ -661,6 +740,7 @@ func _file_season(moved_up: bool) -> void:
 		"team": team_name, "position": ladder_position(), "played": row["played"],
 		"won": row["won"], "lost": row["lost"], "drawn": row["drawn"],
 		"outcome": season_outcome(), "moved_up": moved_up,
+		"premier": is_premier(), "finals": String(finals_result()["result"]),
 		"player": season_line(player_id).duplicate(),
 	})
 
@@ -670,10 +750,11 @@ func _file_season(moved_up: bool) -> void:
 ## club again (the chip on the season summary that says "another season in
 ## JUNIORS U18s" — a choice even when you could have gone up).
 func start_next_season(move_up := true) -> void:
-	if not season_complete() or retired:
+	if not season_over() or retired:
 		return
 	var moving := move_up and season_outcome() == OUTCOME_PROMOTED
 	_file_season(moving)
+	_off_season()
 	season_stats.clear()
 	season_index += 1
 	if moving:
@@ -688,7 +769,7 @@ func start_next_season(move_up := true) -> void:
 ## set and the save is kept for the retirement screen (career_summary()).
 ## Only a finished season can be the last one.
 func retire() -> void:
-	if not season_complete() or retired:
+	if not season_over() or retired:
 		return
 	_file_season(false)
 	retired = true
@@ -711,7 +792,9 @@ func career_summary() -> Dictionary:
 		wins += int(entry.get("won", 0))
 		losses += int(entry.get("lost", 0))
 		draws += int(entry.get("drawn", 0))
-		if int(entry.get("position", 99)) == 1:
+		# A premiership; a season filed before finals existed has no flag, so
+		# finishing first stands in for one.
+		if bool(entry.get("premier", int(entry.get("position", 99)) == 1)):
 			titles += 1
 		if bool(entry.get("moved_up", false)):
 			promotions += 1
@@ -742,6 +825,382 @@ func career_summary() -> Dictionary:
 		"best_place": best_place if best_place < 99 else 0, "clubs": clubs, "leagues": leagues,
 		"difficulty": DIFFICULTY_NAMES[difficulty], "position": position, "number": number,
 	}
+
+
+# ── Finals ───────────────────────────────────────────────────────────
+
+## Teams in this league's finals (0 or 1: it has none).
+func finals_size() -> int:
+	return CareerSeason.finals_teams(league_index)
+
+
+## The series has been drawn up: every home-and-away round is in and the league
+## has finals.
+func has_finals() -> bool:
+	_ensure_finals()
+	return not finals.is_empty()
+
+
+## A premier has been found.
+func finals_complete() -> bool:
+	_ensure_finals()
+	return not finals.is_empty() and not String(finals.get("premier", "")).is_empty()
+
+
+## The whole season is done: every round, and the finals if the league has them.
+## What the Season Summary, retiring and starting the next season wait on.
+func season_over() -> bool:
+	if not season_complete():
+		return false
+	_ensure_finals()
+	return finals_size() < 2 or finals_complete()
+
+
+## Your club won the Grand Final.
+func is_premier() -> bool:
+	return finals_complete() and String(finals["premier"]) == team_name
+
+
+## The final you have still to play in the round being played, {} when you have
+## none: no finals, a bye, knocked out, or already played it.
+func finals_game() -> Dictionary:
+	if not season_complete():
+		return {}
+	_ensure_finals()
+	if finals.is_empty() or finals_complete():
+		return {}
+	var round_list: Array = finals["rounds"]
+	var current: Dictionary = round_list[round_list.size() - 1]
+	for game: Dictionary in current["games"]:
+		if not bool(game.get("played", false)) and team_name in [game["home"], game["away"]]:
+			return game
+	return {}
+
+
+## True while the match you are about to play is a final.
+func is_finals_match() -> bool:
+	return not finals_game().is_empty()
+
+
+## The round being played now (the last one drawn up): "Semi Final", ...
+func finals_round_name() -> String:
+	_ensure_finals()
+	if finals.is_empty():
+		return ""
+	var round_list: Array = finals["rounds"]
+	return String(round_list[round_list.size() - 1]["name"])
+
+
+## How your finals went: {result, round, text}. `result` is "none" (no finals),
+## "missed", "alive" (still in it), "eliminated", "runner_up" or "premiers";
+## `round` is where you went out.
+func finals_result() -> Dictionary:
+	_ensure_finals()
+	if finals.is_empty():
+		return {"result": "none", "round": "", "text": ""}
+	if not team_name in finals["seeds"]:
+		return {"result": "missed", "round": "", "text": "Missed the finals"}
+	if String(finals.get("premier", "")) == team_name:
+		return {"result": "premiers", "round": "", "text": "Premiers"}
+	if team_name in finals["out"]:
+		var lost_in := ""
+		for round_entry: Dictionary in finals["rounds"]:
+			for game: Dictionary in round_entry["games"]:
+				if team_name in [game["home"], game["away"]] and bool(game.get("played", false)) \
+						and String(game.get("winner", "")) != team_name:
+					lost_in = String(round_entry["name"])
+		if lost_in == CareerSeason.finals_round_name(2, 1):
+			return {"result": "runner_up", "round": lost_in, "text": "Runners-up"}
+		return {"result": "eliminated", "round": lost_in, "text": "Out in the %s" % lost_in}
+	return {"result": "alive", "round": finals_round_name(), "text": "Into the %s" % finals_round_name()}
+
+
+## Draws the series up from the ladder once the last round is in (and for a
+## save that finished its rounds before finals existed), then plays on every
+## game that doesn't need you (_advance_finals()). A league with no finals, or
+## a season still being played, does nothing.
+func _ensure_finals() -> void:
+	if not finals.is_empty() or not season_complete() or finals_size() < 2:
+		return
+	var table := ladder()
+	var seeds: Array[String] = []
+	for i in mini(finals_size(), table.size()):
+		seeds.append(String(table[i]["team"]))
+	finals = {"seeds": seeds, "rounds": [], "out": [], "premier": ""}
+	_build_finals_round()
+	_advance_finals()
+
+
+## Draws the next round from the sides still alive.
+func _build_finals_round() -> void:
+	var alive: Array[String] = []
+	for team: String in finals["seeds"]:
+		if not team in finals["out"]:
+			alive.append(team)
+	var pairing := CareerSeason.finals_pairings(alive)
+	var games: Array = []
+	for game: Dictionary in pairing["games"]:
+		games.append({"home": game["home"], "away": game["away"], "played": false})
+	var round_list: Array = finals["rounds"]
+	round_list.append({
+		"name": CareerSeason.finals_round_name((finals["seeds"] as Array).size(), round_list.size()),
+		"games": games, "byes": pairing["byes"],
+	})
+
+
+## Plays the round being played to its end, and every round after it, up to the
+## point it needs you: your own unplayed final stops it. A round with you
+## knocked out of it (or on a bye) is simmed whole, losers drop into `out`, the
+## next round is drawn, and the last game's winner is the premier.
+func _advance_finals() -> void:
+	while not finals.is_empty() and String(finals["premier"]).is_empty():
+		var round_list: Array = finals["rounds"]
+		var games: Array = (round_list[round_list.size() - 1] as Dictionary)["games"]
+		for game: Dictionary in games:
+			if not bool(game["played"]) and team_name in [game["home"], game["away"]]:
+				return
+		for i in games.size():
+			var game: Dictionary = games[i]
+			if not bool(game["played"]):
+				_sim_final(game, round_list.size() - 1, i)
+		for game: Dictionary in games:
+			finals["out"].append(String(game["away"]) if String(game["winner"]) == String(game["home"])
+				else String(game["home"]))
+		var alive: Array[String] = []
+		for team: String in finals["seeds"]:
+			if not team in finals["out"]:
+				alive.append(team)
+		if alive.size() <= 1:
+			finals["premier"] = alive[0] if not alive.is_empty() else ""
+			return
+		_build_finals_round()
+
+
+## One final nobody plays, scored like the rest of the league's games and from
+## a seed that names it. A level score is settled for the home (higher-seeded) side.
+func _sim_final(game: Dictionary, round_index: int, game_index: int) -> void:
+	var home := String(game["home"])
+	var away := String(game["away"])
+	var key := "%d|%d|%d|final%d|%d|%s|%s" % [career_seed, league_index, season_index, round_index,
+		game_index, home, away]
+	game.merge(CareerSeason.sim_final_match(key, _final_ovr(home), _final_ovr(away)), true)
+	game["played"] = true
+	game["simulated"] = true
+	game["winner"] = home if int(game["home_points"]) >= int(game["away_points"]) else away
+
+
+## A club's strength for a final: yours is your roster as it is now.
+func _final_ovr(team: String) -> float:
+	return CareerSeason.team_ovr(roster) if team == team_name else _team_ovr(team)
+
+
+## Plays your own final off-screen (the dev key, or an injured player's week),
+## as a result in the shape a real match gives record_result(): you are the
+## home side of it whatever the bracket says.
+func _sim_your_final(sat_out: bool) -> void:
+	var game := finals_game()
+	var home := String(game["home"])
+	var away := String(game["away"])
+	var round_list: Array = finals["rounds"]
+	var key := "%d|%d|%d|final%d|you|%s|%s" % [career_seed, league_index, season_index,
+		round_list.size() - 1, home, away]
+	var sim := CareerSeason.sim_final_match(key, _final_ovr(home), _final_ovr(away))
+	var you_home := home == team_name
+	_record_final({
+		"opponent": away if you_home else home,
+		"home_score": sim["home_score" if you_home else "away_score"],
+		"away_score": sim["away_score" if you_home else "home_score"],
+		"home_points": sim["home_points" if you_home else "away_points"],
+		"away_points": sim["away_points" if you_home else "home_points"],
+		"simulated": true, "sat_out": sat_out,
+	})
+
+
+## Your final's result (from the match, or _sim_your_final()): written into the
+## bracket (its home is the better seed, your match's home is always you),
+## settled if level, then the round plays on without you (_advance_finals()).
+## A real match earns upgrades and counts in your career totals but not in the
+## season's stats, which the league's tables compare over the same rounds for
+## everyone. The result gets a `finals` note for the full-time card.
+func _record_final(result: Dictionary) -> void:
+	var game := finals_game()
+	if game.is_empty():
+		return
+	var round_list: Array = finals["rounds"]
+	var current: Dictionary = round_list[round_list.size() - 1]
+	var you_home := String(game["home"]) == team_name
+	var mine := int(result.get("home_points", 0))
+	var theirs := int(result.get("away_points", 0))
+	var level := mine == theirs
+	var mine_score := String(result.get("home_score", "-"))
+	var theirs_score := String(result.get("away_score", "-"))
+	game["home_score"] = mine_score if you_home else theirs_score
+	game["away_score"] = theirs_score if you_home else mine_score
+	game["home_points"] = mine if you_home else theirs
+	game["away_points"] = theirs if you_home else mine
+	game["played"] = true
+	game["simulated"] = bool(result.get("simulated", false))
+	game["level"] = level
+	var opponent := String(game["away"]) if you_home else String(game["home"])
+	var you_won := mine > theirs or (level and you_home)
+	game["winner"] = team_name if you_won else opponent
+	if result.get("player_stats") is Dictionary:
+		var line: Variant = (result["player_stats"] as Dictionary).get(player_id, {})
+		if line is Dictionary:
+			_add_line(career_stats, line)
+		upgrades_available += upgrades_per_game()
+		result["upgrades"] = upgrades_per_game()
+	_close_week(result, 100 + round_list.size())
+	_advance_finals()
+	var outcome := "advance"
+	if is_premier():
+		outcome = "premiers"
+	elif team_name in finals["out"]:
+		outcome = "runner_up" if finals_result()["result"] == "runner_up" else "eliminated"
+	result["finals"] = {"round": String(current["name"]), "outcome": outcome, "level": level,
+		"next": finals_round_name() if outcome == "advance" else ""}
+	_remember_result(result)
+	save()
+
+
+# ── Body ─────────────────────────────────────────────────────────────
+
+## Out with an injury: the round is simulated without you. An injection (played_hurt) puts you
+## back on the list for the round.
+func is_sidelined() -> bool:
+	return not injury.is_empty() and int(injury.get("games_out", 0)) > 0 and not played_hurt
+
+
+## The health the next match is played at (an injection caps it).
+func match_health() -> float:
+	return CareerHealth.effective_health(health, played_hurt)
+
+
+## "FIT · 82%" or "INJURED · Hamstring strain · 2 games", for the Dashboard.
+func health_text() -> String:
+	if not injury.is_empty():
+		var out := int(injury.get("games_out", 0))
+		return "INJURED · %s · %d game%s" % [String(injury.get("name", "")), out, "" if out == 1 else "s"]
+	return "%s · %.0f%%" % [CareerHealth.label(health), health]
+
+
+## Every treatment on the Recovery menu with what it would do now:
+## [{treatment, reason ("" when it can be used), effect, used}].
+func recovery_menu() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for entry: Dictionary in CareerHealth.TREATMENTS:
+		var used := int(recovery_used.get(String(entry["id"]), 0))
+		rows.append({"treatment": entry, "used": used,
+			"reason": CareerHealth.unavailable_reason(entry, health, injury, recovery_hours_left,
+				played_hurt),
+			"effect": CareerHealth.effect_text(entry, used, injury)})
+	return rows
+
+
+## Spends the hours on treatment `id`. Returns {ok, text}: `text` is what
+## happened, or why it didn't.
+func treat(id: String) -> Dictionary:
+	var entry := CareerHealth.treatment(id)
+	if entry.is_empty():
+		return {"ok": false, "text": "Unknown treatment"}
+	var reason := CareerHealth.unavailable_reason(entry, health, injury, recovery_hours_left, played_hurt)
+	if not reason.is_empty():
+		return {"ok": false, "text": reason}
+	var used := int(recovery_used.get(id, 0))
+	var before := health
+	health = minf(health + CareerHealth.gain_for(entry, used), CareerHealth.MAX_HEALTH)
+	var parts: Array[String] = []
+	if health > before:
+		parts.append("+%.0f%% health" % (health - before))
+	var injury_name := String(injury.get("name", ""))
+	if int(entry["heals"]) > 0 and not injury.is_empty() and int(injury["severity"]) < CareerHealth.MAJOR:
+		injury["games_out"] = int(injury["games_out"]) - int(entry["heals"])
+		if int(injury["games_out"]) <= 0:
+			injury = {}
+			parts.append("%s healed" % injury_name)
+		else:
+			parts.append("a game off your %s" % injury_name.to_lower())
+	if bool(entry["play_hurt"]):
+		played_hurt = true
+		parts.append("numbed: you can play this round, but it will flare up")
+	if bool(entry["surgery"]):
+		injury["games_out"] = mini(int(injury["games_out"]), Tuning.CAREER_INJURY_SURGERY_GAMES)
+		injury["operated"] = true
+		parts.append("%s operated on: %d games" % [injury_name, int(injury["games_out"])])
+	recovery_hours_left -= int(entry["hours"])
+	recovery_used[id] = used + 1
+	save()
+	return {"ok": true, "text": "%s: %s" % [String(entry["name"]).capitalize(), ", ".join(parts)]}
+
+
+## What a played match did to your body: its Load (CareerHealth.Load.to_dict())
+## turned into damage and maybe an injury, an injury you played through made
+## worse. Returns the note the full-time card shows.
+func _apply_match_body(load: Dictionary, seed_index: int) -> Dictionary:
+	var key := "%d|%d|%d|%d|body" % [career_seed, league_index, season_index, seed_index]
+	var res := CareerHealth.resolve_match(load, health, key)
+	var note := {"health_before": health, "falls": int(load.get("falls", 0)),
+		"contacts": int(load.get("contacts", 0)), "injury": {}, "aggravated": false}
+	health = float(res["health_after"])
+	if not injury.is_empty():
+		if played_hurt:
+			injury["games_out"] = int(injury["games_out"]) + Tuning.CAREER_INJURY_PLAYED_HURT_GAMES
+			health = maxf(health - Tuning.CAREER_INJURY_PLAYED_HURT_COST, 0.0)
+			note["aggravated"] = true
+	elif not (res["injury"] as Dictionary).is_empty():
+		injury = (res["injury"] as Dictionary).duplicate()
+		note["injury"] = injury.duplicate()
+	played_hurt = false
+	note["health_after"] = health
+	note["damage"] = float(note["health_before"]) - health
+	return note
+
+
+## A round missed through injury: a game off the layoff, healed at nil.
+func _sit_out_round() -> Dictionary:
+	var note := {"health_before": health, "health_after": health, "damage": 0.0, "falls": 0,
+		"contacts": 0, "injury": {}, "aggravated": false, "sat_out": true, "recovered": ""}
+	if not injury.is_empty():
+		injury["games_out"] = int(injury["games_out"]) - 1
+		if int(injury["games_out"]) <= 0:
+			note["recovered"] = String(injury.get("name", ""))
+			injury = {}
+	return note
+
+
+## The week turns over (a round was recorded): the rest comes in and the
+## recovery hours, and last week's treatments, start again.
+func _new_week() -> void:
+	health = minf(health + Tuning.CAREER_HEALTH_WEEKLY_REST, CareerHealth.MAX_HEALTH)
+	_reset_week_budget()
+
+
+func _reset_week_budget() -> void:
+	recovery_hours_left = Tuning.CAREER_RECOVERY_HOURS
+	recovery_used = {}
+	played_hurt = false
+
+
+## Between two seasons: a long rest, and part of an injury heals.
+func _off_season() -> void:
+	health = minf(health + Tuning.CAREER_HEALTH_OFFSEASON_REST, CareerHealth.MAX_HEALTH)
+	if not injury.is_empty():
+		injury["games_out"] = int(injury["games_out"]) - Tuning.CAREER_INJURY_OFFSEASON_GAMES
+		if int(injury["games_out"]) <= 0:
+			injury = {}
+	_reset_week_budget()
+
+
+## What closes a recorded round for your body: a played match's hits, a round
+## you sat out, or nothing for a healthy dev-simmed round, then the week turns.
+## The note goes on the result (`body`) for the full-time card.
+func _close_week(result: Dictionary, seed_index: int) -> void:
+	if result.get("player_stats") is Dictionary:
+		var load: Dictionary = result["body_load"] if result.get("body_load") is Dictionary else {}
+		result["body"] = _apply_match_body(load, seed_index)
+	elif bool(result.get("sat_out", false)):
+		result["body"] = _sit_out_round()
+	_new_week()
 
 
 # ── League stats ─────────────────────────────────────────────────────
@@ -870,6 +1329,12 @@ func save() -> void:
 	config.set_value(SECTION, "rounds", rounds)
 	config.set_value(SECTION, "last_result", last_result)
 	config.set_value(SECTION, "retired", retired)
+	config.set_value(SECTION, "finals", finals)
+	config.set_value(SECTION, "health", health)
+	config.set_value(SECTION, "injury", injury)
+	config.set_value(SECTION, "recovery_hours_left", recovery_hours_left)
+	config.set_value(SECTION, "recovery_used", recovery_used)
+	config.set_value(SECTION, "played_hurt", played_hurt)
 	config.save(CONFIG_PATH)
 
 
@@ -935,6 +1400,17 @@ func _load() -> void:
 	retired = bool(config.get_value(SECTION, "retired", false))
 	var loaded_result: Variant = config.get_value(SECTION, "last_result", {})
 	last_result = loaded_result if loaded_result is Dictionary else {}
+	var loaded_finals: Variant = config.get_value(SECTION, "finals", {})
+	finals = loaded_finals if loaded_finals is Dictionary else {}
+	health = clampf(float(config.get_value(SECTION, "health", CareerHealth.MAX_HEALTH)),
+		0.0, CareerHealth.MAX_HEALTH)
+	var loaded_injury: Variant = config.get_value(SECTION, "injury", {})
+	injury = loaded_injury if loaded_injury is Dictionary else {}
+	recovery_hours_left = clampi(int(config.get_value(SECTION, "recovery_hours_left",
+		Tuning.CAREER_RECOVERY_HOURS)), 0, Tuning.CAREER_RECOVERY_HOURS)
+	var loaded_used: Variant = config.get_value(SECTION, "recovery_used", {})
+	recovery_used = loaded_used if loaded_used is Dictionary else {}
+	played_hurt = bool(config.get_value(SECTION, "played_hurt", false))
 
 	if config.has_section_key(SECTION, "rounds"):
 		rounds.assign(config.get_value(SECTION, "rounds"))
@@ -942,6 +1418,8 @@ func _load() -> void:
 		_rounds_from_version_1(config)
 	if league_teams.is_empty() and not rounds.is_empty():
 		_rebuild_legacy_season()
+	# A save that finished its rounds before finals existed gets its bracket now.
+	_ensure_finals()
 	_sync_player_entry()
 
 

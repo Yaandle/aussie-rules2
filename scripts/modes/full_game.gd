@@ -45,6 +45,9 @@ var _away_players: Array[PlayerController] = []
 ## generated opponent roster for the current fixture, same shape and
 ## roster-spawn order as CareerProfile.roster. See _spawn_teams().
 var _away_roster: Array[Dictionary] = []
+## Career: the hits your player takes this match (CareerHealth.Load), sent with
+## the result so CareerProfile can turn them into health lost and maybe an injury.
+var _body_load: CareerHealth.Load = null
 
 ## Each team's player whose last disposal was a kick — the only way to
 ## attribute a goal to a kicker, since Field's own `scored` signal carries
@@ -454,6 +457,10 @@ func _spawn_teams() -> void:
 	ControlMode.set_controlled_player(Tuning.Team.HOME, _home_players[human_idx])
 	if GameState.career_active:
 		_apply_career_rosters()
+		# What this match costs your body (CareerHealth): every fall and knock
+		# your player takes, handed to CareerProfile.record_result() at full time.
+		_body_load = CareerHealth.Load.new()
+		_home_players[human_idx].body_hit.connect(_body_load.add)
 	else:
 		_apply_character_profile(human_idx)
 		_apply_quick_opposition()
@@ -534,6 +541,17 @@ func _apply_career_rosters() -> void:
 			# Weight was flavour only until tackles weighed the two players
 			# (TackleBalance's mass ratio, the ragdoll's segment masses).
 			players[i].body_mass = float(entry.get("weight", Tuning.PLAYER_DEFAULT_MASS_KG))
+	# Your body as it is going into the match: below Tuning.CAREER_HEALTH_FIT
+	# (or playing through an injury) you run, jump and kick worse.
+	var mine := CareerProfile.player_roster_index()
+	var scale := CareerHealth.performance_scale(CareerProfile.match_health())
+	if scale < 1.0 and mine >= 0 and mine < _home_players.size():
+		var player := _home_players[mine]
+		player.speed_scale *= scale
+		player.agility_scale *= scale
+		player.jump_scale *= scale
+		player.kick_power_scale *= scale
+		player.kick_accuracy *= scale
 
 
 ## Raw stats (the same units CharacterProfile/CareerProfile/roster entries
@@ -1441,6 +1459,7 @@ func _show_match_end_screen() -> void:
 			"disposals": MatchState.top_disposals(CareerMatchEndScreen.LEADERBOARD_SIZE),
 			"player_stats": _home_player_stats(),
 			"opponent_stats": _away_player_stats(),
+			"body_load": _body_load.to_dict() if _body_load != null else {},
 		})
 		SceneWipe.change_scene("res://scenes/ui/career_match_end_screen.tscn")
 		return

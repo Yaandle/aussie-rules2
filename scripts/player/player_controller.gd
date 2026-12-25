@@ -84,6 +84,13 @@ signal tackle_committed(is_slide: bool)
 ## here judges that. This signal exists so a future pass that *does* have
 ## real numbers has an event to hook rather than needing to re-derive one.
 signal bump_landed(bumper: PlayerController, carrier: PlayerController, clean: bool)
+## A body blow this player took, for Career's health (CareerHealth): `kind` is
+## &"fall" (taken to the turf by a ragdoll; `severity` is the hit's impulse
+## against a normal bump or tackle, CareerHealth.fall_severity()) or &"contact"
+## (a knock absorbed on the feet; `severity` is the balance it took out, 0-1).
+## Only full_game.gd's tally of the Career player listens. It never changes a
+## contest, only what the match costs the body afterwards.
+signal body_hit(kind: StringName, severity: float)
 
 ## Fired on the OFFENDER when a human's tackle or bump lands on an
 ## opponent it isn't allowed to touch (playtest): one without the ball (a
@@ -1723,6 +1730,7 @@ func _apply_recovery_step(delta: float) -> void:
 func take_knock(push: Vector3, b: float, hands := false, before := Vector3.INF,
 		toward := Vector3.ZERO, by: PlayerController = null, stagger := true) -> void:
 	b = clampf(b, 0.0, 1.0)
+	body_hit.emit(&"contact", b)
 	if _animation != null and hands:
 		_animation.set_hands_target(by)
 	stamina = clampf(stamina - Tuning.STAMINA_CONTACT_COST * b, 0.0, 1.0)
@@ -3152,6 +3160,7 @@ func _begin_ragdoll(hit: Dictionary) -> bool:
 	if not _ragdoll.begin(hit):
 		return false
 	_on_ragdoll_began()
+	body_hit.emit(&"fall", CareerHealth.fall_severity((hit.get("impulse", Vector3.ZERO) as Vector3).length()))
 	var partner := hit.get("partner") as PlayerController
 	if is_instance_valid(partner) and partner != _ragdoll_partner:
 		if is_instance_valid(_ragdoll_partner):

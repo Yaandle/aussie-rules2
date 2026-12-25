@@ -157,6 +157,23 @@ static var flow_carrier_pull := Tuning.AI_FLOW_CARRIER_PULL
 static var flow_press_delay := Tuning.AI_FLOW_PRESS_DELAY
 static var flow_handball_free := Tuning.AI_FLOW_HANDBALL_FREE
 static var flow_pressure_radius := Tuning.AI_FLOW_PRESSURE_RADIUS
+## A side's game plan (docs/COACH_MODE_AUDIT.md section 4). Each was one number
+## for both teams; per brain, two sides can play differently. The defaults are
+## those numbers, so a brain nobody gives a plan plays exactly as before.
+## lateral_bias and press_intensity above are the other two knobs.
+## CoachGamePlan.apply_knobs is what sets them; nothing in a match does yet.
+var shot_range := Tuning.AI_KICK_RANGE
+var handball_max := Tuning.AI_HANDBALL_MAX
+var kick_max := Tuning.AI_KICK_MAX
+var disposal_w_forward := Tuning.AI_DISPOSAL_W_FORWARD
+var disposal_w_open := Tuning.AI_DISPOSAL_W_OPEN
+var lead_runners := Tuning.AI_LEAD_RUNNERS
+var support_pull := Tuning.AI_SUPPORT_PULL
+## These three start from the statics above, which the dev checks sweep before
+## the match (and so its brains) is made.
+var zone_pull := flow_zone_pull
+var carrier_pull := flow_carrier_pull
+var man_on_man := flow_matchups
 ## Off-ball flow state (Tuning.AI_OFFBALL_FLOW). `_look` is this frame's body
 ## facing for PlayerBrain.look_direction (ZERO: face the heading), `_looking`
 ## the hysteresis of _face_ball, `_sway` seconds of pacing for _hold, and
@@ -511,13 +528,13 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	if offball_flow:
 		pressure_radius = minf(pressure_radius, flow_pressure_radius)
 	var pressured := _nearest_opponent_distance(controller, pos) < pressure_radius
-	var shot_charge := _shot_charge(controller, pos) if dist <= Tuning.AI_KICK_RANGE * 1.4 else 1.5
+	var shot_charge := _shot_charge(controller, pos) if dist <= shot_range * 1.4 else 1.5
 
 	# A runnable, unpressured shot still beats going looking for a pass, if
 	# it's one this player can reach (past full charge it falls short).
 	# Square up to the goal first (_shot_frames), then charge at a jog.
 	var angle_ok := _shot_mouth_deg(pos) >= Tuning.AI_SHOT_MIN_MOUTH_DEG
-	if dist <= Tuning.AI_KICK_RANGE and not pressured and shot_charge <= 1.0 and angle_ok:
+	if dist <= shot_range and not pressured and shot_charge <= 1.0 and angle_ok:
 		_shot_frames = Tuning.AI_SHOT_TURN_FRAMES
 		_shot_charge_planned = shot_charge
 		_shot_aim_planned = _shot_aim(controller, pos, false)
@@ -532,7 +549,7 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 		# carrier hands off only to a teammate within flow_handball_free and
 		# kicks to anyone further (a handball for every pass is 1.0 to 1.5 of
 		# them a kick, against the real 0.5).
-		var hand_max := Tuning.AI_HANDBALL_MAX
+		var hand_max := handball_max
 		if offball_flow and not pressured:
 			hand_max = minf(hand_max, flow_handball_free)
 		# A kick shorter than AI_KICK_MIN is no kick at all (2026-12-23 playtest: "the CPU
@@ -549,7 +566,7 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	# the charge for the distance (it was a 0.4 charge down the carry line,
 	# which dribbled out short from anywhere past ~25 m).
 	if pressured:
-		if dist <= Tuning.AI_KICK_RANGE * 1.4 and angle_ok:
+		if dist <= shot_range * 1.4 and angle_ok:
 			_commit_kick(minf(shot_charge, 1.0), _shot_aim(controller, pos, true), carry_gait_scale)
 		else:
 			_handball_pressed = true
@@ -688,7 +705,7 @@ func _think_support(controller: PlayerController, holder: PlayerController, pos:
 			return
 	else:
 		_lead_runner = false
-	var target := home_position.lerp(ball.global_position, Tuning.AI_SUPPORT_PULL)
+	var target := home_position.lerp(ball.global_position, support_pull)
 	# Half-weighted, not a full lean onto _lateral_target_z(pos) — a
 	# support run is already anchored between home_position and the ball;
 	# fully overriding its own Z with the boundary lean would fight that
@@ -740,7 +757,7 @@ func _is_lead_runner(controller: PlayerController, holder: PlayerController, pos
 			continue
 		if Vector2(mp.x - zone.x, mp.z - zone.z).length() < mine:
 			rank += 1
-			if rank >= Tuning.AI_LEAD_RUNNERS:
+			if rank >= lead_runners:
 				return false
 	return true
 
@@ -930,7 +947,7 @@ func _best_disposal_target(controller: PlayerController, pos: Vector3,
 		var to_mate := mate.global_position - pos
 		to_mate.y = 0.0
 		var d := to_mate.length()
-		if d < Tuning.AI_DISPOSAL_MIN or d > Tuning.AI_KICK_MAX:
+		if d < Tuning.AI_DISPOSAL_MIN or d > kick_max:
 			continue
 		var forwardness := (to_mate / d).dot(to_goal)
 		if forwardness < Tuning.AI_DISPOSAL_MIN_FORWARD and not pressured:
@@ -941,9 +958,9 @@ func _best_disposal_target(controller: PlayerController, pos: Vector3,
 			_nearest_opponent_distance_to(controller, mate.global_position) \
 			/ (Tuning.AI_PRESSURE_RADIUS * 2.0), 0.0, 1.0)
 		var dist_term := clampf(1.0 - (d - Tuning.AI_DISPOSAL_MIN) \
-			/ (Tuning.AI_KICK_MAX - Tuning.AI_DISPOSAL_MIN), 0.0, 1.0)
-		var score := Tuning.AI_DISPOSAL_W_FORWARD * maxf(forwardness, 0.0) \
-			+ Tuning.AI_DISPOSAL_W_OPEN * openness \
+			/ (kick_max - Tuning.AI_DISPOSAL_MIN), 0.0, 1.0)
+		var score := disposal_w_forward * maxf(forwardness, 0.0) \
+			+ disposal_w_open * openness \
 			+ Tuning.AI_DISPOSAL_W_DIST * dist_term
 		if score > best_score:
 			best_score = score
@@ -968,14 +985,14 @@ func _lane_blocked(controller: PlayerController, from: Vector3, to: Vector3) -> 
 ## carrier, or null (a loose ball, a stoppage); the carrier himself is the
 ## nearest teammate's to press, so he is never a man here.
 func _shadow_or_zone(controller: PlayerController, pos: Vector3, holder: PlayerController) -> void:
-	var man := _matchup_for(controller) if flow_matchups else null
+	var man := _matchup_for(controller) if man_on_man else null
 	if man != null and man != holder and not man.is_ragdolled():
 		var from_ball := Vector2(man.global_position.x - ball.global_position.x,
 			man.global_position.z - ball.global_position.z).length()
 		if from_ball <= flow_man_range:
 			_shadow(controller, man, pos)
 			return
-	var pull := flow_carrier_pull if holder != null else flow_zone_pull
+	var pull := carrier_pull if holder != null else zone_pull
 	_hold(controller, _zone_anchor(pull) + _spacing_push(controller, pos), pos, 0.5)
 
 

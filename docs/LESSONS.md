@@ -128,6 +128,10 @@ change should fit them.
   tackle against a carrier, and Smother against a kicker already in stance.
   Slide tackle is a hold (E / B). Bump is a hold of LB plus a right-stick
   flick.
+- **Coach mode is data only so far** (`scripts/coach/`, `docs/COACH_MODE_AUDIT.md`).
+  No match reads it. Only speed, agility, jump, kick power and accuracy, height
+  and weight reach play, so five drilled attributes do nothing until hooked; a
+  neutral game plan must stay exactly today's AI (`coach_check`).
 
 ## Physics and engine gotchas
 
@@ -441,6 +445,11 @@ change should fit them.
   nothing is saved; `ui_tour.tscn -- --career=NAME --only=SCREEN` shoots a
   Career screen in that state, and `career_check.tscn` runs the league,
   promotion, retirement and league-stats checks the same way.
+  `career_finals_check.tscn` does finals, health, recovery and injuries
+  (fixtures `finals`, `finals_gf`, `premiers`, `finals_out`, `missed`,
+  `injured`, `final_won`, `final_lost`). `body_load_probe.tscn` is an AI v AI
+  match that tallies every player's falls and knocks: what the
+  `Tuning.CAREER_BODY_*` health numbers were set against.
   Footage of it: `scenes/dev/career_broll.tscn -- clip=menu|summary|create|state
   out=<dir>` presses real input at the real screens (menu, CAREER and its
   loading screen, Dashboard, Roster, Stats, Fixture, Edit Player, Pregame,
@@ -602,4 +611,4 @@ change should fit them.
 - **A tackle from behind can never "hold" on closing speed alone (2026-12-23).** `TackleBalance` reads closing speed and squareness; from behind squareness is 0, so a Lunge needs about 8.4 m/s of closing speed, which a body a stride behind a runner never has. Playtest: "right next to the player and it still isn't successful". `PlayerController._wrap_assist` (human tacklers only, `TACKLE_WRAP_ASSIST_*`) scales the carrier's share down within arm's reach of a non-sprinting carrier; `tackle_adjacent_check` shows it (assist off: chase wraps all "broke").
 - **A dead ball coasts.** After a boundary call the ball goes `set_unplayable(true)` (the goal's pattern) instead of `lock_at`, so it keeps rolling for the pause; the restart repositions it (`OUT_OF_BOUNDS_BALL_COASTS`, `oob_coast_check`).
 - **The AI ruckman taps (`AIBrain.wants_hit_out`).** Before, only a human ever pressed a hit-out, so a ball-up was the human's alone (`ruck_ai_check`). AI passes shorter than `AI_KICK_MIN` are handballs, never kicks.
-
+- **Model iteration loop (2026-12-24).** The Build 9 mesh script is deterministic and takes 17 s: run `build_9thbuild_mesh.py` (no `--save`) then `render_9thbuild_review.py -- OUT --close` in one Blender call for EEVEE close-ups, `compare_reference.py` for the outline, and only then the 7-minute save/check/export/import chain and a windowed `build_compare`. A hair shell that drops whole rows below the hairline steps; slide the edge vertices up the scalp instead.

@@ -209,8 +209,9 @@ func _check_promotion_and_retire() -> void:
 	CareerFixtures.apply("season_promoted")
 	_report("fixture: promotion earned", p.promotion_earned() and p.season_outcome() == CareerProfile.OUTCOME_PROMOTED)
 	var row: Dictionary = p.ladder()[p.ladder_position() - 1]
-	_report("earned means top %d and a winning record" % Tuning.CAREER_PROMOTION_PLACES,
-		p.ladder_position() <= Tuning.CAREER_PROMOTION_PLACES and float(row["won"]) / int(row["played"]) > 0.5)
+	_report("earned means top %d and a winning record, or the premiership" % Tuning.CAREER_PROMOTION_PLACES,
+		p.is_premier() or (p.ladder_position() <= Tuning.CAREER_PROMOTION_PLACES
+			and float(row["won"]) / int(row["played"]) > 0.5))
 	var club := p.team_name
 	p.start_next_season(false)
 	_report("staying keeps the grade, the club and starts a fresh season",

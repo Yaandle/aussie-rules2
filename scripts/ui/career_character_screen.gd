@@ -54,6 +54,16 @@ extends Node
 ## (CareerProfile.set_position(), which is also where HEIGHT re-sets), a new
 ## NUMBER swaps with whoever wore it (set_number()). Leaving without SAVE
 ## drops the draft. This page replaces the pregame screen's YOUR POSITION.
+##
+## 2026-12-25 (injuries, player health and recovery): in edit mode the PLAYER tab
+## ends with HEALTH (the body's % as a bar, INJURED when there is an injury) and
+## a RECOVERY row under it. Enter or a click on either opens the Recovery card
+## over this one: the week's treatments (ice bath, massage, physio, injection,
+## surgery: CareerHealth.TREATMENTS) with what each costs in hours and gives
+## back, the hours left this week, and why one is out of reach. A treatment is
+## used the moment it is picked (CareerProfile.treat()), not on SAVE, since the
+## hours are spent. The rows are a column under HEALTH rather than a chip beside
+## it: the StatRow's bar and value columns leave no room for a button.
 
 ## `kind` picks how _nudge()/_activate()/_row_value_text() treat the row:
 ## "text" (NAME, edited via a hidden LineEdit — see _build_name_edit),
@@ -78,6 +88,11 @@ const PLAYER_ROWS := [
 ]
 const DIFFICULTY_ROW := {"key": "difficulty", "icon": &"bars", "name": "DIFFICULTY",
 	"kind": "difficulty", "bar": false}
+
+## Edit mode only, after the rows above: the body, and the way into the Recovery card.
+const HEALTH_ROW := {"key": "health", "icon": &"health", "name": "HEALTH", "kind": "health", "bar": true}
+const RECOVERY_ROW := {"key": "recovery", "icon": &"physio", "name": "RECOVERY", "kind": "recovery",
+	"bar": false}
 
 enum Tab { PLAYER, ATTRIBUTES, APPEARANCE }
 const TAB_NAMES := {Tab.PLAYER: "PLAYER", Tab.ATTRIBUTES: "ATTRIBUTES", Tab.APPEARANCE: "APPEARANCE"}
@@ -140,6 +155,18 @@ var _selected := 0
 var _busy := false   ## true while a wipe is in flight — input is inert
 var _editing_name := false   ## true while _name_edit holds keyboard focus
 
+# The Recovery card (edit mode): a second card laid over the first.
+var _recovery_open := false
+var _recovery_holder: Control
+var _rec_rows: Array[StatRow] = []
+var _rec_selected := 0
+var _rec_message := ""
+var _rec_subtitle: Label
+var _rec_caption: Label
+var _rec_hours: HoursBar
+var _rec_hours_label: Label
+var _rec_done: ActionButton
+
 
 func _ready() -> void:
 	_model_ids.append_array(HumanoidRig.CHARACTER_MODELS.keys())
@@ -182,6 +209,9 @@ func _sync_backdrop_height() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _busy or _editing_name:
 		return
+	if _recovery_open:
+		_recovery_input(event)
+		return
 	if _is_tab_press(event):
 		_set_tab(_tabs[(_tabs.find(_tab) + 1) % _tabs.size()])
 	elif _tab != Tab.PLAYER and event.is_action_pressed(&"decline"):
@@ -223,7 +253,10 @@ func _active_rows() -> Array:
 		Tab.APPEARANCE:
 			return CharacterScreen.CUSTOMISE_ROWS
 	var rows: Array = PLAYER_ROWS.duplicate()
-	if not edit_mode:
+	if edit_mode:
+		rows.append(HEALTH_ROW)
+		rows.append(RECOVERY_ROW)
+	else:
 		rows.append(DIFFICULTY_ROW)
 	return rows
 
@@ -291,8 +324,13 @@ func _activate() -> void:
 		_confirm()
 		return
 	var rows := _active_rows()
-	if _selected < rows.size() and rows[_selected].get("kind", "") == "text":
+	if _selected >= rows.size():
+		return
+	var kind: String = rows[_selected].get("kind", "")
+	if kind == "text":
 		_name_edit.grab_focus()
+	elif kind == "health" or kind == "recovery":
+		_open_recovery()
 
 
 # ── Tabs ─────────────────────────────────────────────────────────────
@@ -368,8 +406,14 @@ func _apply_row_mode() -> void:
 		_rows[i].visible = i < rows.size()
 		if i < rows.size():
 			var entry: Dictionary = rows[i]
+			var kind: String = entry.get("kind", "")
 			_rows[i].configure(entry["icon"], entry["name"], false, entry.get("bar", true),
-				entry.get("kind", "") != "text")
+				not kind in ["text", "health", "recovery"])
+			# The two body rows open the Recovery card on a click.
+			var clickable := kind == "health" or kind == "recovery"
+			_rows[i].mouse_filter = Control.MOUSE_FILTER_STOP if clickable else Control.MOUSE_FILTER_IGNORE
+			_rows[i].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if clickable \
+				else Control.CURSOR_ARROW
 
 
 # ── Customise ────────────────────────────────────────────────────────
@@ -514,10 +558,11 @@ func _build() -> void:
 	list.add_theme_constant_override(&"separation", ROW_SEPARATION)
 	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card_panel.add_child(list)
-	for _i in ROW_SLOTS:
+	for slot in ROW_SLOTS:
 		var row := StatRow.new()
 		list.add_child(row)
 		_rows.append(row)
+		row.gui_input.connect(_on_row_gui_input.bind(slot))
 
 	# One line under the rows saying what the cursor's row (or the tab) means:
 	# the difficulty's terms, how many upgrades are left, what a position
@@ -547,6 +592,8 @@ func _build() -> void:
 
 	_build_hints()
 	_build_name_edit()
+	if edit_mode:
+		_build_recovery_card()
 
 
 func _title() -> String:
@@ -575,6 +622,26 @@ func _build_hints() -> void:
 	_hints.position = HINTS_PAD
 	_hint_strip.add_child(_hints)
 	_hints.minimum_size_changed.connect(_fit_hint_strip)
+	_set_hints(false)
+	_fit_hint_strip.call_deferred()
+
+
+## The strip's keys: the page's own, or the Recovery card's (no tabs or adjusting there).
+func _set_hints(recovery: bool) -> void:
+	if recovery:
+		_hints.set_hint_sets({
+			InputManager.Device.KEYBOARD: [
+				{"keys": "W / S", "label": "Select"},
+				{"keys": "Enter", "label": "Use"},
+				{"keys": "Esc", "label": "Back"},
+			],
+			InputManager.Device.GAMEPAD: [
+				{"keys": "D-Pad ↕", "label": "Select"},
+				{"keys": "A", "label": "Use"},
+				{"keys": "B", "label": "Back"},
+			],
+		})
+		return
 	_hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: [
 			{"keys": "W / S", "label": "Select"},
@@ -591,7 +658,6 @@ func _build_hints() -> void:
 			{"keys": "B", "label": "Back"},
 		],
 	})
-	_fit_hint_strip.call_deferred()
 
 
 func _fit_hint_strip() -> void:
@@ -642,6 +708,8 @@ func _refresh() -> void:
 		if entry.get("kind", "") == "attr":
 			filled = int(_draft[entry["key"]])
 			row_cap = cap
+		elif entry.get("kind", "") == "health":
+			filled = roundi(CareerProfile.health / CareerHealth.MAX_HEALTH * StatRow.SEGMENTS)
 		_rows[i].set_state(i == _selected, filled, _row_value_text(entry), row_cap)
 	_play.set_selected(_selected == _confirm_index())
 	_caption.text = _caption_text()
@@ -669,7 +737,31 @@ func _caption_text() -> String:
 		return "Press Enter to type a name."
 	if kind == "foot":
 		return "The foot you kick off."
+	if kind == "health":
+		return _health_caption_text()
+	if kind == "recovery":
+		return "Enter opens Recovery: ice bath, massage, physio, injection, surgery. %d of %d hours left this week." \
+			% [CareerProfile.recovery_hours_left, Tuning.CAREER_RECOVERY_HOURS]
 	return ""
+
+
+## What the HEALTH row means right now: the word for the %, what it costs on the
+## field, and an injury.
+func _health_caption_text() -> String:
+	var health := CareerProfile.health
+	var text := "%s." % CareerHealth.label(health)
+	var slower := 1.0 - CareerHealth.performance_scale(CareerProfile.match_health())
+	if slower > 0.005:
+		text += " A worn body plays about %.0f%% slower." % (slower * 100.0)
+	else:
+		text += " Playing at full strength."
+	var injury := CareerProfile.injury
+	if not injury.is_empty():
+		var out := int(injury.get("games_out", 0))
+		text = "%s: %s, out %d more game%s." % [String(CareerHealth.SEVERITY_NAMES[int(injury["severity"])]),
+			String(injury["name"]).to_lower(), out, "" if out == 1 else "s"] \
+			+ (" Numbed for this round." if CareerProfile.played_hurt else "")
+	return text
 
 
 func _difficulty_caption_text() -> String:
@@ -700,6 +792,10 @@ func _row_value_text(entry: Dictionary) -> String:
 			return _draft[key]
 		"difficulty":
 			return CareerProfile.DIFFICULTY_NAMES[_draft["difficulty"]]
+		"health":
+			return "INJURED" if not CareerProfile.injury.is_empty() else "%.0f%%" % CareerProfile.health
+		"recovery":
+			return "%d HRS" % CareerProfile.recovery_hours_left
 		"attr":
 			var value := CareerProfile.level_value(key, _draft[key])
 			return (entry["format"] as String) % (value * 100.0 if key == "kick_accuracy" else value)
@@ -708,3 +804,217 @@ func _row_value_text(entry: Dictionary) -> String:
 		"swatch":
 			return CharacterScreen.SWATCHES[key][_swatch_index(key)]["name"]
 	return ""
+
+
+# ── Recovery card ────────────────────────────────────────────────────
+
+## A row of the first card was clicked: HEALTH and RECOVERY open the card.
+func _on_row_gui_input(event: InputEvent, slot: int) -> void:
+	if _busy or _editing_name or _recovery_open:
+		return
+	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	var rows := _active_rows()
+	if slot >= rows.size():
+		return
+	var kind: String = rows[slot].get("kind", "")
+	if kind == "health" or kind == "recovery":
+		_selected = slot
+		_refresh()
+		_open_recovery()
+
+
+## The week's hours as squares: the ones still to spend filled.
+class HoursBar extends Control:
+	const BOX := Vector2(16.0, 12.0)
+	const STEP := 22.0
+	var total := 6:
+		set(value):
+			total = value
+			custom_minimum_size = Vector2(total * STEP, BOX.y + 4.0)
+			queue_redraw()
+	var left := 6:
+		set(value):
+			left = value
+			queue_redraw()
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(total * STEP, BOX.y + 4.0)
+
+	func _draw() -> void:
+		for i in total:
+			var rect := Rect2(i * STEP, 2.0, BOX.x, BOX.y)
+			if i < left:
+				draw_rect(rect, UIStyle.SEGMENT_FILL, true)
+			else:
+				draw_rect(Rect2(rect.position + Vector2(0.5, 0.5), rect.size - Vector2.ONE),
+					UIStyle.SEGMENT_EMPTY, false, 1.5)
+
+
+## The Recovery card, built once and kept hidden: the same shell, header, row
+## pool, caption and footer as the first card, so it lands exactly over it.
+func _build_recovery_card() -> void:
+	var panel := RetroWindow.shell(_ui, Vector2(CARD_WIDTH, CARD_HEIGHT))
+	_recovery_holder = panel.get_parent() as Control
+	_recovery_holder.position = Vector2(CARD_LEFT, CARD_TOP)
+	_recovery_holder.visible = false
+
+	var header := VBoxContainer.new()
+	header.position = Vector2(CARD_PAD, CARD_PAD)
+	header.add_theme_constant_override(&"separation", 2)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(UIStyle.label("RECOVERY", UIStyle.SIZE_TITLE, UIStyle.TEXT_PRIMARY,
+		UIStyle.WEIGHT_HEAVY, UIStyle.TRACK_TITLE))
+	var underline := Panel.new()
+	underline.custom_minimum_size = Vector2(56.0, 4.0)
+	underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var underline_style := StyleBoxFlat.new()
+	underline_style.bg_color = RetroWindow.ACCENT
+	underline.add_theme_stylebox_override(&"panel", underline_style)
+	header.add_child(underline)
+	_rec_subtitle = UIStyle.label("", UIStyle.SIZE_SUBTITLE, UIStyle.TEXT_MUTED,
+		UIStyle.WEIGHT_REGULAR, UIStyle.TRACK_SUBTITLE)
+	header.add_child(_rec_subtitle)
+	panel.add_child(header)
+
+	# Where the tabs sit on the first card: this week's hours.
+	var hours_row := HBoxContainer.new()
+	hours_row.position = Vector2(CARD_PAD, TAB_TOP + 4.0)
+	hours_row.add_theme_constant_override(&"separation", 16)
+	hours_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rec_hours = HoursBar.new()
+	_rec_hours.total = Tuning.CAREER_RECOVERY_HOURS
+	hours_row.add_child(_rec_hours)
+	_rec_hours_label = UIStyle.label("", UIStyle.SIZE_LABEL, UIStyle.TEXT_PRIMARY, UIStyle.WEIGHT_BOLD,
+		UIStyle.TRACK_LABEL)
+	hours_row.add_child(_rec_hours_label)
+	panel.add_child(hours_row)
+
+	var list := VBoxContainer.new()
+	list.position = Vector2(CARD_PAD, STAT_TOP)
+	list.add_theme_constant_override(&"separation", ROW_SEPARATION)
+	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(list)
+	for index in CareerHealth.TREATMENTS.size():
+		var row := StatRow.new()
+		list.add_child(row)
+		row.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		row.gui_input.connect(_on_recovery_row_gui_input.bind(index))
+		_rec_rows.append(row)
+
+	_rec_caption = UIStyle.label("", UIStyle.SIZE_SUBTITLE, UIStyle.TEXT_MUTED, UIStyle.WEIGHT_REGULAR, 0)
+	_rec_caption.position = Vector2(CARD_PAD, CAPTION_TOP)
+	_rec_caption.size = Vector2(StatRow.WIDTH, CAPTION_HEIGHT)
+	_rec_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rec_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(_rec_caption)
+
+	var rule := ColorRect.new()
+	rule.color = Color(UIStyle.TEXT_PRIMARY, 0.18)
+	rule.position = Vector2(CARD_PAD, BUTTON_TOP - BUTTON_GAP * 0.5 - 1.0)
+	rule.size = Vector2(CARD_WIDTH - CARD_PAD * 2.0, 2.0)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(rule)
+
+	_rec_done = ActionButton.new("DONE — BACK TO PLAYER")
+	_rec_done.mouse_filter = Control.MOUSE_FILTER_STOP
+	_rec_done.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_close_recovery())
+	_rec_done.position = Vector2(CARD_PAD, BUTTON_TOP)
+	panel.add_child(_rec_done)
+
+
+func _open_recovery() -> void:
+	if not is_instance_valid(_recovery_holder):
+		return
+	_recovery_open = true
+	_rec_selected = 0
+	_rec_message = ""
+	_recovery_holder.visible = true
+	_set_hints(true)
+	_refresh_recovery()
+
+
+func _close_recovery() -> void:
+	_recovery_open = false
+	_recovery_holder.visible = false
+	_set_hints(false)
+	_refresh()   # HEALTH and RECOVERY moved under it
+
+
+func _recovery_input(event: InputEvent) -> void:
+	var count := CareerHealth.TREATMENTS.size() + 1   # + DONE
+	if event.is_action_pressed(&"move_forward") or event.is_action_pressed(&"ui_up"):
+		_rec_selected = (_rec_selected - 1 + count) % count
+		_rec_message = ""
+		_refresh_recovery()
+	elif event.is_action_pressed(&"move_back") or event.is_action_pressed(&"ui_down"):
+		_rec_selected = (_rec_selected + 1) % count
+		_rec_message = ""
+		_refresh_recovery()
+	elif event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"confirm"):
+		_recovery_activate()
+	elif event.is_action_pressed(&"pause") or event.is_action_pressed(&"character_menu") \
+			or event.is_action_pressed(&"decline"):
+		_close_recovery()
+
+
+func _on_recovery_row_gui_input(event: InputEvent, index: int) -> void:
+	if not _recovery_open:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_rec_selected = index
+		_recovery_activate()
+
+
+## Uses the treatment under the cursor (or closes, on DONE).
+func _recovery_activate() -> void:
+	if _rec_selected >= CareerHealth.TREATMENTS.size():
+		_close_recovery()
+		return
+	var result: Dictionary = CareerProfile.treat(String(CareerHealth.TREATMENTS[_rec_selected]["id"]))
+	_rec_message = String(result["text"])
+	_refresh_recovery()
+
+
+func _refresh_recovery() -> void:
+	var menu := CareerProfile.recovery_menu()
+	for i in _rec_rows.size():
+		var item: Dictionary = menu[i]
+		var entry: Dictionary = item["treatment"]
+		var blocked := not String(item["reason"]).is_empty()
+		_rec_rows[i].configure(entry["icon"], entry["name"], blocked, true, false)
+		var hours := int(entry["hours"])
+		_rec_rows[i].set_state(i == _rec_selected, hours, "%d HR%s" % [hours, "" if hours == 1 else "S"])
+	_rec_done.set_selected(_rec_selected == CareerHealth.TREATMENTS.size())
+	_rec_hours.left = CareerProfile.recovery_hours_left
+	_rec_hours_label.text = "%d OF %d HOURS LEFT THIS WEEK" % [CareerProfile.recovery_hours_left,
+		Tuning.CAREER_RECOVERY_HOURS]
+	_rec_subtitle.text = _recovery_subtitle()
+	_rec_caption.text = _recovery_caption(menu)
+
+
+func _recovery_subtitle() -> String:
+	var text := "HEALTH %.0f%% · %s" % [CareerProfile.health, CareerHealth.label(CareerProfile.health)]
+	var injury := CareerProfile.injury
+	if not injury.is_empty():
+		var out := int(injury.get("games_out", 0))
+		text += " · %s, OUT %d GAME%s" % [String(injury["name"]).to_upper(), out, "" if out == 1 else "S"]
+	return text
+
+
+## The last thing done, or what the row under the cursor does (or why it can't).
+func _recovery_caption(menu: Array[Dictionary]) -> String:
+	if not _rec_message.is_empty():
+		return _rec_message
+	if _rec_selected >= menu.size():
+		return "Treatments work the moment you pick them. The hours come back after your next round."
+	var item: Dictionary = menu[_rec_selected]
+	var entry: Dictionary = item["treatment"]
+	var effect := CareerHealth.effect_text(entry, int(item["used"]), CareerProfile.injury)
+	if not String(item["reason"]).is_empty():
+		return "%s%s" % [item["reason"], " — %s" % effect if not effect.is_empty() else ""]
+	return "%s (%s)" % [entry["blurb"], effect] if int(item["used"]) > 0 else String(entry["blurb"])

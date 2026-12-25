@@ -1,0 +1,160 @@
+# Stage 4: deep Q-learning for team positioning (plan, 2026-12-25)
+
+Status: **plan only, no DQL code yet.** It comes before the rest of Coach mode.
+
+## What was asked for
+
+From the user's notes (`draftingar2dql.md` and the weekly notes) and the brief:
+
+- Teach **behaviour over time**, not one action: state, action, reward, new
+  state, update, repeat.
+- **Team positioning.** Teammates stand still while their opponent leads up;
+  first use should show which players are stagnant.
+- **Reward = marks + territory** (for example).
+- **Simulate many CPU v CPU games.**
+- "A team with no coach": it learns from the scoreboard and the umpire. A coach
+  comes in later.
+- It becomes the difficulty setting's second half: not only better stats but
+  tendencies, decisions and reactions; and it gives the ball-movement settings
+  more meaning.
+
+The goal now is a trained model that plays the game, to close off Stage 4.
+
+Elsewhere: `docs/ML_AI_AUDIT.md` section 10 makes Stage 4 the home of difficulty
+and movement. An older audit note proposed DQL for the **ball carrier** instead
+(move, kick, handball, bounce); this plan follows the positioning version.
+`docs/GAME_AUDIT.md` and the weekly notes gate DQL on a playtest of the off-ball
+flow and a last marking audit: training on behaviour nobody has played bakes it
+in.
+
+## What the research says
+
+| Finding | What it means here | Source |
+|---|---|---|
+| DQN: learn action values from replayed experience with a slow-moving target copy | The base algorithm, the paper on the reading log | [Mnih 2013](https://arxiv.org/abs/1312.5602), [2015](https://www.nature.com/articles/nature14236) |
+| Plain DQN overestimates values | Use Double DQN | [van Hasselt 2016](https://arxiv.org/abs/1509.06461) |
+| Google Research Football: scoring only is hard to learn from; a reward for gaining ground toward goal ("checkpoint") helps | Territory is that reward. Good choice already | [Kurach 2019](https://arxiv.org/abs/1907.11180) |
+| Its DQN (Ape-X) results on full 11 v 11 are at **500 million steps**; Google's blog says 20 million only beats the easy side | We will have a few million. Learning football from nothing is out of reach; narrow the problem | same |
+| Shaping a reward as the change in a potential does not change which policy is best | Make territory `new ball position - old`, never "being far forward" | [Ng, Harada, Russell 1999](https://people.eecs.berkeley.edu/~russell/papers/icml99-shaping.pdf) (not re-read; standard result) |
+| Teammates can share one network, each acting on its own view | One policy, 18 players, 18 times the experience | [Tampuu 2017](https://arxiv.org/abs/1511.08779); [survey](https://arxiv.org/pdf/2006.07869) |
+| One shared team reward lets idle players be paid for others' work | Add a small personal term; watch for stragglers. VDN or QMIX if it still happens | [VDN](https://arxiv.org/abs/1706.05296), [QMIX](https://arxiv.org/abs/1803.11485) |
+| Learning a correction on top of a working controller is far quicker than learning the whole thing | Start from today's AI (below) | [Silver 2018](https://arxiv.org/abs/1812.06298) |
+| No published work on RL positioning for Australian football was found (one search) | Soccer is the nearest reference | |
+
+Your own racing experiment is the other source: DQL there **diverged** (loss 54
+to 103) from reward shaping, bootstrapping, and training on logged data that did
+not match what the model then did. So: learn online from the model's own
+matches, judge by evaluation matches rather than loss, and keep the reward small
+and checked.
+
+## Design
+
+### Who the network drives
+
+The **off-ball players** of a side: supporting, defending and shadowing
+(`AIBrain._think_support`, `_think_defend`'s non-pressers, `_shadow_or_zone`).
+The carrier's disposal, the player chasing a loose ball, the one pressing the
+carrier, the ruckmen and the centre-square rule stay rule-based. The network
+chooses where a player **tries** to run; marks and tackles are still decided by
+bodies and timing (`RULES_REFERENCE.md` section 3).
+
+### Actions, chosen about twice a second
+
+Nine, each a correction to where today's AI would send him:
+
+| # | Action |
+|---|---|
+| 0 | do what the AI does now |
+| 1 / 2 | 12 m further forward / back |
+| 3 / 4 | 12 m wider / toward the corridor |
+| 5 | toward the ball (offer support) |
+| 6 | away from the nearest opponent (find space) |
+| 7 | goal side of the nearest opponent (man up) |
+| 8 | to where the ball will land, or behind the contest |
+
+An untrained network picks 0, so it starts playing exactly like today's game and
+can only be kept if it does better. Existing movement code does the running.
+
+### State: about 45 numbers, from the player's own view
+
+Flipped so his side always attacks the same way (both teams can then share one
+network): his position and speed; the ball's position and speed; who has it (us,
+them, loose); the carrier; his formation slot and line; whether he is a ruckman;
+the four nearest teammates and four nearest opponents; time left and margin.
+
+Later, an attention layer over all 36 players instead of the four nearest (the
+idea in your note on the Transformer paper).
+
+### Reward, per decision
+
+| Term | Value | Why |
+|---|---|---|
+| territory | change in the ball's distance toward our goal, per 50 m | the brief |
+| mark | +1 ours, -1 theirs | the brief |
+| goal / behind | +2 / +0.3 ours, minus theirs | the scoreboard |
+| possession | +0.3 won, -0.3 lost | stops handball loops paying |
+| personal | +0.5 to the player who took the mark; -0.05 while within 4 m of a teammate | credit, and no bunching |
+
+All terms but the personal ones are the same for every teammate and the mirror
+image for the opposition. The values are first guesses.
+
+### Learning
+
+- Double DQN, a replay buffer of about a million decisions, 5-step returns,
+  Huber loss, clipped gradients, a target copy.
+- Network 45 → 64 → 64 → 9 (about 7,000 weights), small enough to run in
+  GDScript for 36 players and to show on the ML page.
+- **Actors are the game itself**: headless matches (the `plan_ab` harness)
+  write their decisions to files. A Python learner (numpy, already installed;
+  nothing to download) trains and writes new weights that the next matches load.
+  The game reads weights from JSON and runs the forward pass, as the MLP stage
+  does.
+- Opponent: today's AI first. Then frozen earlier copies of itself.
+
+### How much experience we can make
+
+Measured 2026-12-25 on this PC: about 4 match-seconds per second with eight
+headless matches. With one learning side that is about 140 decisions a second:
+**roughly 4 to 5 million in a night.** Making the headless match faster is worth
+doing early; a simpler 2D copy of the game would be far faster but teaches a
+different game, which is the gap that sank the racing run.
+
+### Judging it
+
+`scripts/dev/plan_ab.py`'s method: learned side against today's AI, ends
+swapped, 30 or more matches. Report marks, territory, margin, retention and
+tackles with their error bars. Success: ahead on marks and territory by at least
+two standard errors, and it looks like football when you watch it. A positioning
+change that only wins by looking broken is a failed run.
+
+### Later: difficulty and the coach
+
+- Difficulty: copies saved at different points of training, a slower decision
+  rate and some random choices for reactions, plus the stat offsets that exist.
+- Coach: feed the game plan's sliders in as extra inputs, or train with
+  different reward weights (territory against marks is direct play against
+  possession), and the coach picks. Nothing in this stage depends on it.
+
+## Phases
+
+| Step | What | Done when |
+|---|---|---|
+| D1 | State, nine actions, reward and decision logging in the match; network forward pass in GDScript | With action 0 forced, matches replay exactly as today |
+| D2 | Speed up the headless match | Profiled; throughput recorded |
+| D3 | Python learner and the actor loop; a tiny task first (get free of your man) | The curve rises and you can see the behaviour |
+| D4 | Full reward against today's AI, overnight runs | Evaluation beats today's AI, or a written reason why not |
+| D5 | Self-play against frozen copies | Beats the D4 copy |
+| D6 | DQL tab on the ML page, in-match switch, difficulty levels | Your playtest |
+
+A negative result at D4 is a result: the ladder's other stages were also closed
+on what was measured.
+
+## Decisions for you
+
+1. **Start from today's AI, or from nothing?** From today's AI (above) is
+   recommended. From nothing is closer to "no coach" but, at our volume, would
+   most likely stay poor.
+2. **Positioning only, or the ball carrier too?** Positioning only, recommended.
+3. **Reward:** marks and territory only, or with the score, possession and
+   personal terms above?
+4. **Overnight training on this PC** (all cores busy for hours): fine?

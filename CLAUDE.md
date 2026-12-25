@@ -33,6 +33,8 @@ Keep only the `main`, `dev` and `update` branches.
 - `docs/ML_AI_AUDIT.md`: the ML ladder (LR, GA, MLP marking cue in §9).
 - `docs/CAREER_AUDIT.md`: Career mode audit, the user's decisions, and the
   8-phase plan (all eight phases done; see its "For review").
+- `docs/COACH_MODE_AUDIT.md`: (2026-12-25) a future Coach mode: research, design,
+  phased plan. Foundations only in `scripts/coach/` and `data/coach/`.
 - `docs/HIGHLIGHTS.md`: the highlights recorder, replay and exporter, and
   the `moments.json` format. `docs/HIGHLIGHTS_AUDIT.md`: the 2026-11-24
   capture audit, the camera director and the plan for what's left.

@@ -283,8 +283,8 @@ func _build_progress_bar() -> Control:
 func _caption_text() -> String:
 	var table := CareerProfile.ladder()
 	var me: Dictionary = table[CareerProfile.ladder_position() - 1]
-	var round_text := "SEASON COMPLETE" if CareerProfile.season_complete() \
-		else "ROUND %d OF %d" % [CareerProfile.games_played + 1, _cards_count()]
+	var round_text := ("SEASON COMPLETE" if CareerProfile.season_over() else "FINALS") \
+		if CareerProfile.season_complete() else "ROUND %d OF %d" % [CareerProfile.games_played + 1, _cards_count()]
 	return "%s   ·   %s ON THE LADDER   ·   W%d  L%d  D%d" % [round_text,
 		CareerSeason.ordinal(CareerProfile.ladder_position()).to_upper(),
 		me["won"], me["lost"], me["drawn"]]

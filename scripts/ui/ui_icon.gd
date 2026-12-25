@@ -291,6 +291,47 @@ const SHAPES := {
 		["dot", 8.5, 17.8, 1.0],
 		["dot", 12.0, 17.8, 1.0],
 	],
+	# A medical cross — the body's health.
+	&"health": [
+		["loop", 9.0, 3.0, 15.0, 3.0, 15.0, 9.0, 21.0, 9.0, 21.0, 15.0, 15.0, 15.0,
+			15.0, 21.0, 9.0, 21.0, 9.0, 15.0, 3.0, 15.0, 3.0, 9.0, 9.0, 9.0],
+	],
+	# Snowflake: three crossing lines — the ice bath.
+	&"ice": [
+		["poly", 12.0, 2.5, 12.0, 21.5],
+		["poly", 3.8, 7.2, 20.2, 16.8],
+		["poly", 3.8, 16.8, 20.2, 7.2],
+		["poly", 9.6, 4.9, 12.0, 7.3, 14.4, 4.9],
+		["poly", 9.6, 19.1, 12.0, 16.7, 14.4, 19.1],
+	],
+	# Two pairs of pressure ripples from either side — the massage.
+	&"massage": [
+		["arc", 12.0, 12.0, 4.5, -48.0, 48.0],
+		["arc", 12.0, 12.0, 9.0, -48.0, 48.0],
+		["arc", 12.0, 12.0, 4.5, 132.0, 228.0],
+		["arc", 12.0, 12.0, 9.0, 132.0, 228.0],
+		["dot", 12.0, 12.0, 1.3],
+	],
+	# A bandage laid across a limb — the physio session.
+	&"physio": [
+		["loop", 3.5, 15.0, 15.0, 3.5, 20.5, 9.0, 9.0, 20.5],
+		["poly", 7.0, 11.5, 12.5, 17.0],
+		["poly", 11.5, 7.0, 17.0, 12.5],
+		["dot", 11.0, 12.8, 0.9],
+		["dot", 13.0, 10.8, 0.9],
+	],
+	# A syringe, needle bottom left, plunger top right — the injection.
+	&"syringe": [
+		["loop", 6.1, 14.1, 14.1, 6.1, 17.9, 9.9, 9.9, 17.9],
+		["poly", 8.0, 16.0, 3.5, 20.5],
+		["poly", 16.0, 8.0, 19.5, 4.5],
+		["poly", 17.95, 2.95, 21.05, 6.05],
+	],
+	# A scalpel: blade and handle — the surgery.
+	&"scalpel": [
+		["loop", 3.5, 20.5, 9.0, 11.5, 12.5, 15.0],
+		["loop", 9.0, 11.5, 18.0, 2.5, 21.5, 6.0, 12.5, 15.0],
+	],
 }
 
 const ARC_POINTS := 28

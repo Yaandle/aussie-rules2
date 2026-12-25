@@ -72,6 +72,12 @@ const SHOTS := [
 	["head_back", "idle", 0.30, [1.92, 170.0, 8.0, 0.95, 30.0, "each"]],
 	["head_top", "idle", 0.30, [1.95, 30.0, 55.0, 0.95, 30.0, "each"]],
 	["neck_front", "idle", 0.30, [1.75, 0.0, 6.0, 1.05, 30.0, "each"]],
+	# Boots, legs and the whole body at three quarters (the reference's own views).
+	["boot_side", "idle", 0.30, [0.15, 90.0, 6.0, 0.85, 30.0, "each"]],
+	["boot_front", "idle", 0.30, [0.15, -25.0, 10.0, 0.85, 30.0, "each"]],
+	["legs_front", "idle", 0.30, [0.55, -15.0, 3.0, 2.0, 34.0, "each"]],
+	["full_34", "idle", 0.30, [1.05, -35.0, 4.0, 3.4, 34.0, "each"]],
+	["torso_back", "idle", 0.30, [1.5, 160.0, 6.0, 1.8, 34.0, "each"]],
 	["chase", "run_fwd", 0.25, []],
 	["broadcast", "run_fwd", 0.25, []],
 	["ragdoll", "", 0.0, []],
