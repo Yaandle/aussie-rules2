@@ -31,6 +31,8 @@ const JPG_QUALITY := 0.95
 const OUT_WIDTH := 1920
 const OUT_HEIGHT := 1080
 const MIN_HEIGHT_PX := 28.0
+## Smallest player, in pixels, an annotator would still box (full-frame kinds).
+const ANNOTATE_MIN_PX := 12.0
 ## Frames between placing the lens and saving, so the render has caught up.
 const SETTLE_FRAMES := 3
 ## Inside this ellipse (a bit tighter than the fence, 91.5 x 76.5 m) a player counts as on
@@ -50,7 +52,8 @@ const KITS := [
 	["#6a3fa0", "#f0ece0", "#6a3fa0"],
 ]
 
-## Shot kinds, cycled: [name, group size, distance m (lo, hi), height m (lo, hi), fov, solo?]
+## Shot kinds, cycled: [name, group size, distance m (lo, hi), height m (lo, hi), fov, solo?,
+## annotatable players wanted in frame (lo, hi)]
 const KINDS := [
 	["close_single", 1, Vector2(3.4, 5.5), Vector2(1.1, 1.9), Vector2(40, 55)],
 	["mid_single", 1, Vector2(9.0, 16.0), Vector2(1.4, 3.5), Vector2(45, 60)],
@@ -68,6 +71,13 @@ const KINDS := [
 	## (a lens that looks out toward the boundary, away from the pack).
 	["solo_close", 1, Vector2(3.6, 6.0), Vector2(1.0, 1.8), Vector2(30, 45), true],
 	["solo_mid", 1, Vector2(8.0, 14.0), Vector2(1.3, 3.0), Vector2(28, 40), true],
+	## Full-frame kinds (2026-12-26, for annotating quickly): the players fill the frame and
+	## the number to label is held to a range. The count is every player with any part of
+	## them in frame and at least ANNOTATE_MIN_PX tall, partly cropped ones included, and no
+	## umpire may be in frame. The bearing, distance and subject are searched until it fits.
+	["full_one", 1, Vector2(3.2, 5.0), Vector2(1.0, 1.8), Vector2(38, 50), false, 1, 1],
+	["full_two_three", 2, Vector2(5.0, 9.0), Vector2(1.2, 2.4), Vector2(40, 55), false, 2, 3],
+	["full_four_five", 5, Vector2(9.0, 15.0), Vector2(1.5, 3.5), Vector2(42, 58), false, 4, 5],
 ]
 
 var _args := {}
@@ -226,9 +236,12 @@ func _place_next() -> void:
 	# Stratify the bearing so consecutive shots do not all come from one side.
 	var bearing := fposmod(float(_taken) * 2.4 + _rng.randf_range(-0.6, 0.6), TAU)
 	var solo: bool = kind.size() > 5 and kind[5]
+	var want_lo: int = kind[6] if kind.size() > 7 else 0
+	var want_hi: int = kind[7] if kind.size() > 7 else 0
+	var searched := solo or want_hi > 0
 	var cam_pos := Vector3.ZERO
 	var ok := false
-	for _try in (48 if solo else 14):
+	for _try in (72 if want_hi > 0 else (48 if solo else 14)):
 		var h := _rng.randf_range(height_range.x, height_range.y)
 		cam_pos = Vector3(centre.x + cos(bearing) * dist, h, centre.z + sin(bearing) * dist)
 		var clear := true
@@ -237,21 +250,29 @@ func _place_next() -> void:
 					and p not in group:
 				clear = false
 		if _on_field(cam_pos) and clear:
-			if not solo:
+			if not searched:
 				ok = true
 				break
 			_cam.fov = fov
 			_cam.global_position = cam_pos
 			_cam.look_at(centre, Vector3.UP)
-			var seen := 0
-			for box: Dictionary in _project_players():
-				if float(box["h"]) >= MIN_HEIGHT_PX:
-					seen += 1
-			if seen == 1:
-				ok = true
-				break
-		bearing += 0.5 if solo else 0.7
-		if not solo:
+			if want_hi > 0:
+				var n := _annotatable()
+				if n >= want_lo and n <= want_hi and not _umpire_in_frame():
+					ok = true
+					break
+			else:
+				var seen := 0
+				for box: Dictionary in _project_players():
+					if float(box["h"]) >= MIN_HEIGHT_PX:
+						seen += 1
+				if seen == 1:
+					ok = true
+					break
+		bearing += 0.5 if searched else 0.7
+		if want_hi > 0:
+			dist = clampf(dist * _rng.randf_range(0.85, 1.2), dist_range.x, dist_range.y + spread * 1.2)
+		elif not solo:
 			dist = maxf(dist * 0.9, dist_range.x)
 	if not ok:
 		_next_shot = _clock + 0.5
@@ -259,7 +280,7 @@ func _place_next() -> void:
 	_cam.fov = fov
 	_cam.global_position = cam_pos
 	_cam.look_at(centre, Vector3.UP)
-	_pending = {"kind": kind[0], "solo": solo, "fov": snappedf(fov, 0.1), "group": group, "bearing": bearing,
+	_pending = {"kind": kind[0], "solo": solo, "want_lo": want_lo, "want_hi": want_hi, "fov": snappedf(fov, 0.1), "group": group, "bearing": bearing,
 		"distance": snappedf(cam_pos.distance_to(centre), 0.1), "height": snappedf(cam_pos.y, 0.1)}
 	_settle = SETTLE_FRAMES
 
@@ -280,6 +301,11 @@ func _capture() -> void:
 	if _pending.get("solo", false) and visible_boxes.filter(func(b: Dictionary) -> bool: return float(b["h"]) >= MIN_HEIGHT_PX).size() != 1:
 		_next_shot = _clock           # somebody ran into frame while the lens settled
 		return
+	if int(_pending["want_hi"]) > 0:
+		var n := _annotatable()
+		if n < int(_pending["want_lo"]) or n > int(_pending["want_hi"]) or _umpire_in_frame():
+			_next_shot = _clock        # the count moved while the lens settled
+			return
 	var name := "%s_k%d_%02d_%s" % [_field, _kit, _taken + 1, _pending["kind"]]
 	var path := _out.path_join(name + ".jpg")
 	var image := get_viewport().get_texture().get_image()
@@ -296,7 +322,8 @@ func _capture() -> void:
 	_manifest.append({"file": name + ".jpg", "ground": _field, "home_kit": _kit, "kind": _pending["kind"],
 		"width": image.get_width(), "height": image.get_height(), "fov": _pending["fov"],
 		"camera_distance_m": _pending["distance"], "camera_height_m": _pending["height"],
-		"players_in_frame": heights.size(), "player_heights_px": heights})
+		"players_in_frame": heights.size(), "player_heights_px": heights,
+		"annotatable_players": _annotatable()})
 	print("photo ", path, " players=", heights.size())
 	_taken += 1
 	_kind_index += 1
@@ -322,6 +349,45 @@ func _project_players() -> Array[Dictionary]:
 			continue
 		out.append({"player": p, "h": absf(f2.y - h2.y)})
 	return out
+
+
+## Players an annotator would box: any part of them in frame (a cropped player counts), in
+## front of the lens, at least ANNOTATE_MIN_PX tall. Every player on the pitch, not only the
+## on-field filter's, since a lens near the boundary can see one just outside it.
+func _annotatable() -> int:
+	var n := 0
+	for team in [_game.get("_home_players"), _game.get("_away_players")]:
+		for p: PlayerController in team:
+			if is_instance_valid(p) and _body_in_frame(p.global_position):
+				n += 1
+	return n
+
+
+func _umpire_in_frame() -> bool:
+	for u in _game.find_children("*", "Umpire", true, false):
+		if _body_in_frame((u as Node3D).global_position):
+			return true
+	return false
+
+
+func _body_in_frame(feet: Vector3) -> bool:
+	var head := feet + Vector3(0.0, 1.85, 0.0)
+	if _cam.is_position_behind(feet) and _cam.is_position_behind(head):
+		return false
+	var size := get_viewport().get_visible_rect().size
+	var f2 := _cam.unproject_position(feet)
+	var h2 := _cam.unproject_position(head)
+	if absf(f2.y - h2.y) < ANNOTATE_MIN_PX:
+		return false
+	# Sample the body from feet to head: any sample on screen (and in front) is "in frame".
+	for t in [0.0, 0.25, 0.5, 0.75, 1.0]:
+		var pt := feet.lerp(head, t)
+		if _cam.is_position_behind(pt):
+			continue
+		var q := _cam.unproject_position(pt)
+		if q.x >= 0.0 and q.x <= size.x and q.y >= 0.0 and q.y <= size.y:
+			return true
+	return false
 
 
 func _finish() -> void:

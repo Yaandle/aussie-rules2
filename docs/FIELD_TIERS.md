@@ -245,3 +245,5 @@ AI-v-AI match and saves 1920x1080 JPGs of players: solo, pairs, packs, close, fa
 `--resolution 1920x1080` and the scene as a positional argument. `kit` picks the home guernsey (the away side
 takes the contrasting preset). `manifest.json` in `out` lists the ground, kit, shot kind and how many players
 stand at least 28 px tall in frame. Those counts are the tool's own bone projection, not annotations.
+`only=full_one,full_two_three,full_four_five` takes full-frame shots with a held number of players to annotate
+(1, 2-3 or 4-5, cropped ones counted, no umpire in frame); the manifest's `annotatable_players` is that count.
