@@ -219,6 +219,21 @@ func _check_game_plan() -> void:
 			drifted.append("%s %s is %s in the game" % [key, knobs[key], today[key]])
 	_report("a neutral plan is today's game", drifted.is_empty(), ", ".join(drifted))
 
+	# And on the brain itself: every field a neutral plan writes is one the brain
+	# was born with. lateral_bias is the exception: born 0, set to the HOME
+	# side's Ball Movement dial (today's AWAY side still plays with 0).
+	var born := AIBrain.new()
+	var told := AIBrain.new()
+	CoachGamePlan.apply_knobs(told, knobs)
+	var touched: Array = []
+	for field: String in ["press_intensity", "shot_range", "handball_max", "kick_max",
+			"disposal_w_forward", "disposal_w_open", "lead_runners", "support_pull", "zone_pull",
+			"carrier_pull", "man_on_man"]:
+		if not is_equal_approx(float(told.get(field)), float(born.get(field))):
+			touched.append("%s %s -> %s" % [field, born.get(field), told.get(field)])
+	_report("a neutral plan leaves a brain as it was made", touched.is_empty()
+		and is_equal_approx(told.lateral_bias, float(today["boundary_bias"])), ", ".join(touched))
+
 	var out_of_range: Array = []
 	var table := CoachGamePlan.knob_table()
 	for extreme: float in [0.0, 1.0]:

@@ -75,6 +75,10 @@ static func default_sliders() -> Dictionary:
 ## Sliders are piecewise linear through the default, so today's value can sit
 ## anywhere between the two ends and still be hit exactly.
 static func _knob_of(row: Array, slider: float, middle: float) -> float:
+	# Today's number itself, not a lerp that lands a rounding error away from it:
+	# a match is chaotic enough for that to play out differently.
+	if is_equal_approx(slider, middle):
+		return float(row[1])
 	if slider <= middle:
 		return lerpf(float(row[0]), float(row[1]), 1.0 if middle <= 0.0 else slider / middle)
 	return lerpf(float(row[1]), float(row[2]), (slider - middle) / (1.0 - middle))
@@ -129,6 +133,24 @@ func instruct(player_id: String, key: String, value: Variant) -> void:
 		push_error("CoachGamePlan: no instruction %s" % key)
 		return
 	instructions[player_id] = entry
+
+
+## Sets a brain to play `knobs` (a team_knobs() result). The one place a slider's
+## name meets the AIBrain field it drives, so the dev harness and a future
+## FullGame wiring can't disagree. Per-player instructions are not applied here.
+static func apply_knobs(brain: AIBrain, knobs: Dictionary) -> void:
+	brain.lateral_bias = knobs["boundary_bias"]
+	brain.press_intensity = knobs["press"]
+	brain.shot_range = knobs["shot_range"]
+	brain.handball_max = knobs["handball_max"]
+	brain.kick_max = knobs["kick_max"]
+	brain.disposal_w_forward = knobs["direct_play"]
+	brain.disposal_w_open = knobs["open_weight"]
+	brain.lead_runners = knobs["lead_runners"]
+	brain.support_pull = knobs["support_pull"]
+	brain.zone_pull = knobs["support_pull"]
+	brain.carrier_pull = knobs["support_pull"]
+	brain.man_on_man = knobs["man_on_man"]
 
 
 ## One player's behaviour: his habit, moved by what he is told as far as the
