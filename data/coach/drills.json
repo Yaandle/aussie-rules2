@@ -1,0 +1,102 @@
+{
+	"version": 1,
+	"note": "Coach mode drill catalogue (docs/COACH_MODE_AUDIT.md section 3). intensity: load per minute. injury_per_hour: chance per player before fatigue and load spikes. familiarity: how much the session drills the game plan in. Every number is an unplaytested feel guess.",
+	"drills": [
+		{
+			"id": "aerobic_running",
+			"name": "Aerobic running",
+			"minutes": 45,
+			"intensity": 0.7,
+			"injury_per_hour": 0.003,
+			"targets": {"endurance": 1.0, "acceleration": 0.2}
+		},
+		{
+			"id": "sprint_repeats",
+			"name": "Sprint repeats",
+			"minutes": 30,
+			"intensity": 0.9,
+			"injury_per_hour": 0.006,
+			"targets": {"speed": 1.0, "acceleration": 0.8}
+		},
+		{
+			"id": "jumping",
+			"name": "Jumping and plyometrics",
+			"minutes": 30,
+			"intensity": 0.8,
+			"injury_per_hour": 0.005,
+			"targets": {"jump": 1.0, "agility": 0.5}
+		},
+		{
+			"id": "agility_course",
+			"name": "Agility course",
+			"minutes": 30,
+			"intensity": 0.7,
+			"injury_per_hour": 0.004,
+			"targets": {"agility": 1.0, "acceleration": 0.5}
+		},
+		{
+			"id": "field_kicking",
+			"name": "Field kicking",
+			"minutes": 45,
+			"intensity": 0.4,
+			"injury_per_hour": 0.003,
+			"targets": {"kick_power": 0.8, "kick_accuracy": 0.8}
+		},
+		{
+			"id": "goal_kicking",
+			"name": "Goal kicking",
+			"minutes": 30,
+			"intensity": 0.2,
+			"injury_per_hour": 0.002,
+			"targets": {"kick_accuracy": 1.0}
+		},
+		{
+			"id": "marking_contests",
+			"name": "Marking contests",
+			"minutes": 45,
+			"intensity": 0.7,
+			"injury_per_hour": 0.005,
+			"targets": {"marking": 1.0, "jump": 0.3}
+		},
+		{
+			"id": "tackle_bags",
+			"name": "Tackle bags",
+			"minutes": 30,
+			"intensity": 0.8,
+			"injury_per_hour": 0.006,
+			"targets": {"tackling": 1.0, "strength": 0.4}
+		},
+		{
+			"id": "gym",
+			"name": "Gym",
+			"minutes": 45,
+			"intensity": 0.7,
+			"injury_per_hour": 0.004,
+			"targets": {"strength": 1.0, "jump": 0.2}
+		},
+		{
+			"id": "match_simulation",
+			"name": "Match simulation",
+			"minutes": 60,
+			"intensity": 1.0,
+			"injury_per_hour": 0.01,
+			"familiarity": 0.1,
+			"targets": {
+				"endurance": 0.3,
+				"speed": 0.1,
+				"kick_accuracy": 0.2,
+				"marking": 0.25,
+				"tackling": 0.25
+			}
+		},
+		{
+			"id": "walkthrough",
+			"name": "Game-plan walkthrough",
+			"minutes": 30,
+			"intensity": 0.15,
+			"injury_per_hour": 0.001,
+			"familiarity": 0.15,
+			"targets": {}
+		}
+	]
+}

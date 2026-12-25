@@ -1,0 +1,298 @@
+# Coach mode: research, design and plan (2026-12-25)
+
+A future mode modelled on Ultimate Team and MyLeague: you manage the team, spend a
+limited training week, and set how players behave on the field. **No menu entry,
+no UI, no Career wiring yet.** What exists is the logic and data layer
+(`scripts/coach/`, `data/coach/`) and `scripts/dev/coach_check.gd`.
+
+The way in already exists: Career's retirement screen has a locked "Want to
+start coaching?" button (`docs/CAREER_AUDIT.md`), described as a team-management
+and tactics dashboard like the user's AFL analysis dashboard.
+
+## 1. Research
+
+Confidence: **official** = the publisher's own page, **guide** = a third-party
+guide, **snippet** = seen only as a search result excerpt (page not read).
+
+| Game | Idea | Borrow? | Source |
+|---|---|---|---|
+| FC Ultimate Team | Chemistry: links by club, league, nation; chemistry styles boost 2-3 stats (guides disagree on whether full is 30 or 33) | Later, as **combination familiarity** (players who keep playing together). No card collecting: AR2 has one squad | guide: [fifauteam](https://fifauteam.com/fc-26-chemistry/), [Operation Sports](https://www.operationsports.com/ultimate-team-chemistry-guide-new-rules-tips-for-ea-fc-26), [GamesRadar](https://www.gamesradar.com/games/ea-sports-fc/fc-26-chemistry-styles) |
+| FC (FC IQ) | A player has a **Role** (job) and a **Focus** (how to do it) | Yes: position slot + per-player instruction | snippet: [EA FC IQ deep dive](https://www.ea.com/games/ea-sports-fc/fc-25/news/pitch-notes-fc-25-fc-iq-deep-dive) |
+| FC 26 | A tactic = formation + build-up style + defensive approach with a line height | Yes: named presets over a few sliders | guide: [fifauteam](https://fifauteam.com/fc-26-tactics/), [Operation Sports](https://www.operationsports.com/ea-fc-26-how-to-customize-tactics-and-player-instructions) |
+| FC career | Training trades match sharpness against fitness; auto plans with thresholds | The trade-off yes (growth against fatigue). Sharpness left out for now | guide: [Dexerto](https://dexerto.com/ea-sports-fc/best-training-plans-ea-fc-25-career-mode-sharpness-fitness-2913374) |
+| Football Manager | Every session shows what it improves **and** its injury risk and fatigue; intensity drives both | Yes, this is the drill card | manual: [FM training](https://community.sports-interactive.com/manual/football-manager-2020/training-r565); guide: [FM Scout](https://www.fmscout.com/a-fm18-tips-understanding-injuries.html) |
+| Madden 26 franchise | Weekly strategy loadouts; playsheet boosts apply only while those plays run; hits accumulate as wear and tear with partial weekly recovery; player traits change **decisions, not outcomes** | Carry-over fatigue yes. Traits-shape-decisions is AR2's rule already | official: [EA deep dive](https://www.ea.com/en/games/madden-nfl/madden-nfl-26/news/madden-26-gridiron-notes-franchise-deep-dive) |
+| Madden | Weekly practice earns XP; goals, age and injury drive progression and regression | Regression is an open question (section 8) | guide: [GamesRadar](https://www.gamesradar.com/uk/madden-nfl-25-connected-franchise-tips-guide/6/); snippet: [EA help](https://help.ea.com/articles/madden-nfl/progression-regression-franchise-mode/) |
+| NBA 2K MyNBA | Staff roles (sports medicine cuts fatigue and injury, coaches speed attribute growth); facility points buy better training or recovery | Staff as multipliers, later | official: [2K25](https://nba.2k.com/2k25/courtside-report/mynba/), [2K26](https://nba.2k.com/2k26/courtside-report/mynba/) |
+| NBA 2K | Rotations, game-plan sliders, per-player tendencies | Sliders and tendencies yes. No rotations: AR2 has no bench | unverified (general knowledge; no official page found) |
+| Real AFL | Half a season's load is games, half training; the week is recovery, then skills, main session, captain's run | Yes: a match costs about as much load as a training week | [AFL.com.au](https://www.afl.com.au/news/496045/97-hours-inside-carltons-four-day-break) |
+| Sport science | Acute:chronic workload ratio: a sudden jump in load raises injury risk | As a game rule only. The ratio's science is disputed | [Gabbett 2016](https://pmc.ncbi.nlm.nih.gov/articles/PMC4789704); critics: [Impellizzeri 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7534938), [Lolli](https://bjsm.bmj.com/content/53/15/921) |
+
+No source gave a diminishing-returns curve. Section 3's is our own.
+
+The loop worth copying is the same in all of them: **a fixed week, more good
+things to do than time, each with a visible gain and a visible cost, then a match
+that shows whether it worked.**
+
+## 2. What the stats really drive today
+
+`full_game.gd` `_apply_stats` is the whole list of character stats that reach play:
+
+| Stat | Reaches | Range (default) |
+|---|---|---|
+| speed | `speed_scale` on every gait speed (not on acceleration) | 6.0-11.0 m/s (8.4) |
+| agility | `agility_scale`: turn rate, backpedal turn-out | 0.6-1.5 (1.0) |
+| jump | `jump_scale`: take-off speed by its square root | 0.7-1.5 (1.0) |
+| kick_power | `kick_power_scale` on `KICK_MIN/MAX_SPEED` | 0.7-1.3 (1.0) |
+| kick_accuracy | spread of `KICK_ACCURACY_MAX_SPREAD_DEG` | 0-1 (0.8) |
+| height | rig scale (so hand height in marks) | 165-205 cm |
+| weight (Career) | `body_mass`: tackles and mark contests | |
+
+**There is no strength, marking, tackling, endurance or acceleration stat.** Five of
+the things the user wants drilled have nowhere to go yet. The sim trains them and
+stores them; nothing reads them until the hooks in section 3 are built. Any screen
+must say so or those drills are fake.
+
+## 3. Training design
+
+### The week
+
+One pool of minutes (`CoachTuning.WEEKLY_MINUTES` = 240), held by
+`WeeklyTimeBudget`. An entry is `{id, category, minutes}`; the budget refuses one
+that does not fit. The same drill can be booked twice. The squad trains together;
+each player has one **focus** attribute that gets 1.25x stimulus (the individual
+development plan, without splitting the squad into groups).
+
+### Attributes
+
+Ten, all on Career's 0-9 level scale, held as floats so a week can move one by a
+fraction. Live: speed, agility, jump, kick_power, kick_accuracy. Coach-only until
+hooked: acceleration, endurance, strength, marking, tackling.
+
+### Drill catalogue (`data/coach/drills.json`)
+
+| Drill | Min | Trains (weight) | Load | What it would change in play | Status |
+|---|---|---|---|---|---|
+| Aerobic running | 45 | endurance 1.0, acceleration 0.2 | 0.7 | per-player scale on `STAMINA_SPRINT_DRAIN` and `STAMINA_RECOVERY` | **needs hook** |
+| Sprint repeats | 30 | speed 1.0, acceleration 0.8 | 0.9 | `speed_scale`; new `accel_scale` on `ACCELERATION` | speed **live**, accel needs hook |
+| Jumping and plyometrics | 30 | jump 1.0, agility 0.5 | 0.8 | `jump_scale`, `agility_scale` | **live** |
+| Agility course | 30 | agility 1.0, acceleration 0.5 | 0.7 | `agility_scale`; `accel_scale` | agility **live** |
+| Field kicking | 45 | kick_power 0.8, kick_accuracy 0.8 | 0.4 | `KICK_MIN/MAX_SPEED` via `kick_power_scale`; `KICK_ACCURACY_MAX_SPREAD_DEG` via `kick_accuracy` | **live** |
+| Goal kicking | 30 | kick_accuracy 1.0 | 0.2 | `kick_accuracy` | **live** |
+| Marking contests | 45 | marking 1.0, jump 0.3 | 0.7 | `MarkContest.rating` `tier_bias` (small), or a scale on `MARK_*_REACH_SCALE` | marking needs hook |
+| Tackle bags | 30 | tackling 1.0, strength 0.4 | 0.8 | the mass `TackleBalance.resolve` sees for the tackler | **needs hook** |
+| Gym | 45 | strength 1.0, jump 0.2 | 0.7 | effective mass when **being** tackled and in mark contests (not `body_mass` itself, which moves both ways) | strength needs hook |
+| Match simulation | 60 | a little of most; team familiarity +0.10 | 1.0 | all of the above | mixed |
+| Game-plan walkthrough | 30 | none; familiarity +0.15 | 0.15 | section 4 | design only |
+
+Load is relative intensity; a drill's load units are minutes x intensity.
+
+### Hooks for the five new attributes (not built)
+
+All must stay inside RULES_REFERENCE section 3: an attribute changes what a body
+can do, never a dice roll on a contest. All must be neutral at level 4.5 so
+quick play and existing saves play as now.
+
+- **endurance**: two per-player fields read by `PlayerController._update_stamina`.
+  Stamina only affects muscle tone today, so this drill needs stamina to matter
+  more (slower sprint when empty) before it is worth a player's time.
+- **acceleration**: `accel_scale` beside `speed_scale` where `accel` is chosen.
+- **marking**: a bounded addition to the rating in `_mark_contest_read`.
+- **tackling / strength**: scale the masses passed to `TackleBalance.resolve`.
+
+### How a week is calculated (`CoachTrainingSim`)
+
+Pure and deterministic: same input, same output, drill order irrelevant.
+
+1. Stimulus per attribute = sum of `hours x weight` over the week, x focus bonus.
+2. Gain = `MAX_WEEKLY_GAIN x (1 - e^(-stimulus / STIMULUS_SCALE)) x headroom x
+   fatigue factor x staff multiplier`, never past the cap.
+   - The exponential is the diminishing return **inside** a week: a second hour on
+     one thing is worth less than the first, whichever drills supply it.
+   - Headroom `(9 - level) / 9`, floored at 0.15, is the diminishing return
+     **across** a career.
+3. Fatigue (0-1) carries over: up by training and match load, down by a weekly
+   recovery that endurance improves. Above 0.4 it cuts gains and raises risk.
+4. Injury **risk**, not an injury: each drill's risk per hour x fatigue x a
+   load-spike multiplier (this week's load over a 4-week average, past 1.3). The
+   sim returns the probability; `roll_injury(risk, seed)` exists for tools.
+5. `train_fraction` (0-1) scales a partly fit player's stimulus, load and risk; 0
+   is rested.
+
+First numbers, all **unplaytested feel guesses** (`coach_tuning.gd`). `coach_check`
+prints a season table so they can be judged; section 6 has the current one.
+
+### Injuries and the shared week
+
+Career is getting injuries, health % and a recovery budget in another change. This
+code depends on none of it. To join them later:
+
+- One pool: book recovery items into the same `WeeklyTimeBudget` with category
+  `"recovery"` (or set `total_minutes` to the shared total). The budget already
+  counts every category.
+- One injury system: Career's should be the only one that rolls. It adds the
+  sim's `injury_risk` to its match risk.
+- Health % maps to `train_fraction`; "out injured" is `train_fraction` 0.
+- An ice bath or massage becomes extra `recovery` in the sim's context.
+
+## 4. Tactics, positioning and tendencies
+
+### Three layers
+
+1. **Game plan** (team): eight sliders, 0-1, `CoachGamePlan`.
+2. **Instruction** (per player, the coach's order): depth and width offsets,
+   roam, lead priority, shoot, press, a tag target.
+3. **Tendency** (per player, his habit): the same 0-1 behaviour keys without
+   the positional ones.
+
+Familiarity (0-1) is how well the plan is drilled:
+
+- team value = lerp(today's default, plan value, familiarity)
+- player value = tendency + (instruction - 0.5) x familiarity
+
+So a player's neutral is 0.5, each team slider's neutral is its own default (the
+middle column below), **a neutral plan is exactly today's game** (the check
+asserts it against `Tuning` and `Settings`), and a new plan has to be trained in.
+`apply_plan_change` drops familiarity in proportion to how far the plan moved.
+
+### Team sliders
+
+| Slider | At 0 / default / 1 | Knob | Today it is |
+|---|---|---|---|
+| `boundary_bias` | 0 / 0.40 / 1 | `AIBrain.lateral_bias` | per brain, set from `Settings` |
+| `press` | 0.65 / 1.0 / 1.3 | `AIBrain.press_intensity` | per brain |
+| `shot_range` | 35 / 45 / 55 m | `AI_KICK_RANGE` | global const |
+| `handball_max` | 17 / 18 / 26 m | `AI_HANDBALL_MAX` (never under `AI_KICK_MIN`) | global const |
+| `kick_max` | 35 / 50 / 55 m | `AI_KICK_MAX` | global const |
+| `direct_play` | 0.35 / 0.50 / 0.65 | `AI_DISPOSAL_W_FORWARD`; open = 0.85 - it | global const |
+| `lead_runners` | 1 / 2 / 4 | `AI_LEAD_RUNNERS` | global const |
+| `support_pull` | 0.20 / 0.35 / 0.55 | `AIBrain.flow_zone_pull`, `flow_carrier_pull`, `AI_SUPPORT_PULL` | static / const |
+
+Plus one switch, `man_on_man` (`AIBrain.flow_matchups`, static, off today because
+it costs pass retention: see the `AI_FLOW_MATCHUPS` note in `tuning.gd`).
+
+### What wiring needs (not done, on purpose)
+
+- `AIBrain` gets per-brain fields for the global and static rows, defaulting to
+  the constants. Until then two teams cannot have different plans.
+- `full_game.gd` `_configure_ai_brain` sets them from the plan. It already does
+  this for bias, press and difficulty, so it is the one place. Career difficulty
+  should multiply the plan's press, not replace it.
+- `_kickoff_slot` adds the instruction's depth and width offsets to
+  `home_position`.
+- Player values: `shoot` adds up to +/-8 m of shot range, `roam` scales
+  `support_pull`, `lead_priority` biases `_is_lead_runner`, `press` scales that
+  brain's `press_intensity`, `tag_target` replaces `MIRROR_SLOT` for one man.
+
+Judge every knob the way `docs/LESSONS.md` says: box score over 12+ seeds (kicks,
+tackles per kick, goals, marks per disposal, `ai_flow_check` retention). A slider
+whose ends give the same box score should be cut.
+
+### What real AFL adds later
+
+`docs/REAL_AFL_REFERENCE.md`: matchups with taggers, a stoppage ring, a second and
+third player to the fall, outside handball runners, rebound chains, intercept
+defenders, forward-half press. Each is a candidate slider or role **once the
+behaviour exists** in `AIBrain`; a slider for a behaviour that does not exist
+does nothing.
+
+## 5. Staff and roster (later)
+
+- **Staff**: a skills, strength, fitness coach and a physio. Each is a `gain_mult`
+  per attribute, a `risk_mult` or a `recovery_mult` in the sim's context, which
+  already takes all three. Hire with a season budget; no card packs.
+- **Roster**: AR2 has 18 and no bench, so there is no depth chart or rotation.
+  Resting a player means he trains less, not that he sits out. A bench (22) is its
+  own piece of work in the match code and comes before trades or a draft.
+- **Chemistry**: minutes played together could raise familiarity faster for a
+  line (backs, mids, forwards).
+
+## 6. What is built, and the numbers
+
+| File | What |
+|---|---|
+| `scripts/coach/coach_tuning.gd` | every constant |
+| `scripts/coach/coach_drill_library.gd` | loads and validates `drills.json` |
+| `scripts/coach/weekly_time_budget.gd` | the minute pool |
+| `scripts/coach/coach_player.gd` | levels, fatigue, chronic load, focus, tendencies |
+| `scripts/coach/coach_game_plan.gd` | sliders, instructions, familiarity, knobs, policy vector, presets (`game_plans.json`) |
+| `scripts/coach/coach_training_sim.gd` | the week |
+
+All plain `RefCounted` with `to_dict` / `from_dict`. Nothing autoloads, saves a
+file or is referenced by the game.
+
+One average player (every attribute 4), 12 weeks with a match a week, levels
+gained. "Injuries" is the expected number across 18 players, from training only.
+
+| Week filled with | Min | Speed | Agility | Jump | Kick power | Kick acc. | Accel. | Endur. | Strength | Marking | Tackling | Fatigue at end | Injuries |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| nothing | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0 |
+| skills | 225 | 0 | 1.06 | 0.57 | 1.74 | 1.97 | 0.62 | 0 | 0 | 1.37 | 0 | 0.00 | 2.5 |
+| balanced | 240 | 0.97 | 0 | 0.79 | 1.10 | 1.10 | 1.04 | 1.26 | 1.43 | 1.26 | 0.97 | 0.51 | 4.6 |
+| flogged | 240 | 0.72 | 0.37 | 0.82 | 0 | 0.30 | 0.68 | 1.01 | 0.30 | 0.99 | 0.84 | 1.00 | 11.1 |
+
+Skills work is safe and grows the kicking; a hard week every week ends spent,
+gains less than the balanced one and hurts more than twice as many.
+
+## 7. Dashboard and the learning pass
+
+**Dashboard.** `MatchRecorder` already writes `ar-afl-match` v1 JSON (positions at
+10 Hz; possession, disposal, tackle, score and stoppage events) and the AR
+Analytics dashboard imports it: disposals, metres gained, contested possessions
+and marks, tackles, score involvements, distance and speed, heatmaps. The newest
+copy is the user's claude.ai artifact (21 December 2026); `F:\dev\afl_dashboard.html`
+is an older mockup with demo data, and neither is in this repo. Its ANALYTICS and
+INSIGHTS pages are empty, and are the natural place for a coach report:
+
+- what the last match says to train (lost contested marks: marking; late-quarter
+  speed drop: running);
+- whether the plan was followed (handballs per kick against `handball_max`,
+  boundary share against `boundary_bias`);
+- the plan sliders themselves, exported as JSON the game reads back.
+
+Note its players are ids by guernsey (`home_14`), not Career roster ids; a season
+view needs the mapping.
+
+**DQL** (`docs/ML_AI_AUDIT.md` section 10). `CoachGamePlan.to_vector()` is nine
+floats in 0-1 in a fixed order (`PARAM_NAMES`); `from_vector()` reads it back.
+
+- Level 1, the coach: pick a preset or nudge one slider per quarter. Observation =
+  score margin, quarter, box-score ratios, average fatigue. Reward = margin change.
+  Small action space, so a bandit or tabular learner should be tried before DQL.
+- Level 2, the player: the tendencies are the bounded input a learned off-ball
+  policy would be conditioned on or would tune.
+- Unchanged rule: a policy chooses what a player **tries**, never whether it
+  succeeds.
+
+## 8. Questions for the user
+
+1. **Who is coached?** A separate Coach save with its own squad, or a Career squad
+   after retiring? (The locked button suggests the second.)
+2. **Do you play the matches, or watch or simulate them?** Watching makes tactics
+   the game; playing makes training matter more.
+3. **Should training replace Career's upgrade points?** A 12-round season gives
+   60 upgrades on Easy (24 on Hard), one level each. A balanced training week
+   gives an 18-man squad about 70 levels of the five live attributes over 12
+   weeks (table above), so running both roughly doubles growth on Easy.
+4. **Should untrained attributes slide, and players age?** Not built. Neither
+   exists in the roster today.
+5. **Which hooks first?** Recommended: endurance, then marking. Both change what
+   you see on the field most.
+6. **Ultimate Team collecting (cards, packs, a market)?** Recommended no: the
+   roster is generated, and it would be most of the work of the mode.
+
+## 9. Phased plan
+
+| Phase | What | Needs |
+|---|---|---|
+| 0 (done) | Data, budget, plan, training sim, headless check | |
+| 1 | Per-brain AI fields for the plan sliders; a dev-only A/B harness (two plans, 12 seeds, box score); cut sliders that do nothing | changes AI code, defaults unchanged |
+| 2 | Hooks for acceleration, endurance, marking, tackling, strength; a level ladder check per attribute | Q5; a playtest each |
+| 3 | Coach save and season loop: week plan screen, apply results, recovery and injury joined with Career | Q1, Q3; Career's injury work merged |
+| 4 | Tactics screen with the formation board, player instructions, tag | phase 1 |
+| 5 | Dashboard coach report and plan import | phase 3 |
+| 6 | Learned coach (bandit, then DQL if it earns it) | phases 1 and 3 |
+| 7 | Staff, bench, chemistry | |
+
+Phase 1 comes first because it is the proof that tactics change a match. If the
+sliders do not move the box score, the mode is a spreadsheet.

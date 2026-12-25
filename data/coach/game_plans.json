@@ -1,0 +1,27 @@
+{
+	"version": 1,
+	"note": "Coach mode preset game plans (docs/COACH_MODE_AUDIT.md section 4). Sliders are 0..1; one left out stays at today's behaviour. Every number is an unplaytested feel guess, and none has been tried in a match.",
+	"plans": [
+		{"id": "balanced", "name": "Balanced", "sliders": {}},
+		{
+			"id": "corridor_attack",
+			"name": "Corridor attack",
+			"sliders": {"boundary_bias": 0.05, "direct_play": 0.8, "shot_range": 0.65, "lead_runners": 0.65, "handball_max": 0.35}
+		},
+		{
+			"id": "boundary_control",
+			"name": "Boundary control",
+			"sliders": {"boundary_bias": 0.85, "direct_play": 0.25, "kick_max": 0.4, "support_pull": 0.7, "shot_range": 0.35}
+		},
+		{
+			"id": "forward_press",
+			"name": "Forward press",
+			"sliders": {"press": 0.9, "support_pull": 0.8, "man_on_man": 1.0}
+		},
+		{
+			"id": "kick_long",
+			"name": "Kick long",
+			"sliders": {"kick_max": 1.0, "direct_play": 0.75, "handball_max": 0.0, "support_pull": 0.2, "lead_runners": 0.1}
+		}
+	]
+}

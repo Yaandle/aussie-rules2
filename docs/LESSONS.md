@@ -128,6 +128,10 @@ change should fit them.
   tackle against a carrier, and Smother against a kicker already in stance.
   Slide tackle is a hold (E / B). Bump is a hold of LB plus a right-stick
   flick.
+- **Coach mode is data only so far** (`scripts/coach/`, `docs/COACH_MODE_AUDIT.md`).
+  No match reads it. Only speed, agility, jump, kick power and accuracy, height
+  and weight reach play, so five drilled attributes do nothing until hooked; a
+  neutral game plan must stay exactly today's AI (`coach_check`).
 
 ## Physics and engine gotchas
 
