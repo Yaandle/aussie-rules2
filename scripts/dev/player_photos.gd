@@ -90,6 +90,11 @@ const KINDS := [
 	["bcast_one", 1, Vector2(28.0, 45.0), Vector2(13.0, 22.0), Vector2(20, 30), false, 1, 1, true],
 	["bcast_two_three", 2, Vector2(30.0, 50.0), Vector2(14.0, 24.0), Vector2(22, 32), false, 2, 3, true],
 	["bcast_four_five", 5, Vector2(36.0, 58.0), Vector2(15.0, 26.0), Vector2(26, 38), false, 4, 5, true],
+	## Broadcast-and-crop (2026-12-26): the same high south lens with no count search, then the
+	## frame is cropped to a 16:9 window holding exactly N whole players (N cycles 1-5): see
+	## _capture_crop(). Quick, because any busy frame has a window that fits, and the crop keeps
+	## the broadcast angle. The crop is native pixels (960-1344 wide), never upscaled.
+	["bcrop", 6, Vector2(30.0, 50.0), Vector2(13.0, 22.0), Vector2(24, 34), false, 0, 0, true],
 ]
 
 var _args := {}
@@ -309,6 +314,9 @@ func _place_next() -> void:
 
 func _capture() -> void:
 	_settle = -1
+	if _pending["kind"] == "bcrop":
+		_capture_crop()
+		return
 	var group: Array = _pending["group"]
 	var visible_boxes := _project_players()
 	var subject_in_frame := false
@@ -371,6 +379,89 @@ func _project_players() -> Array[Dictionary]:
 			continue
 		out.append({"player": p, "h": absf(f2.y - h2.y)})
 	return out
+
+
+## Crop mode. Boxes every person in frame (players, and umpires so none sneak in), then looks
+## for a 16:9 window, 960-1344 px wide, that holds exactly `target` whole players, with every
+## other person entirely outside it (an 8 px margin either way, so nobody is cut by an edge).
+func _capture_crop() -> void:
+	var image := get_viewport().get_texture().get_image()
+	if image.get_width() != OUT_WIDTH or image.get_height() != OUT_HEIGHT:
+		image.resize(OUT_WIDTH, OUT_HEIGHT, Image.INTERPOLATE_LANCZOS)
+	var vsize := get_viewport().get_visible_rect().size
+	var sx := float(OUT_WIDTH) / vsize.x
+	var sy := float(OUT_HEIGHT) / vsize.y
+	var people: Array[Dictionary] = []
+	for team in [_game.get("_home_players"), _game.get("_away_players")]:
+		for p: PlayerController in team:
+			if is_instance_valid(p):
+				_add_person(people, p.global_position, false, sx, sy)
+	for u in _game.find_children("*", "Umpire", true, false):
+		_add_person(people, (u as Node3D).global_position, true, sx, sy)
+	var target: int = [1, 4, 2, 5, 3, 4, 1, 2, 5][(_kit + _taken) % 9]
+	var found := false
+	var crop := Rect2i()
+	var inside := 0
+	var anchors: Array[Dictionary] = people.filter(func(q: Dictionary) -> bool: return not q["umpire"])
+	for _try in 160:
+		if anchors.is_empty():
+			break
+		var anchor: Dictionary = anchors[_rng.randi_range(0, anchors.size() - 1)]
+		var w: int = [960, 1152, 1344][_rng.randi_range(0, 2)]
+		var h: int = w * 9 / 16
+		var ac: Vector2 = (anchor["rect"] as Rect2).get_center()
+		var x0 := clampi(int(ac.x - w * _rng.randf_range(0.2, 0.8)), 0, OUT_WIDTH - w)
+		var y0 := clampi(int(ac.y - h * _rng.randf_range(0.2, 0.8)), 0, OUT_HEIGHT - h)
+		var win := Rect2(x0, y0, w, h)
+		var n := 0
+		var clean := true
+		for q: Dictionary in people:
+			var r: Rect2 = q["rect"]
+			if win.grow(-8.0).encloses(r):
+				if q["umpire"]:
+					clean = false
+				else:
+					n += 1
+			elif win.grow(8.0).intersects(r):
+				clean = false
+		if clean and n == target:
+			found = true
+			crop = Rect2i(x0, y0, w, h)
+			inside = n
+			break
+	if not found:
+		print("crop miss: people=", people.size(), " target=", target, " anchors=", anchors.size())
+		_next_shot = _clock
+		return
+	var name := "%s_k%d_%02d_bcrop_%dp" % [_field, _kit, _taken + 1, inside]
+	var path := _out.path_join(name + ".jpg")
+	var cropped := image.get_region(crop)
+	cropped.save_jpg(path, JPG_QUALITY)
+	_manifest.append({"file": name + ".jpg", "ground": _field, "home_kit": _kit, "kind": "bcrop",
+		"width": cropped.get_width(), "height": cropped.get_height(), "fov": _pending["fov"],
+		"camera_distance_m": _pending["distance"], "camera_height_m": _pending["height"],
+		"annotatable_players": inside, "crop_of_1920x1080": [crop.position.x, crop.position.y]})
+	print("photo ", path, " players=", inside)
+	_taken += 1
+	_kind_index += 1
+	_next_shot = _clock + _interval
+
+
+## Adds one person's screen rectangle (in 1920x1080 pixels) when they are wholly in frame.
+func _add_person(into: Array[Dictionary], feet: Vector3, umpire: bool, sx: float, sy: float) -> void:
+	var head := feet + Vector3(0.0, 1.85, 0.0)
+	if _cam.is_position_behind(feet) or _cam.is_position_behind(head):
+		return
+	var f2 := _cam.unproject_position(feet)
+	var h2 := _cam.unproject_position(head)
+	var height := absf(f2.y - h2.y)
+	if height < ANNOTATE_MIN_PX:
+		return
+	var rect := Rect2((f2.x - 0.34 * height) * sx, (minf(f2.y, h2.y) - 0.07 * height) * sy,
+		0.68 * height * sx, 1.14 * height * sy)
+	if not Rect2(0, 0, OUT_WIDTH, OUT_HEIGHT).intersects(rect):
+		return
+	into.append({"rect": rect, "umpire": umpire})
 
 
 ## Players an annotator would box: any part of them in frame (a cropped player counts), in

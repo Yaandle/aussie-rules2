@@ -247,3 +247,4 @@ takes the contrasting preset). `manifest.json` in `out` lists the ground, kit, s
 stand at least 28 px tall in frame. Those counts are the tool's own bone projection, not annotations.
 `only=full_one,full_two_three,full_four_five` takes full-frame shots with a held number of players to annotate
 (1, 2-3 or 4-5, cropped ones counted, no umpire in frame); the manifest's `annotatable_players` is that count.
+`only=bcrop` shoots the high south broadcast lens, then crops the frame to a 16:9 window (960-1344 px wide, native pixels) holding exactly 1-5 whole players and no umpire; `annotatable_players` is that count.
