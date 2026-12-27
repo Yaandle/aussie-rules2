@@ -1715,8 +1715,18 @@ const STANDING_RAGDOLL_TRACKS := true
 # Stamina (2026-11-09): how fresh a player's body is, 0-1. It drains while
 # running faster than JOG_SPEED (all of SPRINT_DRAIN per second at a full
 # sprint, less in between), comes back below it (RECOVERY per second
-# standing, less while moving), and each knock takes CONTACT_COST × b. It
-# sets body tone only, never an outcome: contact reactions are
+# standing, less while moving), and each knock takes CONTACT_COST × b.
+#
+# It limits sprinting (2026-12-27, the user's call): a player who empties the
+# tank is out of puff and can only jog until WINDED_CLEAR is back. And the
+# tank shrinks as the match goes on: every full tank of sprinting takes
+# FATIGUE_SHARE off the most he can hold (never under CAP_FLOOR), a break
+# gives BREAK_RECOVERY of it back, so late on he sprints for less. The share
+# is for a match of MATCH_REFERENCE seconds and scales for longer quarters.
+# The endurance attribute (0..9, neutral at CoachTuning.DEFAULT_LEVEL)
+# stretches the tank by ENDURANCE_STEP a level.
+#
+# It also sets body tone, never who wins a contest: contact reactions are
 # looser (tone × lerp(TONE_FLOOR, 1, stamina)) and every whole-body ragdoll's
 # muscles weaker (strength × lerp(STRENGTH_FLOOR, 1, stamina)), so a tired
 # player who's held up rocks further and a tired player who's tackled goes
@@ -1724,8 +1734,19 @@ const STANDING_RAGDOLL_TRACKS := true
 # it (RULES_REFERENCE.md §3's contests are unchanged); feeding it into
 # TackleBalance is a gameplay call left for a playtest. Unplaytested feel
 # guesses: 40 s of flat-out sprinting empties a full tank.
-const STAMINA_SPRINT_DRAIN := 0.025         # per s at SPRINT_SPEED
+const STAMINA_SPRINT_DRAIN := 0.05          # per s at SPRINT_SPEED: 20 s flat out
 const STAMINA_RECOVERY := 0.05              # per s standing still
+const STAMINA_JOG_RECOVERY := 0.35          # share of RECOVERY still got at a jog
+const STAMINA_WINDED_CLEAR := 0.25
+const STAMINA_FATIGUE_SHARE := 0.1
+const STAMINA_CAP_FLOOR := 0.45
+const STAMINA_BREAK_RECOVERY := 0.05
+const STAMINA_MATCH_REFERENCE := 480.0      # s, four 2-minute quarters
+const STAMINA_ENDURANCE_STEP := 0.08
+# What a level of the marking attribute adds inside MarkContest's sigmoid,
+# where perfect timing is worth 4.0: it settles close contests and never
+# beats being in the wrong place. Unplaytested feel guess.
+const MARKING_CONTEST_STEP := 0.2
 const STAMINA_CONTACT_COST := 0.04          # × b, per knock
 const STAMINA_TONE_FLOOR := 0.55
 const STAMINA_STRENGTH_FLOOR := 0.85
@@ -3041,6 +3062,19 @@ const AI_LEAD_RECHECK := 0.4           # s
 # The team Edit press dial and the Career difficulty still scale the press delay
 # and, with matchups, the gap (press_intensity).
 const AI_OFFBALL_FLOW := true
+# EFFORT RUNS (2026-12-27, the user: the AI should sprint more). Off the ball it
+# walked or jogged to its spot however far off it was, and sprinted 3% of a
+# match. Now, in live play, a player more than AI_EFFORT_NEAR from where he
+# should be picks up the pace, flat out by AI_EFFORT_FAR: the run back after a
+# turnover and the push up behind a long kick. It fades out as his stamina
+# falls from AI_EFFORT_FRESH to AI_EFFORT_SPENT, so a tired man saves what he
+# has for the ball. Stoppages and the walk back after a goal are unchanged.
+# Unplaytested feel guesses; stamina_check `-- --match` measures them.
+const AI_EFFORT_RUNS := true
+const AI_EFFORT_NEAR := 6.0            # m
+const AI_EFFORT_FAR := 16.0            # m
+const AI_EFFORT_SPENT := 0.3           # stamina
+const AI_EFFORT_FRESH := 0.55
 const AI_FLOW_MATCHUPS := false        # the SHADOWS HIS MAN bullet above; see the note on it
 const AI_FLOW_MARK_GAP := 3.5          # m: goal side of the man
 const AI_FLOW_MAN_RANGE := 45.0        # m: the man must be this near the ball to be shadowed

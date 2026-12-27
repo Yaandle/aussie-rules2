@@ -306,3 +306,10 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] Edit Player > PLAYER tab: HEALTH shows a bar (and INJURED with an injury) and RECOVERY under it (hours left). Enter or a click opens the Recovery card: ice bath 1 h, massage 2 h, physio 3 h, injection 2 h, surgery 6 h; spending hours greys out what you can no longer afford; a repeat gives half.
 - [ ] Play hurt: with a minor or moderate injury take the injection, play the round. Pass = you play at the capped health, and after full time the injury is a game longer and health drops. Surgery on a major injury takes the whole week and the pregame button becomes SIT THIS ROUND OUT (INJURED): the round is simulated and you get no stats for it.
 - [ ] A worn body plays slower (below 70% health, up to 20% off speed, jump, agility, kick power and accuracy at 0%). Does it feel fair at 40-50%, or does it need to be softer?
+
+## Stamina and marking (2026-12-27; Tuning "Stamina")
+- [ ] Sprint without letting go: the bar at the bottom of the screen empties in about 20 s, turns red, says OUT OF PUFF and you can only jog. Standing brings sprint back in a few seconds, jogging takes longer. Fail = it feels too short or too forgiving.
+- [ ] By the last quarter the right end of the bar is striped (lost for the match) and you run dry sooner than in the first. A quarter break gives a little back.
+- [ ] AI off the ball now sprints when well out of position (after a turnover, behind a long kick). Pass = it reads as hard running back and forward. Fail = twitchy stop-start bursts, everyone charging at once, or still too much strolling.
+- [ ] The AI still never runs out of stamina while you can. Does late-game chasing feel fair, or should you drain more slowly?
+- [ ] The bar is readable over the grass, stays clear of the scoreboard and the set-shot chip, and hides under the pause menu.

@@ -87,18 +87,26 @@ hooked: acceleration, endurance, strength, marking, tackling.
 
 Load is relative intensity; a drill's load units are minutes x intensity.
 
-### Hooks for the five new attributes (not built)
+### Hooks for the five new attributes (two built)
 
 All must stay inside RULES_REFERENCE section 3: an attribute changes what a body
-can do, never a dice roll on a contest. All must be neutral at level 4.5 so
-quick play and existing saves play as now.
+can do, never a dice roll on a contest. All are neutral at level 4 so quick play
+and existing saves play as now.
 
-- **endurance**: two per-player fields read by `PlayerController._update_stamina`.
-  Stamina only affects muscle tone today, so this drill needs stamina to matter
-  more (slower sprint when empty) before it is worth a player's time.
+- **endurance** (built 2026-12-27): stretches the stamina tank 8% a level. For it
+  to matter, stamina now limits sprinting for every player: see "Stamina" in
+  `tuning.gd`. `stamina_check` covers it. **The attribute still does little for
+  AI players:** even with effort runs (`AI_EFFORT_RUNS`, median 9% of live play
+  spent sprinting) none of them runs dry, so in a simulated match endurance
+  barely counts.
+- **marking** (built 2026-12-27): 0.2 a level inside `MarkContest`'s sigmoid, so
+  it settles close contests only.
 - **acceleration**: `accel_scale` beside `speed_scale` where `accel` is chosen.
-- **marking**: a bounded addition to the rating in `_mark_contest_read`.
 - **tackling / strength**: scale the masses passed to `TackleBalance.resolve`.
+
+A match reads `endurance` and `marking` from the roster entry as levels. No
+roster writes them yet, so every player is still level 4 until the Coach save (or
+Career) does.
 
 ### How a week is calculated (`CoachTrainingSim`)
 
@@ -157,25 +165,65 @@ asserts it against `Tuning` and `Settings`), and a new plan has to be trained in
 
 ### Team sliders
 
-| Slider | At 0 / default / 1 | Knob | Today it is |
+| Slider | At 0 / default / 1 | Knob (an `AIBrain` field since phase 1) | Constant behind the default |
 |---|---|---|---|
-| `boundary_bias` | 0 / 0.40 / 1 | `AIBrain.lateral_bias` | per brain, set from `Settings` |
-| `press` | 0.65 / 1.0 / 1.3 | `AIBrain.press_intensity` | per brain |
-| `shot_range` | 35 / 45 / 55 m | `AI_KICK_RANGE` | global const |
-| `handball_max` | 17 / 18 / 26 m | `AI_HANDBALL_MAX` (never under `AI_KICK_MIN`) | global const |
-| `kick_max` | 35 / 50 / 55 m | `AI_KICK_MAX` | global const |
-| `direct_play` | 0.35 / 0.50 / 0.65 | `AI_DISPOSAL_W_FORWARD`; open = 0.85 - it | global const |
-| `lead_runners` | 1 / 2 / 4 | `AI_LEAD_RUNNERS` | global const |
-| `support_pull` | 0.20 / 0.35 / 0.55 | `AIBrain.flow_zone_pull`, `flow_carrier_pull`, `AI_SUPPORT_PULL` | static / const |
+| `boundary_bias` | 0 / 0.40 / 1 | `lateral_bias` | `Settings` ball movement |
+| `press` | 0.65 / 1.0 / 1.3 | `press_intensity` | `Settings` pressure |
+| `shot_range` | 35 / 45 / 55 m | `shot_range` | `AI_KICK_RANGE` |
+| `handball_max` | 17 / 18 / 26 m | `handball_max` (never under `AI_KICK_MIN`) | `AI_HANDBALL_MAX` |
+| `kick_max` | 35 / 50 / 55 m | `kick_max` | `AI_KICK_MAX` |
+| `direct_play` | 0.35 / 0.50 / 0.65 | `disposal_w_forward`; `disposal_w_open` = 0.85 - it | `AI_DISPOSAL_W_*` |
+| `lead_runners` | 1 / 2 / 4 | `lead_runners` | `AI_LEAD_RUNNERS` |
+| `support_pull` | 0.20 / 0.35 / 0.55 | `zone_pull`, `carrier_pull`, `support_pull` | `AI_FLOW_*_PULL`, `AI_SUPPORT_PULL` |
 
-Plus one switch, `man_on_man` (`AIBrain.flow_matchups`, static, off today because
-it costs pass retention: see the `AI_FLOW_MATCHUPS` note in `tuning.gd`).
+Plus one switch, `man_on_man` (the field of that name, off by default because it
+was measured to cost pass retention: see the `AI_FLOW_MATCHUPS` note in
+`tuning.gd`).
+
+### Do they change a match? (measured 2026-12-25)
+
+`scripts/dev/plan_ab.py sweep`: 128 all-AI matches of 150 s with identical
+squads, both sides drawing every slider at random (0, today, 1), 256 sides. Each
+effect is a slider level against today's value, averaged over whatever the other
+sliders drew. Only differences of 3 standard errors or more are counted; with
+about 300 comparisons, the 2 to 3 ones are mostly luck. A side averaged about 10
+kicks, 7 marks, 3.6 tackles and 3 points.
+
+| Slider | Box score | Behaviour | Verdict |
+|---|---|---|---|
+| `press` | at 0: tackles -1.2 (about 30% fewer), margin -3.1 points. At 1: nothing | marking up at 1, through `man_on_man`'s gap | keep; the top half does little |
+| `support_pull` | at 0: opponent marks +1.5. At 1: handballs +2.0 (about 40% more) | 5 m further from the ball at 0, 8 m nearer at 1 | **keep** |
+| `man_on_man` | tackles +0.7, opponent marks -1.1, opponent retention -9 points | marked men +14 points, presser 0.3 m closer | **keep**: the strongest defensive switch |
+| `kick_max` | at 0: handballs +2.4, handball share +11 points. At 1: nothing | at 0: kicks 5 m shorter, 4 m less ground a pass | keep the low end |
+| `direct_play` | nothing certain (score +1.2 at 1 is 1.9 errors) | 2.8 m more ground a pass at 1 | keep, test longer |
+| `lead_runners` | nothing | 0.8 fewer or 1.3 more runners, exactly | a look, not a lever |
+| `boundary_bias` | nothing | play 5 points narrower or 11 wider | a look, not a lever |
+| `shot_range` | nothing | nothing certain (shots 4.5 m closer at 0, 1.6 errors) | **unproven**: under one shot a side a match |
+| `handball_max` | nothing | nothing certain | **cut** |
+
+So: cut `handball_max` (its whole range is 17 to 26 m and almost no decision
+falls in it). Do not cut `shot_range` on this: there are too few shots in 150 s
+to see it, and it needs full-length matches. Nothing is removed in code yet; the
+slider list is the policy vector's order, so remove before any policy is trained
+on it.
+
+`man_on_man` was left off in December for costing retention. Here it mostly costs
+the **opponent's** retention, which is what a defence is for. Worth a playtest
+with it on.
+
+Not run: each named preset against a neutral side (`plan_ab.py preset`; stopped
+to save time). The presets are still untested.
+
+**Wiring note:** today's AWAY side plays `lateral_bias` 0, straight down the
+corridor, while HOME defaults to 0.40. A neutral plan on both sides would change
+how the opposition moves the ball.
 
 ### What wiring needs (not done, on purpose)
 
-- `AIBrain` gets per-brain fields for the global and static rows, defaulting to
-  the constants. Until then two teams cannot have different plans.
-- `full_game.gd` `_configure_ai_brain` sets them from the plan. It already does
+- Done in phase 1: `AIBrain` has a field per knob, defaulting to the old
+  constant (four seeds of `ai_flow_check` replayed line for line), and
+  `CoachGamePlan.apply_knobs` sets them.
+- `full_game.gd` `_configure_ai_brain` calls it with the plan. It already does
   this for bias, press and difficulty, so it is the one place. Career difficulty
   should multiply the plan's press, not replace it.
 - `_kickoff_slot` adds the instruction's depth and width offsets to
@@ -186,7 +234,7 @@ it costs pass retention: see the `AI_FLOW_MATCHUPS` note in `tuning.gd`).
 
 Judge every knob the way `docs/LESSONS.md` says: box score over 12+ seeds (kicks,
 tackles per kick, goals, marks per disposal, `ai_flow_check` retention). A slider
-whose ends give the same box score should be cut.
+whose ends give the same box score and the same behaviour should be cut.
 
 ### What real AFL adds later
 
@@ -217,6 +265,7 @@ does nothing.
 | `scripts/coach/coach_player.gd` | levels, fatigue, chronic load, focus, tendencies |
 | `scripts/coach/coach_game_plan.gd` | sliders, instructions, familiarity, knobs, policy vector, presets (`game_plans.json`) |
 | `scripts/coach/coach_training_sim.gd` | the week |
+| `scripts/dev/plan_ab.gd`, `plan_ab.py` | matches with a game plan a side, and the sums (section 4) |
 
 All plain `RefCounted` with `to_dict` / `from_dict`. Nothing autoloads, saves a
 file or is referenced by the game.
@@ -264,35 +313,38 @@ floats in 0-1 in a fixed order (`PARAM_NAMES`); `from_vector()` reads it back.
 - Unchanged rule: a policy chooses what a player **tries**, never whether it
   succeeds.
 
-## 8. Questions for the user
+## 8. Decisions
 
-1. **Who is coached?** A separate Coach save with its own squad, or a Career squad
-   after retiring? (The locked button suggests the second.)
-2. **Do you play the matches, or watch or simulate them?** Watching makes tactics
-   the game; playing makes training matter more.
-3. **Should training replace Career's upgrade points?** A 12-round season gives
-   60 upgrades on Easy (24 on Hard), one level each. A balanced training week
-   gives an 18-man squad about 70 levels of the five live attributes over 12
-   weeks (table above), so running both roughly doubles growth on Easy.
-4. **Should untrained attributes slide, and players age?** Not built. Neither
-   exists in the roster today.
-5. **Which hooks first?** Recommended: endurance, then marking. Both change what
-   you see on the field most.
-6. **Ultimate Team collecting (cards, packs, a market)?** Recommended no: the
-   roster is generated, and it would be most of the work of the mode.
+Answered by the user 2026-12-27:
+
+1. **Who is coached?** Still open: a separate Coach save with its own squad, or a
+   Career squad after retiring? (The locked button suggests the second.)
+2. **Play or simulate?** Both, mostly simulated, with a small option to play a
+   match yourself.
+3. **Training replaces Career's upgrade points.** Picking a training session
+   raises your players' overall rating slightly, according to the session and
+   its reward.
+4. **Players age.** A young player's attributes rise slowly, one past his prime
+   slowly loses a little. Not built.
+5. **Hooks:** endurance first (how long a player can sprint, with a stamina bar
+   in the match, so he has less of it late on), then marking.
+6. **No card collecting.** Later: trading, releasing, free agency and a yearly
+   draft of young players, with a team salary cap and a cost per player.
 
 ## 9. Phased plan
 
 | Phase | What | Needs |
 |---|---|---|
 | 0 (done) | Data, budget, plan, training sim, headless check | |
-| 1 | Per-brain AI fields for the plan sliders; a dev-only A/B harness (two plans, 12 seeds, box score); cut sliders that do nothing | changes AI code, defaults unchanged |
-| 2 | Hooks for acceleration, endurance, marking, tackling, strength; a level ladder check per attribute | Q5; a playtest each |
-| 3 | Coach save and season loop: week plan screen, apply results, recovery and injury joined with Career | Q1, Q3; Career's injury work merged |
+| 1 (done) | Per-brain AI fields for the plan sliders; the A/B harness; sliders measured | open: remove `handball_max`, test `shot_range` and the presets |
+| 2 (part) | Endurance and marking hooked, with the stamina bar. Left: acceleration, tackling, strength | a playtest each |
+| 3 | Coach save and season loop: week plan screen, apply results, training instead of upgrade points, ageing, recovery and injury joined with Career | Q1 |
 | 4 | Tactics screen with the formation board, player instructions, tag | phase 1 |
 | 5 | Dashboard coach report and plan import | phase 3 |
 | 6 | Learned coach (bandit, then DQL if it earns it) | phases 1 and 3 |
-| 7 | Staff, bench, chemistry | |
+| 7 | Staff, bench, chemistry; salary cap and player costs, trading, releasing, free agency, the draft | |
 
-Phase 1 comes first because it is the proof that tactics change a match. If the
-sliders do not move the box score, the mode is a spreadsheet.
+Phase 1 came first because it is the proof that tactics change a match: four of
+the nine sliders move the box score (section 4). **Next is not phase 2:** by the
+user's choice, deep Q-learning for team positioning comes before the rest of
+this mode (`docs/DQL_PLAN.md`).

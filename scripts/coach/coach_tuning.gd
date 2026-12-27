@@ -1,8 +1,9 @@
 class_name CoachTuning
 extends RefCounted
 ## Every number in Coach mode's foundations (docs/COACH_MODE_AUDIT.md). Kept out
-## of scripts/tuning.gd because nothing in a match reads any of it yet: these are
-## the rules of the training week, not of play.
+## of scripts/tuning.gd because these are the rules of the training week, not of
+## play: a match reads only DEFAULT_LEVEL, and what an attribute does on the
+## field is in tuning.gd.
 ##
 ## All of them are unplaytested feel guesses. scripts/dev/coach_check.gd prints a
 ## season table from them, which is the thing to look at before changing one.
@@ -19,10 +20,10 @@ const DEFAULT_LEVEL := 4.0
 ## trained and stored but change nothing on the field until hooked up, and any
 ## screen must say so.
 const LIVE_ATTRIBUTES: Array[String] = [
-	"speed", "agility", "jump", "kick_power", "kick_accuracy",
+	"speed", "agility", "jump", "kick_power", "kick_accuracy", "endurance", "marking",
 ]
 const COACH_ONLY_ATTRIBUTES: Array[String] = [
-	"acceleration", "endurance", "strength", "marking", "tackling",
+	"acceleration", "strength", "tackling",
 ]
 
 # --- Growth --------------------------------------------------------------

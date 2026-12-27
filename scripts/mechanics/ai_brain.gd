@@ -157,6 +157,8 @@ static var flow_carrier_pull := Tuning.AI_FLOW_CARRIER_PULL
 static var flow_press_delay := Tuning.AI_FLOW_PRESS_DELAY
 static var flow_handball_free := Tuning.AI_FLOW_HANDBALL_FREE
 static var flow_pressure_radius := Tuning.AI_FLOW_PRESSURE_RADIUS
+## Tuning's EFFORT RUNS; static so a dev check can play a match without them.
+static var effort_runs := Tuning.AI_EFFORT_RUNS
 ## A side's game plan (docs/COACH_MODE_AUDIT.md section 4). Each was one number
 ## for both teams; per brain, two sides can play differently. The defaults are
 ## those numbers, so a brain nobody gives a plan plays exactly as before.
@@ -1069,7 +1071,7 @@ func _hold(controller: PlayerController, target: Vector3, pos: Vector3, gait_val
 	var to_target := target - pos
 	to_target.y = 0.0
 	if to_target.length() > Tuning.AI_FLOW_HOLD_RADIUS:
-		_move_toward(target, pos, gait_value)
+		_move_toward(target, pos, _effort(controller, gait_value, to_target.length()))
 		_face_ball(controller, pos)
 		return
 	var to_ball := ball.global_position - pos
@@ -1081,6 +1083,16 @@ func _hold(controller: PlayerController, target: Vector3, pos: Vector3, gait_val
 	_move_toward(target + across * (sin(phase) * Tuning.AI_FLOW_HOLD_RADIUS * 0.7), pos,
 		Tuning.AI_FLOW_HOLD_GAIT)
 	_face_ball(controller, pos)
+
+
+## The pace for a run of `distance` that would otherwise be taken at `gait_value`
+## (Tuning's EFFORT RUNS).
+func _effort(controller: PlayerController, gait_value: float, distance: float) -> float:
+	if not effort_runs or GameState.phase != GameState.Phase.PLAY:
+		return gait_value
+	var urgency := smoothstep(Tuning.AI_EFFORT_NEAR, Tuning.AI_EFFORT_FAR, distance) \
+		* smoothstep(Tuning.AI_EFFORT_SPENT, Tuning.AI_EFFORT_FRESH, controller.stamina)
+	return lerpf(gait_value, maxf(gait_value, 1.0), urgency)
 
 
 ## Face the ball while walking: the body PlayerController._update_facing turns
