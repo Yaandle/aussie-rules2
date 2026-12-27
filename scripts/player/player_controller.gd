@@ -1121,7 +1121,7 @@ func _update_locomotion(delta: float) -> void:
 		return
 
 	var wish := _brain.wish_direction(self)
-	var gait := 0.0 if _stun_timer > 0.0 else _brain.gait()
+	var gait := 0.0 if _stun_timer > 0.0 else stamina_limited_gait(_brain.gait())
 
 	# move_and_slide()'s own collision response can leave `velocity` with a
 	# sub-millimetre horizontal residue even for a player standing dead
@@ -1851,18 +1851,57 @@ func reaction_offset(bone: StringName) -> Transform3D:
 
 
 ## How fresh this player's body is, 0-1 (Tuning's "Stamina"): drains at
-## pace, comes back below a jog, and each knock takes a little.
+## pace, comes back at a jog or slower, and each knock takes a little.
 var stamina := 1.0
+## The most `stamina` can come back to: it shrinks with every sprint.
+var stamina_cap := 1.0
+## Ran the tank dry: no sprinting until some of it is back.
+var winded := false
+## Attribute levels, 0..9, set from a roster entry where a mode has one.
+var endurance := CoachTuning.DEFAULT_LEVEL
+var marking := CoachTuning.DEFAULT_LEVEL
 
 
 func _update_stamina(delta: float) -> void:
-	var pace := Vector2(velocity.x, velocity.z).length()
-	if pace > Tuning.JOG_SPEED:
-		stamina -= Tuning.STAMINA_SPRINT_DRAIN * delta \
-			* clampf((pace - Tuning.JOG_SPEED) / (Tuning.SPRINT_SPEED - Tuning.JOG_SPEED), 0.0, 1.5)
+	# Effort, not ground speed: a quick player's jog is still a jog.
+	var pace := Vector2(velocity.x, velocity.z).length() / maxf(speed_scale, 0.1)
+	if pace > Tuning.JOG_SPEED + 0.1:
+		var spent := Tuning.STAMINA_SPRINT_DRAIN * delta \
+			* clampf((pace - Tuning.JOG_SPEED) / (Tuning.SPRINT_SPEED - Tuning.JOG_SPEED), 0.0, 1.5) \
+			/ (1.0 + Tuning.STAMINA_ENDURANCE_STEP * (endurance - CoachTuning.DEFAULT_LEVEL))
+		stamina -= spent
+		var match_length := MatchState.quarter_length * Tuning.QUARTERS_PER_MATCH
+		stamina_cap = maxf(Tuning.STAMINA_CAP_FLOOR, stamina_cap - spent
+			* Tuning.STAMINA_FATIGUE_SHARE * Tuning.STAMINA_MATCH_REFERENCE / match_length)
 	else:
-		stamina += Tuning.STAMINA_RECOVERY * delta * (1.0 - pace / Tuning.JOG_SPEED)
+		var rate := lerpf(1.0, Tuning.STAMINA_JOG_RECOVERY, minf(pace / Tuning.JOG_SPEED, 1.0))
+		# maxf: a tool may set the tank above the cap, and resting mustn't
+		# take that off again.
+		stamina = minf(stamina + Tuning.STAMINA_RECOVERY * delta * rate,
+			maxf(stamina, stamina_cap))
 	stamina = clampf(stamina, 0.0, 1.0)
+	if stamina <= 0.0:
+		winded = true
+	elif stamina >= Tuning.STAMINA_WINDED_CLEAR:
+		winded = false
+
+
+## The gait this body can still give: out of puff, a jog at most.
+func stamina_limited_gait(gait: float) -> float:
+	return minf(gait, Tuning.GAIT_JOG) if winded else gait
+
+
+## A quarter or half-time break: full to the cap, and a little of the cap back.
+func rest_at_break() -> void:
+	stamina_cap = minf(1.0, stamina_cap + Tuning.STAMINA_BREAK_RECOVERY)
+	stamina = stamina_cap
+	winded = false
+
+
+func reset_stamina() -> void:
+	stamina_cap = 1.0
+	stamina = 1.0
+	winded = false
 
 
 ## Muscle tone left to a knock by stamina (see Tuning's "Stamina").
@@ -5236,7 +5275,8 @@ func _mark_contest_read(ball: Ball, tier: Tuning.Action) -> Dictionary:
 	var read := MarkContest.inputs(mark_timing_offset(ball, tier), ideal, ok,
 		to_ball.length(), hands_height, body_mass, closing)
 	read["rating"] = MarkContest.rating(read,
-		Tuning.MARK_SAFE_CONTEST_BIAS if tier == Tuning.Action.MARK_SAFE else 0.0)
+		(Tuning.MARK_SAFE_CONTEST_BIAS if tier == Tuning.Action.MARK_SAFE else 0.0)
+		+ (marking - CoachTuning.DEFAULT_LEVEL) * Tuning.MARKING_CONTEST_STEP)
 	return read
 
 

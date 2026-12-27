@@ -129,9 +129,15 @@ change should fit them.
   Slide tackle is a hold (E / B). Bump is a hold of LB plus a right-stick
   flick.
 - **Coach mode is data only so far** (`scripts/coach/`, `docs/COACH_MODE_AUDIT.md`).
-  No match reads it. Only speed, agility, jump, kick power and accuracy, height
-  and weight reach play, so five drilled attributes do nothing until hooked; a
-  neutral game plan must stay exactly today's AI (`coach_check`).
+  No match reads its squads or plans. Speed, agility, jump, kick power and
+  accuracy, height, weight, endurance and marking reach play (from a roster
+  entry), so three drilled attributes still do nothing; a neutral game plan must
+  stay exactly today's AI (`coach_check`).
+- **Stamina limits sprinting** (2026-12-27): empty means jog only, and each
+  sprint shrinks the tank for the rest of the match (`stamina_check`; `--
+  --match` prints what a match does to it). It never decides a contest. The AI
+  barely sprints (median 3% of play, most 9%, over 150 s on 2026-12-27), so in
+  practice it limits the controlled player; don't tune drain to tire the AI.
 
 ## Physics and engine gotchas
 

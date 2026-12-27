@@ -17,6 +17,7 @@ extends Node3D
 ## coroutines, so it stays simple to reason about headless.
 
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
+const STAMINA_BAR := preload("res://scripts/ui/stamina_bar.gd")
 const PAUSE_SCREEN_SCENE := preload("res://scenes/ui/pause_screen.tscn")
 const MATCH_END_SCREEN_PATH := "res://scenes/ui/match_end_screen.tscn"
 
@@ -61,6 +62,7 @@ var _last_kicker := {Tuning.Team.HOME: null, Tuning.Team.AWAY: null}
 var _crosshair: KickCrosshair
 var _mark_prompt: MarkPrompt
 var _controlled_ring: ControlledPlayerRing
+var _stamina_bar := STAMINA_BAR.new()
 ## The "/ | \" under a player who calls for the ball (6V).
 var _call_cue: CallForBallCue
 var _goal_kick_prompt: GoalKickPrompt
@@ -182,6 +184,7 @@ func _ready() -> void:
 	_goal_kick_prompt = GoalKickPrompt.new()
 	add_child(_goal_kick_prompt)
 
+	add_child(_stamina_bar)
 	_controlled_ring = ControlledPlayerRing.new()
 	# _apply_camera_mode() ran above, before this existed — seed the state
 	# it would have set, then it keeps it live on any mid-match change.
@@ -390,6 +393,7 @@ func _on_focus_changed(team: Tuning.Team, previous: PlayerController, next: Play
 			_camera.switch_target(next)
 
 	_hud.player = next
+	_stamina_bar.player = next
 	_crosshair.player = next
 	_mark_prompt.player = next
 	_goal_kick_prompt.player = next
@@ -538,6 +542,10 @@ func _apply_career_rosters() -> void:
 				float(entry.get("kick_accuracy", Tuning.CHARACTER_KICK_ACCURACY_DEFAULT)),
 				float(entry.get("height", Tuning.CHARACTER_HEIGHT_DEFAULT)),
 				float(entry.get("jump", Tuning.CHARACTER_JUMP_DEFAULT)))
+			# Nothing writes these two into a roster yet (the Coach mode plan);
+			# until then every entry gives the neutral level.
+			players[i].endurance = float(entry.get("endurance", CoachTuning.DEFAULT_LEVEL))
+			players[i].marking = float(entry.get("marking", CoachTuning.DEFAULT_LEVEL))
 			# Weight was flavour only until tackles weighed the two players
 			# (TackleBalance's mass ratio, the ragdoll's segment masses).
 			players[i].body_mass = float(entry.get("weight", Tuning.PLAYER_DEFAULT_MASS_KG))
@@ -1418,6 +1426,8 @@ func _end_quarter() -> void:
 
 func _next_quarter() -> void:
 	MatchState.start_quarter(MatchState.quarter + 1)
+	for p: PlayerController in _home_players + _away_players:
+		p.rest_at_break()
 	_prepare_centre_bounce()
 
 

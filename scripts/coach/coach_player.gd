@@ -75,6 +75,9 @@ static func _range_of(attribute: String) -> Vector2:
 			return Vector2(Tuning.CHARACTER_KICK_POWER_MIN, Tuning.CHARACTER_KICK_POWER_MAX)
 		"kick_accuracy":
 			return Vector2(Tuning.CHARACTER_KICK_ACCURACY_MIN, Tuning.CHARACTER_KICK_ACCURACY_MAX)
+		"endurance", "marking":
+			# A match reads these two as the level itself.
+			return Vector2(0.0, CoachTuning.LEVELS)
 	push_error("CoachPlayer: %s has no match value yet" % attribute)
 	return Vector2(0.0, 1.0)
 

@@ -87,18 +87,25 @@ hooked: acceleration, endurance, strength, marking, tackling.
 
 Load is relative intensity; a drill's load units are minutes x intensity.
 
-### Hooks for the five new attributes (not built)
+### Hooks for the five new attributes (two built)
 
 All must stay inside RULES_REFERENCE section 3: an attribute changes what a body
-can do, never a dice roll on a contest. All must be neutral at level 4.5 so
-quick play and existing saves play as now.
+can do, never a dice roll on a contest. All are neutral at level 4 so quick play
+and existing saves play as now.
 
-- **endurance**: two per-player fields read by `PlayerController._update_stamina`.
-  Stamina only affects muscle tone today, so this drill needs stamina to matter
-  more (slower sprint when empty) before it is worth a player's time.
+- **endurance** (built 2026-12-27): stretches the stamina tank 8% a level. For it
+  to matter, stamina now limits sprinting for every player: see "Stamina" in
+  `tuning.gd`. `stamina_check` covers it. **The attribute does little for AI
+  players today:** they sprint about 3% of play and almost never run dry, so it
+  is worth drilling only for a player you control until the AI sprints more.
+- **marking** (built 2026-12-27): 0.2 a level inside `MarkContest`'s sigmoid, so
+  it settles close contests only.
 - **acceleration**: `accel_scale` beside `speed_scale` where `accel` is chosen.
-- **marking**: a bounded addition to the rating in `_mark_contest_read`.
 - **tackling / strength**: scale the masses passed to `TackleBalance.resolve`.
+
+A match reads `endurance` and `marking` from the roster entry as levels. No
+roster writes them yet, so every player is still level 4 until the Coach save (or
+Career) does.
 
 ### How a week is calculated (`CoachTrainingSim`)
 
@@ -329,7 +336,7 @@ Answered by the user 2026-12-27:
 |---|---|---|
 | 0 (done) | Data, budget, plan, training sim, headless check | |
 | 1 (done) | Per-brain AI fields for the plan sliders; the A/B harness; sliders measured | open: remove `handball_max`, test `shot_range` and the presets |
-| 2 | Hooks for acceleration, endurance, marking, tackling, strength; a level ladder check per attribute | Q5; a playtest each |
+| 2 (part) | Endurance and marking hooked, with the stamina bar. Left: acceleration, tackling, strength | a playtest each |
 | 3 | Coach save and season loop: week plan screen, apply results, training instead of upgrade points, ageing, recovery and injury joined with Career | Q1 |
 | 4 | Tactics screen with the formation board, player instructions, tag | phase 1 |
 | 5 | Dashboard coach report and plan import | phase 3 |

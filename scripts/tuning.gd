@@ -1715,8 +1715,18 @@ const STANDING_RAGDOLL_TRACKS := true
 # Stamina (2026-11-09): how fresh a player's body is, 0-1. It drains while
 # running faster than JOG_SPEED (all of SPRINT_DRAIN per second at a full
 # sprint, less in between), comes back below it (RECOVERY per second
-# standing, less while moving), and each knock takes CONTACT_COST × b. It
-# sets body tone only, never an outcome: contact reactions are
+# standing, less while moving), and each knock takes CONTACT_COST × b.
+#
+# It limits sprinting (2026-12-27, the user's call): a player who empties the
+# tank is out of puff and can only jog until WINDED_CLEAR is back. And the
+# tank shrinks as the match goes on: every full tank of sprinting takes
+# FATIGUE_SHARE off the most he can hold (never under CAP_FLOOR), a break
+# gives BREAK_RECOVERY of it back, so late on he sprints for less. The share
+# is for a match of MATCH_REFERENCE seconds and scales for longer quarters.
+# The endurance attribute (0..9, neutral at CoachTuning.DEFAULT_LEVEL)
+# stretches the tank by ENDURANCE_STEP a level.
+#
+# It also sets body tone, never who wins a contest: contact reactions are
 # looser (tone × lerp(TONE_FLOOR, 1, stamina)) and every whole-body ragdoll's
 # muscles weaker (strength × lerp(STRENGTH_FLOOR, 1, stamina)), so a tired
 # player who's held up rocks further and a tired player who's tackled goes
@@ -1724,8 +1734,19 @@ const STANDING_RAGDOLL_TRACKS := true
 # it (RULES_REFERENCE.md §3's contests are unchanged); feeding it into
 # TackleBalance is a gameplay call left for a playtest. Unplaytested feel
 # guesses: 40 s of flat-out sprinting empties a full tank.
-const STAMINA_SPRINT_DRAIN := 0.025         # per s at SPRINT_SPEED
+const STAMINA_SPRINT_DRAIN := 0.05          # per s at SPRINT_SPEED: 20 s flat out
 const STAMINA_RECOVERY := 0.05              # per s standing still
+const STAMINA_JOG_RECOVERY := 0.35          # share of RECOVERY still got at a jog
+const STAMINA_WINDED_CLEAR := 0.25
+const STAMINA_FATIGUE_SHARE := 0.1
+const STAMINA_CAP_FLOOR := 0.45
+const STAMINA_BREAK_RECOVERY := 0.05
+const STAMINA_MATCH_REFERENCE := 480.0      # s, four 2-minute quarters
+const STAMINA_ENDURANCE_STEP := 0.08
+# What a level of the marking attribute adds inside MarkContest's sigmoid,
+# where perfect timing is worth 4.0: it settles close contests and never
+# beats being in the wrong place. Unplaytested feel guess.
+const MARKING_CONTEST_STEP := 0.2
 const STAMINA_CONTACT_COST := 0.04          # × b, per knock
 const STAMINA_TONE_FLOOR := 0.55
 const STAMINA_STRENGTH_FLOOR := 0.85
