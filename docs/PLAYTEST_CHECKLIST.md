@@ -310,5 +310,6 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 ## Stamina and marking (2026-12-27; Tuning "Stamina")
 - [ ] Sprint without letting go: the bar at the bottom of the screen empties in about 20 s, turns red, says OUT OF PUFF and you can only jog. Standing brings sprint back in a few seconds, jogging takes longer. Fail = it feels too short or too forgiving.
 - [ ] By the last quarter the right end of the bar is striped (lost for the match) and you run dry sooner than in the first. A quarter break gives a little back.
-- [ ] The AI sprints very little, so it almost never tires while you do. Does late-game chasing still feel fair, or should the AI sprint more (or you drain slower)?
+- [ ] AI off the ball now sprints when well out of position (after a turnover, behind a long kick). Pass = it reads as hard running back and forward. Fail = twitchy stop-start bursts, everyone charging at once, or still too much strolling.
+- [ ] The AI still never runs out of stamina while you can. Does late-game chasing feel fair, or should you drain more slowly?
 - [ ] The bar is readable over the grass, stays clear of the scoreboard and the set-shot chip, and hides under the pause menu.

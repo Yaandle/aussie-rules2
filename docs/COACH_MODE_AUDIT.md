@@ -95,9 +95,10 @@ and existing saves play as now.
 
 - **endurance** (built 2026-12-27): stretches the stamina tank 8% a level. For it
   to matter, stamina now limits sprinting for every player: see "Stamina" in
-  `tuning.gd`. `stamina_check` covers it. **The attribute does little for AI
-  players today:** they sprint about 3% of play and almost never run dry, so it
-  is worth drilling only for a player you control until the AI sprints more.
+  `tuning.gd`. `stamina_check` covers it. **The attribute still does little for
+  AI players:** even with effort runs (`AI_EFFORT_RUNS`, median 9% of live play
+  spent sprinting) none of them runs dry, so in a simulated match endurance
+  barely counts.
 - **marking** (built 2026-12-27): 0.2 a level inside `MarkContest`'s sigmoid, so
   it settles close contests only.
 - **acceleration**: `accel_scale` beside `speed_scale` where `accel` is chosen.

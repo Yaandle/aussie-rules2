@@ -135,9 +135,12 @@ change should fit them.
   stay exactly today's AI (`coach_check`).
 - **Stamina limits sprinting** (2026-12-27): empty means jog only, and each
   sprint shrinks the tank for the rest of the match (`stamina_check`; `--
-  --match` prints what a match does to it). It never decides a contest. The AI
-  barely sprints (median 3% of play, most 9%, over 150 s on 2026-12-27), so in
-  practice it limits the controlled player; don't tune drain to tire the AI.
+  --match` prints what a match does to it). It never decides a contest.
+- **AI effort runs** (2026-12-27, `AI_EFFORT_RUNS`): off the ball, a man far
+  from his spot in live play sprints there. It took sprinting from a median 5%
+  of live play to 9% (most 15% to 22%), with no certain box score change over 12
+  seeds. No AI player runs dry even so, so stamina still mostly limits the
+  controlled player; a faster drain would cut the human's sprint as well.
 
 ## Physics and engine gotchas
 

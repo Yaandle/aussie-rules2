@@ -55,6 +55,7 @@ func _ready() -> void:
 			"seed": _seed = int(kv[1])
 			"home": _specs[0] = kv[1]
 			"away": _specs[1] = kv[1]
+			"effort": AIBrain.effort_runs = int(kv[1]) != 0
 	# The same objects are made whatever the specs say: AIBrain uses instance ids
 	# (which way a lead runner breaks, when a matchup is re-found), so loading
 	# the presets for one side only would be enough to change the match.

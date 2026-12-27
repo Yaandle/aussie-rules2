@@ -10,7 +10,8 @@ extends Node3D
 ## much the players sprinted, how often they ran out, and the tank left at each
 ## break. Numbers to judge the tuning by, not pass or fail. It reports as it
 ## goes, because a match takes minutes; `--seconds=N` stops after N seconds of
-## play and `--quarter=N` sets the quarter length.
+## play, `--quarter=N` sets the quarter length and `--effort=0` plays without
+## the AI's effort runs.
 ##
 ##   Godot_console.exe --headless --path . res://scenes/dev/stamina_check.tscn --fixed-fps 60 -- --match
 
@@ -43,6 +44,8 @@ func _ready() -> void:
 		var kv := arg.trim_prefix("--").split("=", true, 1)
 		if kv.size() == 2 and kv[0] == "seconds":
 			_seconds = float(kv[1])
+		elif kv.size() == 2 and kv[0] == "effort":
+			AIBrain.effort_runs = int(kv[1]) != 0
 		elif kv.size() == 2 and kv[0] == "quarter":
 			_quarter_length = float(kv[1])
 	if not _match:
@@ -90,6 +93,8 @@ func _physics_process(delta: float) -> void:
 	if _sim > _quarter_length * Tuning.QUARTERS_PER_MATCH * 3.0:
 		print("stamina_check: the match never finished")
 		get_tree().quit(1)
+		return
+	if GameState.phase != GameState.Phase.PLAY:
 		return
 	_play_ticks += 1
 	for p in _players:
@@ -144,7 +149,7 @@ func _print_summary() -> void:
 		for p in _players:
 			values.append(100.0 * float((shares[name] as Dictionary).get(p, 0)) / _play_ticks)
 		values.sort()
-		print("%% of the match %s: median %.0f, most %.0f" % [
+		print("%% of live play %s: median %.0f, most %.0f" % [
 			name, values[values.size() / 2], values[-1]])
 	var spells := 0
 	var lowest := 0.0

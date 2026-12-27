@@ -3062,6 +3062,19 @@ const AI_LEAD_RECHECK := 0.4           # s
 # The team Edit press dial and the Career difficulty still scale the press delay
 # and, with matchups, the gap (press_intensity).
 const AI_OFFBALL_FLOW := true
+# EFFORT RUNS (2026-12-27, the user: the AI should sprint more). Off the ball it
+# walked or jogged to its spot however far off it was, and sprinted 3% of a
+# match. Now, in live play, a player more than AI_EFFORT_NEAR from where he
+# should be picks up the pace, flat out by AI_EFFORT_FAR: the run back after a
+# turnover and the push up behind a long kick. It fades out as his stamina
+# falls from AI_EFFORT_FRESH to AI_EFFORT_SPENT, so a tired man saves what he
+# has for the ball. Stoppages and the walk back after a goal are unchanged.
+# Unplaytested feel guesses; stamina_check `-- --match` measures them.
+const AI_EFFORT_RUNS := true
+const AI_EFFORT_NEAR := 6.0            # m
+const AI_EFFORT_FAR := 16.0            # m
+const AI_EFFORT_SPENT := 0.3           # stamina
+const AI_EFFORT_FRESH := 0.55
 const AI_FLOW_MATCHUPS := false        # the SHADOWS HIS MAN bullet above; see the note on it
 const AI_FLOW_MARK_GAP := 3.5          # m: goal side of the man
 const AI_FLOW_MAN_RANGE := 45.0        # m: the man must be this near the ball to be shadowed
