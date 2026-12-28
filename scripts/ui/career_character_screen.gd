@@ -25,9 +25,9 @@ extends Node
 ## NAME, POSITION, NUMBER and KICKING FOOT — no attribute rows, because
 ## attributes are earned now — then, when creating, DIFFICULTY, Easy or Hard,
 ## which sets where every attribute starts (CareerProfile.start_level(): one
-## square on Easy, none on Hard) and is fixed for the career. HEIGHT follows
-## POSITION (CareerProfile.height_for_role()), so the preview resizes as you
-## pick one.
+## square on Easy, none on Hard) and is fixed for the career. HEIGHT is its own
+## row when creating (cm, 165-205, fixed for the career), the preview resizes as
+## you change it, and it no longer follows POSITION (2026-12-28).
 ##
 ## The APPEARANCE tab swaps in that screen's own CUSTOMISE_ROWS (model and kit
 ## colours, from its SWATCHES) and eases the camera in; leaving it eases back.
@@ -51,7 +51,7 @@ extends Node
 ## attribute_cap() for the league) and ← takes back only a square added on
 ## this visit. Difficulty is fixed once a career starts, so it's in the
 ## subtitle, read only. SAVE commits: a new POSITION moves your roster entry
-## (CareerProfile.set_position(), which is also where HEIGHT re-sets), a new
+## (CareerProfile.set_position(); your height stays), a new
 ## NUMBER swaps with whoever wore it (set_number()). Leaving without SAVE
 ## drops the draft. This page replaces the pregame screen's YOUR POSITION.
 ##
@@ -88,6 +88,10 @@ const PLAYER_ROWS := [
 ]
 const DIFFICULTY_ROW := {"key": "difficulty", "icon": &"bars", "name": "DIFFICULTY",
 	"kind": "difficulty", "bar": false}
+## Creating only: how tall you are, fixed for the career. Not an edit-mode row (the
+## card is already six rows there), where your height is named in POSITION's caption.
+const HEIGHT_ROW := {"key": "height", "icon": &"height", "name": "HEIGHT", "kind": "height",
+	"bar": false}
 
 ## Edit mode only, after the rows above: the body, and the way into the Recovery card.
 const HEALTH_ROW := {"key": "health", "icon": &"health", "name": "HEALTH", "kind": "health", "bar": true}
@@ -175,6 +179,7 @@ func _ready() -> void:
 	_draft = {
 		"player_name": CareerProfile.player_name,
 		"position": int(CareerProfile.position),
+		"height": CareerProfile.player_height() if edit_mode else Tuning.CHARACTER_HEIGHT_DEFAULT,
 		"number": CareerProfile.number,
 		"foot": CareerProfile.foot,
 		"difficulty": CareerProfile.difficulty,
@@ -199,7 +204,7 @@ func _ready() -> void:
 
 
 func _draft_height() -> float:
-	return CareerProfile.height_for_role(_draft["position"])
+	return float(_draft["height"])
 
 
 func _sync_backdrop_height() -> void:
@@ -207,13 +212,25 @@ func _sync_backdrop_height() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _busy or _editing_name:
+	if _busy:
+		return
+	if _editing_name:
+		# 2026-12-28 playtest: "I couldn't get across to the Appearance tab on
+		# controller". NAME is the first row, so A on a pad was the first thing
+		# anyone pressed, and it handed the keyboard to the hidden LineEdit, which
+		# ignores a pad: nothing could leave (the tabs, CONFIRM and even B were all
+		# shut off). A press on a pad, or Esc / Start, now finishes the edit.
+		if _is_pad_press(event) or event.is_action_pressed(&"pause") \
+				or event.is_action_pressed(&"ui_cancel"):
+			_name_edit.release_focus()
+			get_viewport().set_input_as_handled()
 		return
 	if _recovery_open:
 		_recovery_input(event)
 		return
-	if _is_tab_press(event):
-		_set_tab(_tabs[(_tabs.find(_tab) + 1) % _tabs.size()])
+	var tab_step := _tab_step(event)
+	if tab_step != 0:
+		_set_tab(_tabs[(_tabs.find(_tab) + tab_step + _tabs.size()) % _tabs.size()])
 	elif _tab != Tab.PLAYER and event.is_action_pressed(&"decline"):
 		# B inside ATTRIBUTES / APPEARANCE steps back to PLAYER rather than
 		# leaving the screen (the main screen's Customise panel does the same).
@@ -233,14 +250,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		_exit_to_menu()
 
 
-## Y on a pad, Tab on a keyboard — the CHARACTER screen's own tab keys, read
-## raw for the same reason it gives (character_screen.gd).
-func _is_tab_press(event: InputEvent) -> bool:
-	if event is InputEventJoypadButton:
-		return event.is_pressed() and (event as InputEventJoypadButton).button_index == JOY_BUTTON_Y
+## +1 / -1 for the next / previous tab, 0 for anything else. Y and Tab go on
+## to the next one, the CHARACTER screen's own tab keys, read raw for the same
+## reason it gives (character_screen.gd); the shoulders (RB / LB) were added
+## 2026-12-28 so a pad has the same pair of tab buttons every other pad UI does.
+func _tab_step(event: InputEvent) -> int:
+	if event is InputEventJoypadButton and event.is_pressed():
+		match (event as InputEventJoypadButton).button_index:
+			JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER:
+				return 1
+			JOY_BUTTON_LEFT_SHOULDER:
+				return -1
 	if event is InputEventKey:
 		var key := event as InputEventKey
-		return key.is_pressed() and not key.echo and key.physical_keycode == KEY_TAB
+		if key.is_pressed() and not key.echo and key.physical_keycode == KEY_TAB:
+			return -1 if key.shift_pressed else 1
+	return 0
+
+
+## Any pad button press: what finishes a name edit, since a pad can't type.
+func _is_pad_press(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton:
+		return event.is_pressed()
+	if event is InputEventJoypadMotion:
+		return absf((event as InputEventJoypadMotion).axis_value) > 0.6
 	return false
 
 
@@ -257,6 +290,7 @@ func _active_rows() -> Array:
 		rows.append(HEALTH_ROW)
 		rows.append(RECOVERY_ROW)
 	else:
+		rows.append(HEIGHT_ROW)
 		rows.append(DIFFICULTY_ROW)
 	return rows
 
@@ -289,7 +323,10 @@ func _nudge(direction: int) -> void:
 		"role":
 			var count: int = TeamFormation.Role.size()
 			_draft["position"] = (_draft["position"] + direction + count) % count
-			_sync_backdrop_height()   # HEIGHT follows POSITION
+		"height":
+			_draft["height"] = clampf(float(_draft["height"]) + direction * Tuning.CHARACTER_HEIGHT_STEP,
+				Tuning.CHARACTER_HEIGHT_MIN, Tuning.CHARACTER_HEIGHT_MAX)
+			_sync_backdrop_height()
 		"int":
 			_draft["number"] = clampi(_draft["number"] + direction, 1, 99)
 		"foot":
@@ -500,6 +537,7 @@ func _confirm_and_create() -> void:
 		player_name = DEFAULT_NAME
 	CareerProfile.player_name = player_name
 	CareerProfile.position = _draft["position"]
+	CareerProfile.height = float(_draft["height"])
 	CareerProfile.number = _draft["number"]
 	CareerProfile.foot = _draft["foot"]
 	CareerProfile.difficulty = _draft["difficulty"]
@@ -628,6 +666,20 @@ func _build_hints() -> void:
 
 ## The strip's keys: the page's own, or the Recovery card's (no tabs or adjusting there).
 func _set_hints(recovery: bool) -> void:
+	if not is_instance_valid(_hints):
+		return
+	if _editing_name:
+		_hints.set_hint_sets({
+			InputManager.Device.KEYBOARD: [
+				{"keys": "Type", "label": "Your name"},
+				{"keys": "Enter / Esc", "label": "Done"},
+			],
+			InputManager.Device.GAMEPAD: [
+				{"keys": "Keyboard", "label": "Type your name"},
+				{"keys": "A / B", "label": "Done"},
+			],
+		})
+		return
 	if recovery:
 		_hints.set_hint_sets({
 			InputManager.Device.KEYBOARD: [
@@ -653,8 +705,8 @@ func _set_hints(recovery: bool) -> void:
 		InputManager.Device.GAMEPAD: [
 			{"keys": "D-Pad ↕", "label": "Select"},
 			{"keys": "D-Pad ↔", "label": "Adjust"},
-			{"keys": "Y", "label": "Switch tab"},
-			{"keys": "A", "label": "Confirm"},
+			{"keys": "LB / RB", "label": "Switch tab"},
+			{"keys": "A", "label": "Edit / Confirm"},
 			{"keys": "B", "label": "Back"},
 		],
 	})
@@ -682,8 +734,12 @@ func _build_name_edit() -> void:
 		_draft["player_name"] = new_text
 		_refresh())
 	_name_edit.text_submitted.connect(func(_new_text: String) -> void: _name_edit.release_focus())
-	_name_edit.focus_entered.connect(func() -> void: _editing_name = true)
-	_name_edit.focus_exited.connect(func() -> void: _editing_name = false)
+	_name_edit.focus_entered.connect(func() -> void:
+		_editing_name = true
+		_set_hints(false))
+	_name_edit.focus_exited.connect(func() -> void:
+		_editing_name = false
+		_set_hints(false))
 	_ui.add_child(_name_edit)
 
 
@@ -729,12 +785,16 @@ func _caption_text() -> String:
 	if kind == "difficulty":
 		return _difficulty_caption_text()
 	if kind == "role":
-		return "Your position sets your height. %s" % ("Picking one swaps you with whoever plays it." \
-			if edit_mode else "You start the career there.")
+		if edit_mode:
+			return "Your height stays %.0f cm whatever you play. Picking one swaps you with whoever plays it." \
+				% _draft_height()
+		return "You start the career there. Your height is set on its own row below."
+	if kind == "height":
+		return "How tall you are. It is fixed for the career, whatever position you play."
 	if kind == "int":
 		return "Whoever wears the number you pick gets yours."
 	if kind == "text":
-		return "Press Enter to type a name."
+		return "Enter, or A on a pad, to type a name."
 	if kind == "foot":
 		return "The foot you kick off."
 	if kind == "health":
@@ -780,12 +840,14 @@ func _row_value_text(entry: Dictionary) -> String:
 			return text if not text.is_empty() else "—"
 		"role":
 			# The roster table's short labels (W R, HBF L, RK...): the full
-			# role name plus the height overran the value column.
+			# role name overran the value column.
 			var label := ""
 			for slot: Dictionary in TeamFormation.SLOTS:
 				if int(slot["role"]) == int(_draft[key]):
 					label = TeamFormation.position_label(slot)
-			return "%s · %.0f cm" % [label, _draft_height()]
+			return label
+		"height":
+			return "%.0f cm" % _draft_height()
 		"int":
 			return "#%d" % _draft[key]
 		"foot":

@@ -16,8 +16,10 @@ extends Node
 ## Save version 2 (docs/CAREER_AUDIT.md Phase 0):
 ## * Attributes are levels, one per stat-bar square (Tuning.CAREER_
 ##   ATTRIBUTE_LEVELS), not free floats — attribute_value() turns one back
-##   into the units PlayerController reads. HEIGHT isn't one of them: it
-##   follows position (height_for_role()).
+##   into the units PlayerController reads. HEIGHT isn't one of them: it is
+##   picked when the career is created and never changes (2026-12-28: it used
+##   to follow position, so changing position changed your height). A save
+##   from before then keeps the height its position gave it (height_for_role()).
 ## * Every roster entry carries a stable "id", and player_id names yours.
 ##   Per-player stats are keyed by it: display names repeat (480 name
 ##   combinations across 36 players a match) and merged two players' tallies.
@@ -125,6 +127,11 @@ var difficulty := DIFFICULTY_EASY
 var position: TeamFormation.Role = TeamFormation.Role.CENTRE
 var number := 1
 var foot := FOOT_RIGHT
+## Your height in cm, fixed for the career: picked on the create screen and never
+## touched by a change of position. -1 until set; player_height() falls back to
+## the position's height for a save made before height was its own field, and
+## load() pins that value so it stops following position from then on.
+var height := -1.0
 
 ## Attribute key -> level, 0..Tuning.CAREER_ATTRIBUTE_LEVELS. Starts at the
 ## level nearest each Tuning default.
@@ -134,6 +141,10 @@ var levels := {}
 ## every real match recorded, banked without limit; spending is capped per
 ## attribute by attribute_cap().
 var upgrades_available := 0
+## The part of an upgrade that simming has earned so far (Tuning.CAREER_SIM_UPGRADE_
+## SHARE of a game's upgrades is rarely a whole number); a whole one moves to
+## upgrades_available. Always under 1.
+var upgrade_credit := 0.0
 
 var model_id := "8thbuild"
 var skin_color := ""
@@ -301,7 +312,7 @@ func attribute_value(key: String) -> float:
 
 
 func player_height() -> float:
-	return height_for_role(position)
+	return height if height > 0.0 else height_for_role(position)
 
 
 func _reset_levels() -> void:
@@ -482,9 +493,12 @@ func current_fixture() -> String:
 ## "flavour only" status it has on the quick-play CHARACTER screen), so
 ## you keep your slot's generated weight.
 func start_career() -> void:
+	if height <= 0.0:
+		height = Tuning.CHARACTER_HEIGHT_DEFAULT
 	for key: String in ATTRIBUTE_RANGES:
 		set_level(key, start_level(difficulty))
 	upgrades_available = 0
+	upgrade_credit = 0.0
 	career_seed = _new_seed()
 	league_index = 0
 	season_index = 0
@@ -552,21 +566,37 @@ func record_result(result: Dictionary = {}) -> void:
 			round_entry[key] = result[key]
 	_sim_other_games(index)
 	# A real match (it carries the box score) earns upgrades. The count rides
-	# on the result for the full-time card. A dev-simmed round brings a
-	# simulated box score instead (sim_current_round()): the stats pages move
-	# with the ladder, but it earns nothing.
+	# on the result for the full-time card. A simmed round brings a simulated
+	# box score instead (sim_current_round()): the stats pages move with the
+	# ladder and it earns a quarter of a game's upgrades (_grant_sim_upgrades()).
 	if result.get("player_stats") is Dictionary:
 		_add_player_stats(result["player_stats"])
 		upgrades_available += upgrades_per_game()
 		result["upgrades"] = upgrades_per_game()
 	elif result.get("sim_stats") is Dictionary:
 		_add_player_stats(result["sim_stats"])
+		_grant_sim_upgrades(result)
 	_close_week(result, index)
 	_lines_cache = {}
 	_remember_result(result)
 	# The last round in opens the finals.
 	_ensure_finals()
 	save()
+
+
+## A simmed game's share of the upgrades a played one gives
+## (Tuning.CAREER_SIM_UPGRADE_SHARE), unless you sat it out injured. The
+## fraction is kept in upgrade_credit until it makes a whole one; the result
+## gets the whole ones it paid, as a played match's does.
+func _grant_sim_upgrades(result: Dictionary) -> void:
+	if bool(result.get("sat_out", false)):
+		return
+	upgrade_credit += float(upgrades_per_game()) * Tuning.CAREER_SIM_UPGRADE_SHARE
+	var whole := floori(upgrade_credit + 0.0001)
+	upgrade_credit = maxf(upgrade_credit - float(whole), 0.0)
+	if whole > 0:
+		upgrades_available += whole
+		result["upgrades"] = whole
 
 
 ## The full-time card's copy of a result: everything but the box scores, which
@@ -616,7 +646,8 @@ func season_line(id: int) -> Dictionary:
 ## on without you and you get no game or stats out of it. Marked "simulated" on the
 ## round. Its box score is simulated too (CareerLeagueStats), for your own club
 ## here and for the other clubs through league_player_rows(), so VIEW STATS
-## moves with the ladder instead of staying at zero; no upgrades come of it.
+## moves with the ladder instead of staying at zero; unless you sat it out it
+## earns a quarter of a played game's upgrades (_grant_sim_upgrades()).
 ## In the finals it plays your final (_sim_your_final()).
 func sim_current_round(sit_out := false) -> void:
 	sit_out = sit_out or is_sidelined()
@@ -1050,6 +1081,8 @@ func _record_final(result: Dictionary) -> void:
 			_add_line(career_stats, line)
 		upgrades_available += upgrades_per_game()
 		result["upgrades"] = upgrades_per_game()
+	elif bool(result.get("simulated", false)):
+		_grant_sim_upgrades(result)
 	_close_week(result, 100 + round_list.size())
 	_advance_finals()
 	var outcome := "advance"
@@ -1308,8 +1341,10 @@ func save() -> void:
 	config.set_value(SECTION, "position", int(position))
 	config.set_value(SECTION, "number", number)
 	config.set_value(SECTION, "foot", foot)
+	config.set_value(SECTION, "height", player_height())
 	config.set_value(SECTION, "levels", levels)
 	config.set_value(SECTION, "upgrades_available", upgrades_available)
+	config.set_value(SECTION, "upgrade_credit", upgrade_credit)
 	config.set_value(SECTION, "model_id", model_id)
 	config.set_value(SECTION, "skin_color", skin_color)
 	config.set_value(SECTION, "jersey_color", jersey_color)
@@ -1354,6 +1389,11 @@ func _load() -> void:
 	if loaded_position >= 0 and loaded_position < TeamFormation.Role.size():
 		position = loaded_position
 	number = clampi(config.get_value(SECTION, "number", number), 1, 99)
+	# A save with no height (made when it followed position) is pinned at the
+	# height its position gave it, so changing position can't move it again.
+	var loaded_height: float = float(config.get_value(SECTION, "height", -1.0))
+	height = clampf(loaded_height, Tuning.CHARACTER_HEIGHT_MIN, Tuning.CHARACTER_HEIGHT_MAX) \
+		if loaded_height > 0.0 else height_for_role(position)
 	var loaded_foot: String = config.get_value(SECTION, "foot", foot)
 	foot = loaded_foot if loaded_foot in [FOOT_LEFT, FOOT_RIGHT] else foot
 
@@ -1365,6 +1405,7 @@ func _load() -> void:
 			set_level(key, level_for(key, float(config.get_value(SECTION, key))))
 
 	upgrades_available = maxi(int(config.get_value(SECTION, "upgrades_available", 0)), 0)
+	upgrade_credit = clampf(float(config.get_value(SECTION, "upgrade_credit", 0.0)), 0.0, 0.9999)
 
 	var loaded_model: String = config.get_value(SECTION, "model_id", model_id)
 	if loaded_model == "procedural" or HumanoidRig.CHARACTER_MODELS.has(loaded_model):

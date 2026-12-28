@@ -17,6 +17,9 @@ extends Control
 ## state in memory first (scripts/dev/career_fixtures.gd), so the Career screens
 ## can be shot in every state without the real save: nothing is written.
 ##
+## --moments=1 puts one made-up Highlights moment on record, so the full-time screens show
+## the WATCH HIGHLIGHTS button they only offer after a match that produced some.
+##
 ## --press=action:count[,action:count] sends those input actions to every screen
 ## it shows before the picture (down ten rows to see the bottom of a long list).
 ## Never press ui_accept on a screen that saves or leaves when it is accepted.
@@ -57,6 +60,9 @@ func _ready() -> void:
 			"matchups": AIBrain.flow_matchups = kv[1] != "0"
 			"top": _top = kv[1] != "0"
 			"seed": seed(int(kv[1]))
+			"moments":
+				if kv[1] != "0":
+					Highlights.moments.append({"type": "goal", "keep": true})
 			"career":
 				# A known Career state (CareerFixtures.SCENARIOS), built in memory:
 				# the real save is never read back or written.

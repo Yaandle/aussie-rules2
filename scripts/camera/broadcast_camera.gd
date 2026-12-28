@@ -28,8 +28,9 @@ extends Node3D
 ## player (posts, fences, players pass through the shot); it only keeps the
 ## lens out of solid things and out from behind big scenery, easing in fast
 ## and out slowly. While the automatic swing is turning the view and the
-## move stick is held steady, the stick keeps the direction it had
-## (steer_forward), so a run doesn't curl as the camera comes round.
+## move stick is held steady, the stick's frame follows the view slowly
+## (steer_forward), so a run bends gently with the camera instead of curling
+## at its speed or staying on the old line.
 
 ## 2026-12-17, "the camera does the work" (Tuning.CAM_AUTO_TARGET, the
 ## playtest: "in 3rd person I'm always turning the camera with the right
@@ -153,7 +154,7 @@ var _occluders: CameraOccluders = null
 var _occluders_looked := false
 var _probe: PhysicsShapeQueryParameters3D
 ## The move stick's frame of reference (steer_forward): the camera's yaw,
-## held while the automatic swing turns and the stick doesn't.
+## followed slowly (CAM_STEER_*) while the stick doesn't turn.
 var _steer_yaw := 0.0
 var _steer_move := Vector2.ZERO
 ## The switch swing's destination frame has been taken (see _update_steer).
@@ -720,20 +721,18 @@ func _auto_idle() -> void:
 
 
 ## The forward the move stick is read against (HumanBrain). Normally the
-## camera's. While the automatic swing is turning the view and the stick
-## is held within CAM_STEER_RELOCK_ANGLE of where it was, it keeps the
-## direction it had: holding right, the player keeps running the way they
-## were going as the camera comes round behind them, instead of curling
-## round with it.
+## camera's. While the stick is held within CAM_STEER_RELOCK_ANGLE of where it
+## was, the frame follows the camera at a capped, eased rate (CAM_STEER_*): holding
+## right as the automatic swing turns the view, the run bends round with it
+## slowly, a gentle curve, rather than curling at the camera's own speed.
 ##
-## When the swing ends with the stick still steady, the frame used to snap to the
-## camera in one frame, so the run direction jumped by however far the camera had
-## turned (measured 2026-12-22, scenes/dev/steer_probe: 40-80 degrees at once, and
-## 136-179 when the swing had carried the view round to the goals behind a run). It
-## now closes a modest gap at CAM_STEER_CATCHUP_RATE, a gentle curve, and a gap past
-## CAM_STEER_HOLD_ANGLE is simply held: he keeps running the way the stick was
-## pushed until he lets go or turns it (a run at the lens is his choice, not a
-## reason to reverse him). It re-syncs at once when the move stick is let go or
+## It used to snap to the camera in one frame when the swing ended (a 40-80 degree
+## jump of the run direction, 136-179 when the swing had carried the view round to
+## the goals behind a run, steer_probe 2026-12-22), and then to hold the old frame
+## outright while the swing turned and for any gap past 120 degrees; the 2026-12-28
+## playtest said a run "keeps heading the old way" after the camera turns (steer_
+## probe: the frame sat 130-165 degrees off the lens for the whole run). It now always
+## follows, only slowly. It re-syncs at once when the move stick is let go or
 ## turned past the relock angle (a new intent), when he looks round himself, and on
 ## any real camera cut or swing (a switch, a recentre, the set shot, the goal-kick
 ## sweep: _steer_resync), where the stick must read against what he now sees.
@@ -782,13 +781,14 @@ func _update_steer(delta: float) -> void:
 	_steer_swing_latched = false
 	var steady := mode == Mode.CHASE and not cutting and move.length() > 0.3 and _steer_move.length() > 0.3 \
 		and absf(_steer_move.angle_to(move)) < deg_to_rad(Tuning.CAM_STEER_RELOCK_ANGLE)
-	if steady and _auto_driving:
-		return   # the swing is turning the view: keep the frame he was running in
 	if steady and not _looking_now:
+		# Always follow, slowly: fast for a wide gap, easing off as it closes so the
+		# frame arrives without a kink (a constant rate stops dead at the end), and
+		# never faster than CAM_STEER_CATCHUP_RATE however fast the swing is.
 		var gap := angle_difference(_steer_yaw, cam_yaw)
-		if absf(gap) > deg_to_rad(Tuning.CAM_STEER_HOLD_ANGLE):
-			return   # carried well round: he keeps his line
-		var step := deg_to_rad(Tuning.CAM_STEER_CATCHUP_RATE) * delta
+		var rate := clampf(rad_to_deg(absf(gap)) * Tuning.CAM_STEER_FOLLOW_GAIN,
+			Tuning.CAM_STEER_MIN_RATE, Tuning.CAM_STEER_CATCHUP_RATE)
+		var step := deg_to_rad(rate) * delta
 		_steer_yaw += clampf(gap, -step, step)
 		if absf(angle_difference(_steer_yaw, cam_yaw)) < 0.002:
 			_steer_move = move
@@ -1031,7 +1031,21 @@ func _update_full_side(delta: float) -> void:
 	_camera.fov = lerpf(_camera.fov, target_fov, 1.0 - exp(-Tuning.CAM_FOV_RATE * delta))
 
 
+## The physics frame the focus spring last ran on (CAM_FOCUS_ON_TICK).
+var _focus_tick := -1
+
+
 func _update_focus(delta: float) -> void:
+	if Tuning.CAM_FOCUS_ON_TICK:
+		# The players move on the physics tick, so the spring that follows them runs
+		# on it too, for the time those ticks covered: on a frame with no tick the
+		# rig stays where it is and the player with it (see CAM_FOCUS_ON_TICK).
+		var tick := Engine.get_physics_frames()
+		if tick == _focus_tick:
+			return
+		var ticks := clampi(tick - _focus_tick, 1, 8) if _focus_tick >= 0 else 1
+		_focus_tick = tick
+		delta = float(ticks) / float(Engine.physics_ticks_per_second)
 	var want := 0.0
 	if is_instance_valid(ball) and ball.is_airborne():
 		var travelled := ball.global_position.distance_to(target.global_position)

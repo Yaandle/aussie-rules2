@@ -38,6 +38,7 @@ func _ready() -> void:
 	_check_leagues()
 	_check_ladders_and_stats()
 	_check_real_result()
+	_check_height_and_sim_credit()
 	_check_promotion_and_retire()
 	await _check_screens()
 	print("career_check: %s" % ("all as expected" if _failures == 0 else "%d FAILED" % _failures))
@@ -148,7 +149,16 @@ func _check_ladders_and_stats() -> void:
 		var line := p.season_line(p.player_id)
 		_report("your player has a game for every round", CareerProfile.stat_total(line, "games") == EXPECTED_ROUNDS[index],
 			"games %d" % CareerProfile.stat_total(line, "games"))
-		_report("a simmed season earns no upgrades", p.upgrades_available == 0)
+		# Each simmed game pays a quarter of a played one's upgrades, the fraction carried
+		# (Tuning.CAREER_SIM_UPGRADE_SHARE); the finals the season ran on into add up to
+		# four more games at most. Nothing is spent here, so it all sits in the bank.
+		var per_sim := float(p.upgrades_per_game()) * Tuning.CAREER_SIM_UPGRADE_SHARE
+		var banked := float(p.upgrades_available) + p.upgrade_credit
+		_report("a simmed season earns a quarter of a played game's upgrades per round",
+			banked >= per_sim * EXPECTED_ROUNDS[index] - 0.001
+				and banked <= per_sim * (EXPECTED_ROUNDS[index] + 4) + 0.001,
+			"%.2f banked, %.2f a sim over %d rounds" % [banked, per_sim, EXPECTED_ROUNDS[index]])
+		_report("the unspent fraction stays under one upgrade", p.upgrade_credit < 1.0)
 
 
 ## Goals each club scored over the season's played rounds: yours from
@@ -168,6 +178,35 @@ func _goals_by_team(p: Node) -> Dictionary:
 				var team := String(game[side])
 				goals[team] = int(goals.get(team, 0)) + CareerSeason.parse_score(String(game[side + "_score"])).x
 	return goals
+
+
+## Your height is your own (2026-12-28): a change of position leaves it where it
+## was, the roster copy of you matches it, and a save from before it was stored
+## is pinned to the height its position gave it. Simmed games also carry a quarter
+## of an upgrade game across rounds (upgrade_credit), not one a time lost to rounding.
+func _check_height_and_sim_credit() -> void:
+	print("height and sim credit")
+	_career_in(0, 777)
+	var p := CareerProfile
+	p.height = 192.0
+	p.position = TeamFormation.Role.RUCK
+	p.set_position(TeamFormation.Role.ROVER)
+	_report("a change of position keeps your height", is_equal_approx(p.player_height(), 192.0),
+		"%.1f" % p.player_height())
+	p._sync_player_entry()
+	_report("the roster copy of you has it too",
+		is_equal_approx(float(p.roster[p.player_roster_index()]["height"]), 192.0))
+	p.height = -1.0
+	_report("a career with no stored height reads its position's",
+		is_equal_approx(p.player_height(), CareerProfile.height_for_role(p.position)))
+	p.height = 192.0
+	p.upgrades_available = 0
+	p.upgrade_credit = 0.0
+	for i in 4:
+		p.sim_current_round()
+	_report("four simmed rounds earn one game's upgrades",
+		p.upgrades_available == p.upgrades_per_game() and p.upgrade_credit < 0.001,
+		"%d banked, credit %.2f" % [p.upgrades_available, p.upgrade_credit])
 
 
 ## A really-played match keeps its box scores: yours earn upgrades, the

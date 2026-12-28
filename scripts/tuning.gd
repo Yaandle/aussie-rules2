@@ -758,14 +758,29 @@ const CAM_AUTO_PITCH_RATE := 1.2           # 1/s back to CAM_PITCH_DEFAULT
 const CAM_AUTO_BALL_MIN_DIST := 8.0        # m; a ball coming down nearer isn't looked toward
 const CAM_AUTO_BALL_MAX_ANGLE := 100.0     # deg; nor one coming down behind the view
 const CAM_AUTO_BALL_WEIGHT := 0.7          # share of the look a ball in the air takes
+## 2026-12-28 playtest, "the third-person camera is choppier than the side camera":
+## the rig's focus spring ran every rendered frame while the players only move on
+## the 60 Hz physics tick, so on a faster display the player shivered about the
+## screen (camera_judder_probe at 144 Hz: 4.8 px rms from behind him, 0.07 from the
+## side mount, with 58% of frames having no tick at all). The spring now runs only on
+## frames that had a physics tick, with the time those ticks covered, so the camera
+## and the player step together; the view's yaw, pitch, arm and FOV stay per frame.
+## False restores the per-frame spring.
+const CAM_FOCUS_ON_TICK := true
 const CAM_STEER_RELOCK_ANGLE := 35.0       # deg the move stick turns before it re-reads the camera
-## After the automatic swing ends with the move stick steady, the stick's frame
-## closes on the camera at this rate (deg/s) instead of snapping; a gap over
-## CAM_STEER_HOLD_ANGLE is held. Under the player's own turn
-## cap on purpose: the curve is the camera's doing, so it must be gentler than a
-## deliberate turn. Unplaytested feel guesses.
-const CAM_STEER_CATCHUP_RATE := 70.0
-const CAM_STEER_HOLD_ANGLE := 120.0   # deg; a bigger gap is held (he keeps his line), not eased or snapped
+## While the move stick is steady the stick's frame follows the camera, never
+## snapping: it closes the gap at CAM_STEER_FOLLOW_GAIN per second of the gap,
+## between CAM_STEER_MIN_RATE (so the last few degrees still arrive) and
+## CAM_STEER_CATCHUP_RATE (deg/s). Under the player's own turn cap on purpose:
+## the curve is the camera's doing, so it must be gentler than a deliberate turn.
+## 2026-12-28 playtest, "after the camera turns, your player keeps heading the old
+## way ... the movement with left stick doesn't slowly update when the camera
+## does": it used to hold the old frame outright while the automatic swing turned
+## the view and for any gap over 120 degrees, so a run stayed on its old line for
+## as long as the stick was held. Unplaytested feel guesses.
+const CAM_STEER_CATCHUP_RATE := 55.0
+const CAM_STEER_MIN_RATE := 12.0
+const CAM_STEER_FOLLOW_GAIN := 1.6
 
 ## The target-seeking automatic view (2026-12-17 playtest: "in 3rd person I'm
 ## always turning the camera with the right stick"; BroadcastCamera's
@@ -2919,10 +2934,11 @@ const MARK_CONTEST_BODY_MIN_SPEED := 2.0   # m/s
 ## linear between. Must match StatRow.SEGMENTS so a level is a square.
 const CAREER_ATTRIBUTE_LEVELS := 9
 
-## Career HEIGHT comes from position, not a slider or an upgrade: under the
-## "every attribute starts on one square" rule a ruckman would be 169 cm.
-## Changing position re-sets it. Inside CHARACTER_HEIGHT_MIN..MAX; the
-## groupings are CareerProfile.height_for_role()'s.
+## Career HEIGHT is picked once, on the create screen (CHARACTER_HEIGHT_MIN..MAX,
+## default CHARACTER_HEIGHT_DEFAULT) and is fixed for the career: it is not an
+## attribute or an upgrade, and since 2026-12-28 changing position no longer
+## changes it. These per-position heights are only what a save from before then
+## is pinned to when it first loads (CareerProfile.height_for_role()).
 const CAREER_HEIGHT_RUCK := 200.0      # cm, unplaytested feel guess
 const CAREER_HEIGHT_KEY := 193.0       # cm — FB/CHB/CHF/FF, unplaytested feel guess
 const CAREER_HEIGHT_MEDIUM := 185.0    # cm — flanks, wings, centre, ruck rover; unplaytested feel guess
@@ -2939,6 +2955,13 @@ const CAREER_START_LEVEL_HARD := 0
 ## earlier "3 for now" came before difficulty existed.
 const CAREER_UPGRADES_PER_GAME_EASY := 5
 const CAREER_UPGRADES_PER_GAME_HARD := 2
+## A game you sim (CareerProfile.sim_current_round(), the dashboard's F8 / F9)
+## earns this share of a played one's upgrades: 2026-12-28 playtest, "simming gives
+## no upgrades, change this to just give a quarter as much as playing the full
+## game". The fraction is carried between sims (CareerProfile.upgrade_credit), so
+## five a game is 1.25 a sim: 1, 1, 1, 2 over four. A round you sit out injured
+## still earns nothing, you weren't there. Unplaytested feel guess.
+const CAREER_SIM_UPGRADE_SHARE := 0.25
 ## Highest level an attribute can reach in league tier 0 (Juniors); each
 ## league up allows one more, to CAREER_ATTRIBUTE_LEVELS at the top.
 ## Unspent upgrades bank, so promotion is what unlocks growth — without a
@@ -3678,11 +3701,23 @@ static func action_speed_scale(action: Action) -> float:
 # locomotion (not the human's, not carrying, not in an action or ragdoll).
 # All three are unplaytested feel guesses, in metres from the camera.
 ## Past this, update every 2nd frame.
-const ANIM_LOD_NEAR_DISTANCE := 35.0
+const ANIM_LOD_NEAR_DISTANCE := 24.0
 ## Past this, every 4th.
-const ANIM_LOD_FAR_DISTANCE := 70.0
+const ANIM_LOD_FAR_DISTANCE := 55.0
 ## Master switch, so a playtest can compare.
 const ANIM_LOD_ENABLED := true
+## 2026-12-28 playtest, "3rd person camera is lower fps than full side": the two
+## distances above were tuned for the FULL_SIDE mount, 25-60 m from everyone. A chase
+## camera sits on the ground beside the human, so nearly all 35 others are inside
+## ANIM_LOD_NEAR_DISTANCE and animate at the full rate although only a handful are in
+## shot (camera_judder_probe --noanim: about 16-22 ms of a 40 ms chase frame, against
+## 7 ms from the side mount; bodies updated per frame about 27 against 10). NEAR / FAR
+## are now 24 / 55 (they were 35 / 70), and a runner outside the view (or behind the
+## lens) also updates every 4th frame, past ANIM_LOD_OFFSCREEN_MIN_DISTANCE so one who
+## is about to step into shot never holds a stale pose: about 15 body-updates a frame.
+## Unplaytested feel guess.
+const ANIM_LOD_OFFSCREEN := true
+const ANIM_LOD_OFFSCREEN_MIN_DISTANCE := 8.0
 
 
 # ── Foot planting (2026-12-11, MOTOR_CONTROL_AUDIT Phase 3 / task 6AG-b) ──

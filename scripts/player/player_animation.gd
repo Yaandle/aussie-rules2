@@ -452,6 +452,9 @@ var _tree: AnimationTree
 ## for the match's life only: the dev sweeps and viewers run the full rate,
 ## so their tables don't depend on where a camera happens to sit.
 static var lod_enabled := false
+## How many times a tree has been switched between the engine's own processing and
+## manual advance (each switch rebuilds the tree's track caches). Dev probes read it.
+static var lod_mode_flips := 0
 var _lod_manual := false
 var _lod_owed := 0.0
 var _lod_frame := 0
@@ -1241,12 +1244,14 @@ func _lod_update(controller: PlayerController, delta: float) -> bool:
 	if step <= 1:
 		if _lod_manual:
 			_lod_manual = false
+			lod_mode_flips += 1
 			_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 			_lod_owed = 0.0
 			_lod_frame = 0
 		return true
 	if not _lod_manual:
 		_lod_manual = true
+		lod_mode_flips += 1
 		_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_lod_owed += delta
 	_lod_frame += 1
@@ -1268,9 +1273,23 @@ func _lod_step(controller: PlayerController) -> int:
 	var d := camera.global_position.distance_to(controller.global_position)
 	if d > Tuning.ANIM_LOD_FAR_DISTANCE:
 		return 4
+	# Nobody sees a runner who is outside the shot (a chase camera sees a small
+	# slice of the ground, and everyone is within ANIM_LOD_NEAR_DISTANCE of it).
+	if Tuning.ANIM_LOD_OFFSCREEN and d > Tuning.ANIM_LOD_OFFSCREEN_MIN_DISTANCE \
+			and not _in_shot(camera, controller.global_position):
+		return 4
 	if d > Tuning.ANIM_LOD_NEAR_DISTANCE:
 		return 2
 	return 1
+
+
+## Whether a body standing at `at` is, or is about to be, in `camera`'s shot: the
+## centre, the head, and a metre to either side, so one half in at the edge counts.
+func _in_shot(camera: Camera3D, at: Vector3) -> bool:
+	var side := camera.global_transform.basis.x * 1.2
+	var chest := at + Vector3.UP * 0.9
+	return camera.is_position_in_frustum(chest) or camera.is_position_in_frustum(chest + side) \
+		or camera.is_position_in_frustum(chest - side) or camera.is_position_in_frustum(at + Vector3.UP * 1.9)
 
 
 ## Tips the Spine by _lean_deg about the body's own left-right axis and

@@ -39,6 +39,14 @@ static func stepped(angle: float, step: int, wrap := false) -> float:
 	return float(STEPS[clampi(i, 0, STEPS.size() - 1)])
 
 
+## The next named preset after `angle` (wrapping), for one-button cycling.
+static func next_preset(angle: float) -> float:
+	for preset: Dictionary in PRESETS:
+		if float(preset.angle) > angle + 0.001:
+			return float(preset.angle)
+	return float(PRESETS[0].angle)
+
+
 ## "HIGH 150%" on a preset, "125%" between them.
 static func label(angle: float) -> String:
 	for preset: Dictionary in PRESETS:

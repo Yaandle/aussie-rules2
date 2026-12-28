@@ -295,13 +295,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if HighlightsScreen.is_open_request(event):
 		_busy = HighlightsScreen.open_from(scene_file_path)
 		return
-	if event.is_action_pressed(&"ui_up"):
+	if event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"move_forward"):
 		_select(maxi(_selected - 1, 0))
-	elif event.is_action_pressed(&"ui_down"):
+	elif event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"move_back"):
 		_select(mini(_selected + 1, _rows.size() - 1))
-	elif event.is_action_pressed(&"ui_accept"):
+	elif CareerMatchEndScreen.is_accept_press(event):
 		(_rows[_selected]["action"] as Callable).call()
-	elif event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
+	elif event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel") \
+			or event.is_action_pressed(&"decline"):
 		_return_to_menu()
 
 
