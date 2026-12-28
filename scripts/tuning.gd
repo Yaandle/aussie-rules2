@@ -2681,6 +2681,13 @@ const RUCK_HIT_OUT_UP_SPEED := 1.5      # m/s of lift, so it reads as a palm, no
 ## height, and a human reacting to the visible throw-up rather than a
 ## frame-perfect input still gets a genuine shot at it.
 const RUCK_CONTEST_WINDOW := 2.0        # s
+## A field ball-up or a throw-in hands the human HOME's ruckman this long after the
+## ruckmen are put on the spot (FullGame._begin_ruck_contest), not at the whistle:
+## they only walk onto it ~2 s later, and the camera swung to a ruckman standing
+## wherever he had been (playtest 2026-12-28, "pre-emptively switching to ruckman
+## too soon"). 0 = the moment they are placed; < 0 = the old hand-over at the whistle.
+## A centre bounce is unchanged (everyone is on his slot at once). Unplaytested feel guess.
+const RUCK_HANDOVER_DELAY := 0.4        # s
 ## An RB press made early (during the throw-up, or with the ball out of
 ## RUCK_CONTEST_JUMP_RANGE) is latched rather than dropped, and leaps once
 ## the ball is in range and rising slower than this — near the toss's peak

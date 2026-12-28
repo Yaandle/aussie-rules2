@@ -58,6 +58,7 @@ $checks = @(
 	@{ Name = "tackle_adjacent"; Scene = "tackle_adjacent_check"; Engine = @("--fixed-fps", "60");                  User = @();            Must = "all as expected" },
 	@{ Name = "oob_coast";      Scene = "oob_coast_check";      Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "ruck_ai";        Scene = "ruck_ai_check";        Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "ruck_handover";  Scene = "ruck_handover_check";  Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "play_on_banner"; Scene = "play_on_banner_check"; Engine = @("--fixed-fps", "60");                    User = @();            Must = "all as expected" },
 	@{ Name = "quick_setup";   Scene = "quick_setup_check";   Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "stamina";       Scene = "stamina_check";       Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected"; NoErrors = $true },

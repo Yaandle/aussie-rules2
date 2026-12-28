@@ -104,6 +104,16 @@ var _defence_switch_down := false
 var _defence_switch_held := 0.0
 var _defence_switch_flicked := false
 
+## FULL_TEAM, a field ball-up or a throw-in: the HOME ruckman the human is about to
+## be handed, and the seconds left before it happens. The ruckmen only walk onto the
+## spot when the contest begins (_begin_ruck_contest), about 2 s after the whistle,
+## so the hand-over waits for that and a beat more (Tuning.RUCK_HANDOVER_DELAY). It
+## used to happen at the whistle: playtest 2026-12-28, "when I tackle a player and it
+## is ball up it randomly switches player ... pre-emptively switching to ruckman too
+## soon". The camera swung to a ruckman standing wherever he had been.
+var _ruck_handover_to: PlayerController = null
+var _ruck_handover_timer := 0.0
+
 ## FULL_TEAM: the human's kicker, kept until their kick has played out
 ## before control moves on (_on_home_kick_disposed), and how long is left.
 var _kick_switch_from: PlayerController = null
@@ -211,6 +221,7 @@ func _physics_process(delta: float) -> void:
 		_police_centre_square()
 	_check_out_of_bounds()
 	_update_kick_switch(delta)
+	_update_ruck_handover(delta)
 	_update_auto_switch(delta)
 	_update_defence_follow(delta)
 	_update_switch_input(delta)
@@ -910,9 +921,11 @@ func _begin_ruck_contest(spot: Vector3, contestant_a: PlayerController,
 	contestant_a.set_ruck_contestant(true, release + Tuning.RUCK_CONTEST_WINDOW)
 	contestant_b.set_ruck_contestant(true, release + Tuning.RUCK_CONTEST_WINDOW)
 	_ruck_contestants = [contestant_a, contestant_b]
-	# FULL_TEAM: the human takes the HOME ruckman for the contest (normally
-	# already done when the stoppage was called — _hand_human_the_ruck).
-	_hand_human_the_ruck(contestant_a if contestant_a.team == Tuning.Team.HOME else contestant_b)
+	# FULL_TEAM: the human takes the HOME ruckman for the contest. A centre bounce
+	# did that when it was called (_hand_human_the_ruck, everyone is on his slot at
+	# once); a field ball-up and a throw-in do it here, now the ruckmen are on the
+	# spot, after a short beat (_update_ruck_handover).
+	_begin_ruck_handover(contestant_a if contestant_a.team == Tuning.Team.HOME else contestant_b)
 
 	var umpire := _field.field_umpire()
 	if is_instance_valid(umpire):
@@ -979,6 +992,37 @@ func _hand_human_the_ruck(ruckman: PlayerController = null) -> void:
 	if ruckman == null and not _home_players.is_empty():
 		ruckman = _home_players[0]
 	_assign_human_to(ruckman, &"ruck")
+
+
+## The ruckmen have just been put on the spot: hand the human HOME's ruckman now,
+## or after Tuning.RUCK_HANDOVER_DELAY so the camera does not lurch on the same
+## frame the bodies are placed (and the Jolt same-frame placement race has passed).
+## Nothing to wait for when he is the human already (a centre bounce).
+func _begin_ruck_handover(ruckman: PlayerController) -> void:
+	_ruck_handover_to = null
+	if ControlMode.controlled_player(Tuning.Team.HOME) == ruckman:
+		return
+	if Tuning.RUCK_HANDOVER_DELAY <= 0.0:
+		_hand_human_the_ruck(ruckman)
+		return
+	_ruck_handover_to = ruckman
+	_ruck_handover_timer = Tuning.RUCK_HANDOVER_DELAY
+
+
+func _update_ruck_handover(delta: float) -> void:
+	if _ruck_handover_to == null:
+		return
+	if _ruck_contestants.is_empty() or GameState.phase == GameState.Phase.SCORE \
+			or GameState.phase == GameState.Phase.FINISHED:
+		_ruck_handover_to = null   # the contest is over or play has moved on
+		return
+	_ruck_handover_timer -= delta
+	if _ruck_handover_timer > 0.0:
+		return
+	var ruckman := _ruck_handover_to
+	_ruck_handover_to = null
+	if is_instance_valid(ruckman):
+		_hand_human_the_ruck(ruckman)
 
 
 ## A ruckman has palmed the ball away — the contest is over, so drop the
@@ -1176,8 +1220,10 @@ func _on_field_ball_up(tackler: PlayerController, tackled: PlayerController) -> 
 	# hovering over the spot.
 	_rest_ball_at(spot)
 	# Each team's ruckman contests it, not the tackler and tackled (see
-	# _begin_ruck_contest).
-	_hand_human_the_ruck()
+	# _begin_ruck_contest). The human is handed HOME's ruckman there, once he is
+	# on the spot, not at the whistle (Tuning.RUCK_HANDOVER_DELAY).
+	if Tuning.RUCK_HANDOVER_DELAY < 0.0:
+		_hand_human_the_ruck()
 	_start_pause(Tuning.CENTRE_BOUNCE_DELAY,
 		_begin_ruck_contest.bind(spot, _home_players[0], _away_players[0]))
 
@@ -1707,7 +1753,8 @@ func _trigger_out_of_bounds(pos: Vector3) -> void:
 	GameState.phase = GameState.Phase.STOPPAGE
 	_scoreboard.flash("OUT OF BOUNDS", Tuning.OUT_OF_BOUNDS_PAUSE_DURATION)
 	AudioManager.play_whistle()
-	_hand_human_the_ruck()
+	if Tuning.RUCK_HANDOVER_DELAY < 0.0:
+		_hand_human_the_ruck()   # else _begin_ruck_contest, once the ruckmen are on the spot
 	_start_pause(Tuning.OUT_OF_BOUNDS_PAUSE_DURATION,
 		_resume_after_out_of_bounds.bind(throw_in_point))
 
