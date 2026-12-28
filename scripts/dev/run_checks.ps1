@@ -43,6 +43,7 @@ $checks = @(
 	@{ Name = "pass_lead";     Scene = "pass_lead_check";     Engine = @("--fixed-fps", "60");                      User = @();            Must = "" },
 	@{ Name = "juke";          Scene = "juke_check";          Engine = @("--fixed-fps", "60");                      User = @();            Must = "" },
 	@{ Name = "juke_lb";       Scene = "juke_lb_check";       Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "juke_step";     Scene = "juke_step_check";     Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "steer_states";  Scene = "steer_states_probe";  Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "fend";          Scene = "fend_check";          Engine = @("--fixed-fps", "60");                      User = @();            Must = "" },
 	@{ Name = "tackle_press";  Scene = "tackle_press_check";  Engine = @("--fixed-fps", "60");                      User = @();            Must = "no press swallowed" },

@@ -2044,6 +2044,42 @@ const FEND_SHOVE_SPEED := 3.0         # m/s back, at even mass
 const FEND_SHOVE_MASS_RATIO := Vector2(0.7, 1.35)
 const FEND_SHOVE_STUN := 0.4          # s
 
+# Fend, second pass (playtest 2026-12-28: "use the left hand if the player is on
+# the left, make it actually push off the player more and we see the defence get
+# pushed back"). Three switches, each back to the 2026-11-16 behaviour when off:
+#  FEND_SIDE_HAND   the hand on the opponent's side goes out (the left arm to a
+#                   man on the left, the right to one on the right) and the ball
+#                   sits in the other. Held for the whole fend, so it can't swap
+#                   hands as the defender swings across.
+#  FEND_STRIKE      the arm no longer just blends in: the palm starts cocked
+#                   FEND_COCK_BACK m from the shoulder and drives out to the
+#                   chest in FEND_STRIKE_TIME, the trunk twisting FEND_TWIST_DEG
+#                   to put that shoulder forward and tipping FEND_LEAN_DEG into
+#                   the man (ease out with the arm), and the shove lands when
+#                   the palm gets there (FEND_SHOVE_AT into the fend) rather
+#                   than on the first frame. Models in FEND_STRIKE_MODELS only
+#                   (8thbuild, 9thbuild: the body work is gated, 2026-12-15).
+#  FEND_SHOVE_STRONG the shove itself: FEND_SHOVE_SPEED_STRONG (not _SPEED) and
+#                   a softer decay (FEND_SHOVE_BRAKE m/s^2 for FEND_SHOVE_PUSH_TIME
+#                   instead of BRAKING 14), so the defender is driven back
+#                   ~1.2 m, not 0.3 m, and off balance FEND_SHOVE_STUN_STRONG.
+#                   Physical and deterministic, still never a roll.
+# All unplaytested feel guesses.
+const FEND_SIDE_HAND := true
+const FEND_STRIKE := true
+const FEND_STRIKE_MODELS: Array[String] = ["8thbuild", "9thbuild"]
+const FEND_SIDE_LOOK := 4.0           # m: who the hand is chosen by, before the arm's own range reaches him
+const FEND_STRIKE_TIME := 0.12        # s, cocked to locked out
+const FEND_COCK_BACK := 0.42          # m: where the palm starts from the shoulder
+const FEND_TWIST_DEG := 18.0
+const FEND_LEAN_DEG := 9.0
+const FEND_SHOVE_AT := 0.09           # s into the fend the palm lands (FEND_STRIKE)
+const FEND_SHOVE_STRONG := true
+const FEND_SHOVE_SPEED_STRONG := 4.4  # m/s back, at even mass
+const FEND_SHOVE_STUN_STRONG := 0.5   # s
+const FEND_SHOVE_BRAKE := 8.0         # m/s^2: the shove's own decay (BRAKING is 14)
+const FEND_SHOVE_PUSH_TIME := 0.6     # s the softer decay lasts after a shove
+
 # Juke and spin (2026-12-09; MECHANICS_AUDIT B3, "Madden's juke"). A carrier
 # flicks the RIGHT stick: sideways to the heading = a juke (a hard cut off
 # the run), back toward where they came from = a spin. Forward does nothing.
@@ -2096,6 +2132,32 @@ const SPIN_ROLL_TO := 0.40
 const SPIN_B_CUT := 0.55
 const SPIN_AWAY_RANGE := 6.0           # m
 const SPIN_YAW_FOLLOW := 30.0          # 1/s: how tightly the rig's yaw follows the spin (PlayerAnimation)
+
+# The juke as a step (playtest 2026-12-28: "make the side step more of a juke/
+# step instead of just a change of direction; one leg should go out further to
+# one side and then step hard; use Madden's juke"). Pure animation on top of the
+# cut above, whose path, pace and slip windows are untouched: the foot on the
+# cut side reaches JUKE_STEP_OUT m out past the line of the run and plants
+# (a lift and a drop, JUKE_STEP_LAND of the way into the cut), holds that spot
+# while the body is driven over it (hips down JUKE_STEP_DROP m and shifted
+# JUKE_STEP_SHIFT m toward it, the trunk banked JUKE_STEP_BANK_DEG and tipped
+# JUKE_STEP_LEAN_DEG into the cut), then lets go, by JUKE_STEP_PUSH of the cut at
+# the latest or as the hips go JUKE_STEP_LET_GO m past it (a fast cut clears the
+# foot sooner), and the leg comes back to the clip over JUKE_STEP_TAIL s (the push-off). Models in
+# JUKE_STEP_MODELS only. All unplaytested feel guesses.
+const JUKE_STEP := true
+const JUKE_STEP_MODELS: Array[String] = ["8thbuild", "9thbuild"]
+const JUKE_STEP_OUT := 0.55            # m out from the hips, across the run
+const JUKE_STEP_AHEAD := 0.10          # m of the plant ahead of the hips
+const JUKE_STEP_LIFT := 0.14           # m the foot rises on its way out
+const JUKE_STEP_LAND := 0.33           # share of EVADE_DURATION the foot lands by
+const JUKE_STEP_PUSH := 0.70           # share it lets go at, at the latest
+const JUKE_STEP_LET_GO := Vector2(0.10, 0.55)  # m the hips have gone past the plant: foot starts / finishes letting go
+const JUKE_STEP_TAIL := 0.12           # s the pose takes to settle after
+const JUKE_STEP_DROP := 0.09           # m the hips sink
+const JUKE_STEP_SHIFT := 0.14          # m the hips move toward the planted foot
+const JUKE_STEP_BANK_DEG := 9.0
+const JUKE_STEP_LEAN_DEG := 7.0
 
 # Fist the ball away (6Y: "RB in a mark contest you might not win is a
 # fist-away, like the ruck tap"). The ruck tap's own leap (HIT_OUT, with its
@@ -2713,6 +2775,22 @@ const RUCK_HANDOVER_DELAY := 0.4        # s
 ## (BALL_UP_TOSS_SPEED 5 m/s), so the leap's contact lands around the top.
 ## Unplaytested feel guess.
 const RUCK_ARMED_FIRE_MAX_RISE := 1.5   # m/s
+## An early (latched) press fires when the ball is HIT_OUT's contact time from topping out
+## (g x 0.4 s, 3.9 m/s of climb left) instead, so its palm arrives as the ball does and the
+## human's latched press meets the AI ruckman's, who leaps at the same instant. At
+## RUCK_ARMED_FIRE_MAX_RISE it fired a quarter-second late, after the ball had topped out.
+## false = that. Unplaytested feel guess.
+const RUCK_ARMED_FIRE_AT_TOP := true
+## Two ruckmen on the same ball (playtest 2026-12-28: the opposition did not compete for
+## the tap). Both leap for it, and each resolves at his own contact instant; the first palm
+## used to take the ball whatever the other's was doing. Now a tap is beaten when the rival
+## is in his own leap, resolves within RUCK_CONTEST_OVERLAP of this instant and will have his
+## palm closer to the ball than mine is now by more than RUCK_CONTEST_MARGIN: the palm that
+## is on the ball wins it, by who jumped on the toss, how high each reaches and where each
+## stands, never a roll. false = the first palm to resolve takes it.
+const RUCK_CONTEST_BY_PALM := true
+const RUCK_CONTEST_OVERLAP := 0.15      # s, unplaytested feel guess
+const RUCK_CONTEST_MARGIN := 0.05       # m, unplaytested feel guess
 
 # The same A press that attempts a Safe Mark becomes this once the ball
 # isn't in the air (design brief: the action comes from "ball state +
@@ -2786,22 +2864,6 @@ const CHARACTER_HEIGHT_DEFAULT := 185.0 # matches HumanoidRig's HIP_HEIGHT rig
 const CHARACTER_KICK_POWER_MIN := 0.7
 const CHARACTER_KICK_POWER_MAX := 1.3
 const CHARACTER_KICK_POWER_STEP := 0.05
-## An early (latched) press fires when the ball is HIT_OUT's contact time from topping out
-## (g x 0.4 s, 3.9 m/s of climb left) instead, so its palm arrives as the ball does and the
-## human's latched press meets the AI ruckman's, who leaps at the same instant. At
-## RUCK_ARMED_FIRE_MAX_RISE it fired a quarter-second late, after the ball had topped out.
-## false = that. Unplaytested feel guess.
-const RUCK_ARMED_FIRE_AT_TOP := true
-## Two ruckmen on the same ball (playtest 2026-12-28: the opposition did not compete for
-## the tap). Both leap for it, and each resolves at his own contact instant; the first palm
-## used to take the ball whatever the other's was doing. Now a tap is beaten when the rival
-## is in his own leap, resolves within RUCK_CONTEST_OVERLAP of this instant and will have his
-## palm closer to the ball than mine is now by more than RUCK_CONTEST_MARGIN: the palm that
-## is on the ball wins it, by who jumped on the toss, how high each reaches and where each
-## stands, never a roll. false = the first palm to resolve takes it.
-const RUCK_CONTEST_BY_PALM := true
-const RUCK_CONTEST_OVERLAP := 0.15      # s, unplaytested feel guess
-const RUCK_CONTEST_MARGIN := 0.05       # m, unplaytested feel guess
 const CHARACTER_KICK_POWER_DEFAULT := 1.0
 
 const CHARACTER_KICK_ACCURACY_MIN := 0.0
@@ -3195,6 +3257,16 @@ const AI_LOOSE_BALL_REACTION_MAX := 0.40   # s
 ## The AI ruckman's reaction to the toss (AIBrain.wants_hit_out): seconds from the ball
 ## being in the air to his tap, scaled by reaction_scale. Unplaytested feel guess.
 const AI_RUCK_REACTION := 0.12
+## The two nominated AI ruckmen stand where FullGame placed them and face the ball while the
+## contest lasts, instead of being walked back to their slots and sent after the loose ball
+## (AIBrain._think_ruck_contest; playtest 2026-12-28, "the opposition ruckman ... just goes
+## for the ball/player and doesn't compete for the ruck tap"). And his leap is timed from the
+## ball's own climb (the palm arrives as it tops out), not a fixed delay. false = the old
+## behaviour. Unplaytested feel guesses.
+const AI_RUCK_HOLDS_SPOT := true
+const AI_RUCK_TIMES_THE_TOP := true
+## How far an AI ruckman steps in under the toss from where he was put (m).
+const AI_RUCK_STEP := 1.0
 
 # ── AI disposal target selection (ai_brain.gd _best_disposal_target / _think_carrying) ──
 # Feel-tuned AI judgement, the same standing as AI_KICK_RANGE / AI_SUPPORT_
@@ -3268,16 +3340,6 @@ const AI_LOOSE_BALL_CEDE_MARGIN := 2.0  # m — an opponent this much nearer the
 # mode.
 const COMMAND_LEAD_DISTANCE := 12.0     # m
 
-## The two nominated AI ruckmen stand where FullGame placed them and face the ball while the
-## contest lasts, instead of being walked back to their slots and sent after the loose ball
-## (AIBrain._think_ruck_contest; playtest 2026-12-28, "the opposition ruckman ... just goes
-## for the ball/player and doesn't compete for the ruck tap"). And his leap is timed from the
-## ball's own climb (the palm arrives as it tops out), not a fixed delay. false = the old
-## behaviour. Unplaytested feel guesses.
-const AI_RUCK_HOLDS_SPOT := true
-const AI_RUCK_TIMES_THE_TOP := true
-## How far an AI ruckman steps in under the toss from where he was put (m).
-const AI_RUCK_STEP := 1.0
 # Call for the ball (Settings.PlayerControlMode.SINGLE_PLAYER — see
 # FullGame._call_for_ball). Not an Aussie Rules rule: there is no "calling" mechanic
 # in the laws of the game, so nothing here has a rule number to cite. It

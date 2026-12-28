@@ -629,6 +629,8 @@ var _fend_timer := 0.0
 var _fend_cooldown := 0.0
 ## This fend has already shoved someone (_update_fend_contact): one per press.
 var _fend_shoved := false
+## A fend's shove is still driving this body back: the softer decay (Tuning.FEND_SHOVE_BRAKE).
+var _shove_push_timer := 0.0
 ## The juke and the spin (Tuning's "Juke and spin"). A timer runs while the
 ## move owns the body (_update_locomotion); the direction is fixed at the
 ## flick, so what the player does with the stick afterwards can't re-aim it.
@@ -742,6 +744,7 @@ func _physics_process(delta: float) -> void:
 	_bump_cooldown = _tick_down(_bump_cooldown, delta)
 	_fend_cooldown = _tick_down(_fend_cooldown, delta)
 	_fend_timer = _tick_down(_fend_timer, delta)
+	_shove_push_timer = _tick_down(_shove_push_timer, delta)
 	_evade_cooldown = _tick_down(_evade_cooldown, delta)
 	_evade_timer = _tick_down(_evade_timer, delta)
 	_spin_cooldown = _tick_down(_spin_cooldown, delta)
@@ -886,10 +889,15 @@ func _update_locomotion(delta: float) -> void:
 	if _knockback.length_squared() > 0.0001:
 		velocity.x = _knockback.x
 		velocity.z = _knockback.z
-		_knockback = _knockback.move_toward(Vector3.ZERO, Tuning.BRAKING * delta)
+		var brake := Tuning.BRAKING
+		if _shove_push_timer > 0.0:
+			brake = minf(brake, Tuning.FEND_SHOVE_BRAKE)
+		_knockback = _knockback.move_toward(Vector3.ZERO, brake * delta)
 		var horizontal_kb := Vector3(velocity.x, 0.0, velocity.z)
 		_speed = horizontal_kb.length()
-		if _speed > Tuning.PIVOT_SPEED_THRESHOLD:
+		# A fend's shove drives him back the way he came: he keeps facing the
+		# carrier and goes backwards, not spun round to face where he is going.
+		if _speed > Tuning.PIVOT_SPEED_THRESHOLD and _shove_push_timer <= 0.0:
 			_heading = horizontal_kb / _speed
 		return
 
@@ -6599,6 +6607,10 @@ func _update_fend_contact() -> void:
 		_animation.set_fend_target(other)
 	if _fend_shoved or other == null or not other.can_be_fended():
 		return
+	# The palm lands when the arm gets there (PlayerAnimation's strike), not on
+	# the first frame of the press.
+	if Tuning.FEND_STRIKE and Tuning.FEND_DURATION - _fend_timer < Tuning.FEND_SHOVE_AT:
+		return
 	var to_other := other.global_position - global_position
 	to_other.y = 0.0
 	var facing := -global_transform.basis.z
@@ -6625,15 +6637,33 @@ func can_be_fended() -> bool:
 func receive_fend(direction: Vector3, by: PlayerController) -> void:
 	var ratio := clampf(by.body_mass / maxf(body_mass, 1.0),
 		Tuning.FEND_SHOVE_MASS_RATIO.x, Tuning.FEND_SHOVE_MASS_RATIO.y)
-	var shove := direction * Tuning.FEND_SHOVE_SPEED * ratio
+	var strong := Tuning.FEND_SHOVE_STRONG
+	var shove := direction * (Tuning.FEND_SHOVE_SPEED_STRONG if strong else Tuning.FEND_SHOVE_SPEED) * ratio
 	take_knock(shove, TackleBalance.balance_loss(shove.length(), 0.0, 1.0), false,
 		Vector3.INF, -direction)
 	_knockback = shove
-	_stun_timer = maxf(_stun_timer, Tuning.FEND_SHOVE_STUN)
+	_stun_timer = maxf(_stun_timer, Tuning.FEND_SHOVE_STUN_STRONG if strong else Tuning.FEND_SHOVE_STUN)
+	if strong:
+		_shove_push_timer = Tuning.FEND_SHOVE_PUSH_TIME
 
 
 func is_fending() -> bool:
 	return _fend_timer > 0.0 and is_carrying()
+
+
+## The opponent a fend would go to, for choosing its hand: the nearest within
+## FEND_SIDE_LOOK, a little wider than the arm's own FEND_TARGET_RANGE, so the
+## hand is right from the first frame of a press made as he closes.
+func fend_look_target() -> PlayerController:
+	return _nearest_opponent_within(Tuning.FEND_SIDE_LOOK)
+
+
+## Seconds into the current fend (0 at the press), or -1 when not fending:
+## PlayerAnimation times the arm's strike from it.
+func fend_age() -> float:
+	if not is_fending():
+		return -1.0
+	return Tuning.FEND_DURATION - _fend_timer
 
 
 func _nearest_opponent_within(radius: float) -> PlayerController:
@@ -6771,6 +6801,26 @@ func is_evading() -> bool:
 
 func is_spinning() -> bool:
 	return _spin_timer > 0.0 and is_carrying()
+
+
+## How far through the juke's cut the body is, 0-1 (EVADE_DURATION spent), or -1
+## when not evading. PlayerAnimation's juke step is timed from it.
+func evade_progress() -> float:
+	if not is_evading():
+		return -1.0
+	return clampf(1.0 - _evade_timer / Tuning.EVADE_DURATION, 0.0, 1.0)
+
+
+## Which side the cut goes: +1 left of the run, -1 right (0 when not evading).
+func evade_cut_side() -> float:
+	if not is_evading():
+		return 0.0
+	return signf(_evade_from.signed_angle_to(_evade_dir, Vector3.UP))
+
+
+## The run the cut was taken off (flat, unit), for the step's own axes.
+func evade_run() -> Vector3:
+	return _evade_from
 
 
 ## How far round the spin the body is, radians (signed with the spin's

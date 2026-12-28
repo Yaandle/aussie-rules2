@@ -1218,6 +1218,7 @@ func _process(delta: float) -> void:
 	_apply_stance_pose(delta)
 	_plant_feet(controller, delta)
 	_apply_brake_pose()
+	_apply_juke_step(controller, delta)
 	_apply_gather_scoop(controller, delta)
 	_apply_arm_guard(controller, delta)
 	_clamp_feet_to_ground()
@@ -1421,23 +1422,71 @@ func _apply_contact_sway(delta: float) -> void:
 ## The other body a brace's hands go to (set_hands_target), if any.
 var _hands_target: Node3D = null
 
-## Fend-off (6Y): the left arm's blend (0-1) and who it's aimed at. The
-## ball stays in the right hand (_hands_hold), the left goes out straight.
+## Fend-off (6Y): the arm's blend (0-1) and who it's aimed at. The ball stays
+## in the other hand (_hands_hold), the fend hand goes out straight.
 var _fend := 0.0
 var _fend_target: Node3D = null
 const FEND_REACH := 0.75   ## m ahead of the shoulder when there's nobody to push
+## Which hand: -1 the left, +1 the right (Tuning.FEND_SIDE_HAND: the one on the
+## opponent's side, chosen as the fend starts and held until it is let go).
+var _fend_side := -1.0
+var _fend_side_set := false
+var _fend_side_firm := false   ## chosen with an opponent in view (or the arm is committed)
+var _fend_age := -1.0          ## s into the fend (PlayerController.fend_age), -1 when none
+var _fend_model := -1
 
 
 func set_fend_target(other: Node3D) -> void:
 	_fend_target = other
 
 
+## Whether this model gets the second-pass fend (the hand on the opponent's
+## side, the strike, the trunk into it): Tuning.FEND_STRIKE_MODELS.
+func _fend_strike_ok() -> bool:
+	if _fend_model < 0:
+		_fend_model = 1 if Tuning.FEND_STRIKE_MODELS.has(_model_key()) else 0
+	return _fend_model == 1 and (Tuning.FEND_STRIKE or Tuning.FEND_SIDE_HAND)
+
+
+## The hand that fends now (-1 left, +1 right): the one on the opponent's side
+## on a model that has it, else the left, as it always was.
+func _fend_hand_side() -> float:
+	return _fend_side if _fend_strike_ok() and Tuning.FEND_SIDE_HAND else -1.0
+
+
+## Which of the two the opponent is on, from the carrier's own right: the left
+## hand for a man on the left. Dead ahead keeps the left.
+func _pick_fend_side(body: Node3D) -> float:
+	var other: Node3D = _fend_target if _fend_target != null and is_instance_valid(_fend_target) else null
+	if other == null and body is PlayerController:
+		other = (body as PlayerController).fend_look_target()
+	if other == null:
+		return -1.0
+	var lateral := (other.global_position - body.global_position).dot(body.global_basis.x)
+	return 1.0 if lateral > 0.05 else -1.0
+
+
 ## The fend arm's blend in and out, and the arm itself (_fend_arm).
 func _apply_fend(delta: float) -> void:
 	var body := get_parent() as Node3D
-	var fending := body is PlayerController and (body as PlayerController).is_fending()
+	var controller := body as PlayerController
+	var fending := controller != null and controller.is_fending()
+	_fend_age = controller.fend_age() if controller != null else -1.0
+	if fending and _fend_strike_ok():
+		var have_target := _fend_target != null and is_instance_valid(_fend_target)
+		if not _fend_side_set or (not _fend_side_firm and have_target):
+			_fend_side = _pick_fend_side(body)
+			_fend_side_set = true
+			# Chosen with somebody in view: that's the hand, for this fend.
+			if have_target or controller.fend_look_target() != null:
+				_fend_side_firm = true
+		if have_target or _fend_age >= Tuning.FEND_STRIKE_TIME:
+			_fend_side_firm = true
 	_fend = lerpf(_fend, 1.0 if fending else 0.0,
 		1.0 - exp(-(CONTACT_HANDS_RISE if fending else CONTACT_HANDS_FALL) * delta))
+	if _fend <= 0.01:
+		_fend_side_set = false
+		_fend_side_firm = false
 	if _fend <= 0.01 or _rig == null:
 		return
 	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
@@ -1452,19 +1501,47 @@ func fend_blend() -> float:
 	return _fend
 
 
-## The fend's straight left arm (ArmIK): onto the nearest opponent's chest
-## when one is close, else out ahead of the shoulder at FEND_REACH, which is
-## past the arm's length, so it locks straight.
+## Which hand is out (&"LeftHand" / &"RightHand") while the arm is, else &"".
+func fend_hand() -> StringName:
+	if _fend <= 0.01:
+		return &""
+	return &"LeftHand" if _fend_hand_side() < 0.0 else &"RightHand"
+
+
+## The fend's straight arm (ArmIK): onto the nearest opponent's chest when one
+## is close, else out ahead of the shoulder at FEND_REACH, which is past the
+## arm's length, so it locks straight. On a FEND_STRIKE model the palm starts
+## cocked near the shoulder and drives out over FEND_STRIKE_TIME while the
+## trunk twists that shoulder through and tips into the man, so it reads as a
+## push and not an arm that fades in.
 func _fend_arm(skeleton: Skeleton3D, body: Node3D, right: Vector3) -> void:
-	var upper := skeleton.find_bone(&"LeftUpperArm")
-	var lower := skeleton.find_bone(&"LeftLowerArm")
-	var hand := skeleton.find_bone(&"LeftHand")
+	var strike := _fend_strike_ok() and Tuning.FEND_STRIKE
+	var side := _fend_hand_side()
+	var prefix := "Left" if side < 0.0 else "Right"
+	var upper := skeleton.find_bone(StringName(prefix + "UpperArm"))
+	var lower := skeleton.find_bone(StringName(prefix + "LowerArm"))
+	var hand := skeleton.find_bone(StringName(prefix + "Hand"))
 	if upper < 0 or lower < 0 or hand < 0:
 		return
+	var ext := 1.0
+	if strike and _fend_age >= 0.0:
+		ext = smoothstep(0.0, 1.0, clampf(_fend_age / Tuning.FEND_STRIKE_TIME, 0.0, 1.0))
+	if strike and _lean_bone >= 0:
+		var up_s := (skeleton.global_basis.orthonormalized().inverse() * body.global_basis.y).normalized()
+		var twist := deg_to_rad(Tuning.FEND_TWIST_DEG) * ext * _fend * side
+		_turn_bone(skeleton, _lean_bone, Quaternion(up_s, twist)
+			* Quaternion(right, -deg_to_rad(Tuning.FEND_LEAN_DEG) * ext * _fend))
+		# The eyes stay on the man: most of the twist comes back out of the head.
+		var head := skeleton.find_bone(&"head")
+		if head < 0:
+			head = skeleton.find_bone(&"Head")
+		if head >= 0:
+			_turn_bone(skeleton, head, Quaternion(up_s, -twist * 0.7))
 	var shoulder := skeleton.global_transform * skeleton.get_bone_global_pose(upper).origin
 	var ahead := -body.global_basis.z
 	ahead.y = 0.0
-	var target_world := shoulder + ahead.normalized() * FEND_REACH
+	ahead = ahead.normalized()
+	var target_world := shoulder + ahead * FEND_REACH
 	if _fend_target != null and is_instance_valid(_fend_target):
 		var other_rig := _fend_target.get_node_or_null(^"Rig/Skeleton3D") as Skeleton3D
 		var chest_bone := other_rig.find_bone(&"Chest") if other_rig != null else -1
@@ -1472,7 +1549,13 @@ func _fend_arm(skeleton: Skeleton3D, body: Node3D, right: Vector3) -> void:
 			var chest := other_rig.global_transform * other_rig.get_bone_global_pose(chest_bone).origin
 			if chest.distance_to(shoulder) < FEND_REACH * 2.0:
 				target_world = chest + (shoulder - chest).normalized() * CONTACT_HANDS_SURFACE
-	var pole := (-right * 0.6 + Vector3.DOWN).normalized()
+	if strike:
+		# Cocked: the palm in front of the chest, the elbow back and bent.
+		var drop := 0.2
+		var cocked := shoulder + ahead * sqrt(maxf(Tuning.FEND_COCK_BACK * Tuning.FEND_COCK_BACK - drop * drop, 0.0)) \
+			+ Vector3.DOWN * drop
+		target_world = cocked.lerp(target_world, ext)
+	var pole := (right * side * 0.6 + Vector3.DOWN).normalized()
 	ArmIK.solve(skeleton, upper, lower, hand,
 		skeleton.global_transform.affine_inverse() * target_world, pole, _fend)
 
@@ -2106,6 +2189,141 @@ func note_catch(world_position: Vector3, ball_velocity := Vector3.ZERO, ball_bas
 	_catch_max_time = CATCH_FLIGHT_MAX_TIME
 
 
+## ── Juke step ───────────────────────────────────────────────────────
+## The carrier's juke (PlayerController._update_evade) as a step (Tuning's "The
+## juke as a step"): the cut's path and timing are the controller's and are not
+## touched, this is how the body shows it. The foot on the cut side lifts, goes
+## JUKE_STEP_OUT m out across the line of the run and plants; the foot is held
+## there in the world while the hips sink and shift over it and the trunk banks
+## and tips into the cut; then it lets go and the leg comes back to the clip, the
+## push-off. After the foot planter and the brake, like them: the hips' position
+## (the one position the clips key) and both ankles re-solved. Models in
+## Tuning.JUKE_STEP_MODELS.
+var _jk_t := -1.0              ## seconds since the cut began; < 0 when none
+var _jk_side := 0.0            ## +1 the cut is to the left of the run, -1 the right
+var _jk_run := Vector3.FORWARD
+var _jk_plant := Vector3.INF   ## world: where the planted ankle came down
+var _jk_model := -1
+## For checks: the step's weight now, the widest the planted ankle got across
+## the run (m, measured on the solved pose), the hips' deepest drop (m).
+var juke_step_weight := 0.0
+var juke_step_foot_out := 0.0
+var juke_step_hip_drop := 0.0
+## Ankle height above the turf with the boot flat (FootPlanter's heel and ball
+## clearances put it at about this).
+const JUKE_ANKLE_FLAT := 0.09
+
+
+func _juke_model_ok() -> bool:
+	if _jk_model < 0:
+		_jk_model = 1 if Tuning.JUKE_STEP_MODELS.has(_model_key()) else 0
+	return _jk_model == 1
+
+
+func juke_step_active() -> bool:
+	return _jk_t >= 0.0
+
+
+func _apply_juke_step(controller: PlayerController, delta: float) -> void:
+	juke_step_weight = 0.0
+	var progress := -1.0
+	if Tuning.JUKE_STEP and controller != null and _rig != null and not ragdoll_active and _juke_model_ok():
+		progress = controller.evade_progress()
+	var dur := Tuning.EVADE_DURATION
+	var t_push := Tuning.JUKE_STEP_PUSH * dur
+	if progress >= 0.0:
+		if _jk_t < 0.0:
+			_jk_t = 0.0
+			_jk_side = controller.evade_cut_side()
+			_jk_run = controller.evade_run()
+			_jk_plant = Vector3.INF
+			juke_step_foot_out = 0.0
+			juke_step_hip_drop = 0.0
+		else:
+			_jk_t += delta
+	elif _jk_t >= 0.0:
+		# The cut is over, or was cut short by a hit or a disposal: the foot lets
+		# go from here (never before the push, so a short one still settles).
+		_jk_t = maxf(_jk_t + delta, t_push)
+	if _jk_t < 0.0:
+		return
+	var t_end := dur + Tuning.JUKE_STEP_TAIL
+	if _jk_t >= t_end or ragdoll_active or _rig == null:
+		_jk_t = -1.0
+		_jk_plant = Vector3.INF
+		return
+	var t_land := Tuning.JUKE_STEP_LAND * dur
+	var w := smoothstep(0.0, t_land * 0.7, _jk_t) * (1.0 - smoothstep(t_push, t_end, _jk_t))
+	var foot_w := 1.0 - smoothstep(t_push, t_end, _jk_t)
+	juke_step_weight = w
+	if w < 0.005 and _jk_t > t_land:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or body == null:
+		return
+	if _hips_position_animated < 0:
+		_hips_position_animated = 1 if _position_animated(&"Hips") else 0
+	var hips := skeleton.find_bone(&"Hips")
+	if _hips_position_animated != 1 or hips < 0 or skeleton.get_bone_parent(hips) >= 0:
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	var right := (to_skeleton * body.global_basis.x).normalized()
+	var up := (to_skeleton * body.global_basis.y).normalized()
+	var base := body.global_position
+	var run := Vector3(_jk_run.x, 0.0, _jk_run.z)
+	run = run.normalized() if run.length_squared() > 0.0001 else -body.global_basis.z
+	var lat := run.rotated(Vector3.UP, _jk_side * PI * 0.5)
+	var ankles: Array[Vector3] = []
+	for foot: StringName in [&"LeftFoot", &"RightFoot"]:
+		var idx := skeleton.find_bone(foot)
+		if idx < 0:
+			return
+		ankles.append(skeleton.global_transform * skeleton.get_bone_global_pose(idx).origin)
+	# Leg 0 is the left: the cut to the left steps out with the left foot.
+	var leg := 0 if _jk_side > 0.0 else 1
+	var wide := base + lat * Tuning.JUKE_STEP_OUT + run * Tuning.JUKE_STEP_AHEAD
+	wide.y = base.y + JUKE_ANKLE_FLAT
+	var target := ankles[leg]
+	if _jk_t < t_land:
+		var e := smoothstep(0.0, 1.0, _jk_t / t_land)
+		target = ankles[leg].lerp(wide, e) + Vector3.UP * Tuning.JUKE_STEP_LIFT * sin(PI * e)
+	else:
+		if not _jk_plant.is_finite():
+			_jk_plant = wide
+		# The push-off ends when the body has gone over the foot and left it
+		# behind (the hips past the plant along the cut), however fast that is: a
+		# sprinting cut clears it in ~0.1 s, a jog's takes the whole step.
+		var past := maxf((base - _jk_plant).dot(lat), 0.0)
+		foot_w = minf(foot_w, 1.0 - smoothstep(Tuning.JUKE_STEP_LET_GO.x, Tuning.JUKE_STEP_LET_GO.y, past))
+		target = ankles[leg].lerp(_jk_plant, foot_w) if foot_w < 1.0 else _jk_plant
+	var lat_s := (to_skeleton * lat).normalized()
+	var drop := Tuning.JUKE_STEP_DROP * w
+	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips)
+		- up * drop + lat_s * Tuning.JUKE_STEP_SHIFT * w)
+	juke_step_hip_drop = maxf(juke_step_hip_drop, drop)
+	if _planter == null:
+		_planter = FootPlanter.new()
+	var placed: Array[Vector3] = [ankles[0], ankles[1]]
+	placed[leg] = target
+	for i in 2:
+		_planter.place_ankle(skeleton, i, placed[i])
+	var solved_idx := skeleton.find_bone(&"LeftFoot" if leg == 0 else &"RightFoot")
+	var solved := skeleton.global_transform * skeleton.get_bone_global_pose(solved_idx).origin
+	juke_step_foot_out = maxf(juke_step_foot_out, (solved - base).dot(lat))
+	# Tipped into the cut, banked over the planted foot; the head takes most of
+	# the bank back out so the eyes stay level.
+	if _lean_bone >= 0:
+		var bank_axis := up.cross(lat_s).normalized()
+		_turn_bone(skeleton, _lean_bone, Quaternion(bank_axis, deg_to_rad(Tuning.JUKE_STEP_BANK_DEG) * w)
+			* Quaternion(right, -deg_to_rad(Tuning.JUKE_STEP_LEAN_DEG) * w))
+		var head := skeleton.find_bone(&"head")
+		if head < 0:
+			head = skeleton.find_bone(&"Head")
+		if head >= 0:
+			_turn_bone(skeleton, head, Quaternion(bank_axis, -deg_to_rad(Tuning.JUKE_STEP_BANK_DEG) * 0.6 * w))
+
+
 ## ── Gather scoop ────────────────────────────────────────────────────
 ## A ball taken off the turf (PlayerController._try_gather and
 ## _update_ground_pickup call note_gather just before the take). The take is
@@ -2244,7 +2462,8 @@ func _hands_hold(skeleton: Skeleton3D, to_body: Transform3D, state: StringName) 
 	var from_right := to_body * (skeleton.get_bone_global_pose(int(right.bone)) * (right.centre as Vector3))
 	var keeper: StringName = ONE_HAND_STATES.get(state, &"")
 	if _fend > 0.01:
-		keeper = &"RightHand"   # the left is out fending (6Y)
+		# The fending hand is out (6Y); the ball stays in the other.
+		keeper = &"LeftHand" if _fend_hand_side() > 0.0 else &"RightHand"
 	var one := from_left
 	if keeper == &"RightHand" or (keeper == &"" \
 			and from_right.distance_squared_to(_last_hold) < from_left.distance_squared_to(_last_hold)):
