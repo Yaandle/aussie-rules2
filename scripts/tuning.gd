@@ -2215,6 +2215,22 @@ const SET_SHOT_CLOCK := 20.0   # s
 # Comfortably longer than any kick's flight.
 const AFTER_SIREN_MAX_FLIGHT := 6.0   # s
 
+# A mark taken before the siren is kicked after it, however long the kick takes
+# to line up (2026-12-28 playtest: "I took a mark before the siren, then it went.
+# I went into the goal kick feature, but it didn't let me take the shot"). The
+# siren kick used to need the mark's 5 s of tackle protection (MARK_HOLD_DURATION)
+# to be running, and a shot lined up with the walk-back, the Y sweep and the aim
+# outlasts it. Now the entitlement is the mark itself, for SET_SHOT_CLOCK, as long
+# as he is still on it (within AFTER_SIREN_MARK_MAX_OFF of where he caught it:
+# the walk-back, its run-on, the set shot's extra step back and its run-up, plus
+# a couple of metres). Pressing Y starts the set-shot clock afresh
+# (GOAL_KICK_STARTS_SET_SHOT_CLOCK), as goal_set_shot always did. false for both
+# = the old protection-only rule. Unplaytested feel guesses.
+const AFTER_SIREN_MARK_ENTITLEMENT := true
+const AFTER_SIREN_MARK_MAX_OFF := MARK_RETREAT_DISTANCE + MARK_RETREAT_MAX_EXTRA \
+	+ SET_SHOT_RETREAT_EXTRA + SET_SHOT_RUN_UP_DISTANCE + 2.0   # m
+const GOAL_KICK_STARTS_SET_SHOT_CLOCK := true
+
 # A legal mark inside this range may be turned into a set-shot presentation.
 # 60m is the requested maximum and is within the measured full-charge range
 # of the physical kick model above; it is a presentation gate, never a

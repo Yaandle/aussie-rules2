@@ -532,6 +532,14 @@ var _backpedal_locked_out := false
 var _mark_retreat_remaining := 0.0
 var _mark_retreat_dir := Vector3.ZERO
 var _legal_mark_set_shot := false
+## Where a legal mark was taken and the seconds since, while _legal_mark_set_shot
+## holds. The kick after the siren (FullGame._after_siren_candidate) reads them
+## through holds_set_shot_mark(): a mark entitles its taker to the shot for
+## Tuning.SET_SHOT_CLOCK, not only for the 5 s of tackle protection, because
+## lining the shot up takes longer than that (playtest 2026-12-28: "I took a
+## mark before the siren ... it didn't let me take the shot after the siren").
+var _legal_mark_spot := Vector3.INF
+var _legal_mark_age := 0.0
 
 ## True from the instant goal_set_shot is pressed (in range, still under
 ## mark/free-kick protection) until the kick actually fires or is lost —
@@ -723,6 +731,8 @@ func _physics_process(delta: float) -> void:
 	if _stun_timer <= 0.0:
 		_stun_brake = 0.0
 	_protected_timer = _tick_down(_protected_timer, delta)
+	if _legal_mark_set_shot:
+		_legal_mark_age += delta
 	_frozen_timer = _tick_down(_frozen_timer, delta)
 	if _frozen_timer <= 0.0 and _frozen_anchor.is_finite():
 		_frozen_anchor = Vector3.INF
@@ -4885,7 +4895,7 @@ func _finish_mark_catch(ball: Ball, tier: Tuning.Action) -> void:
 	_animation.note_catch(ball.global_position, ball.linear_velocity, ball.global_basis)
 	_complete_gather(ball)
 	if legal_mark:
-		_legal_mark_set_shot = true
+		note_legal_mark()
 		grant_protection(Tuning.MARK_HOLD_DURATION)
 		_apply_stand_the_mark()
 		_begin_mark_retreat()
@@ -4895,6 +4905,43 @@ func _finish_mark_catch(ball: Ball, tier: Tuning.Action) -> void:
 		var contested := int(last_mark_contest.get("contestants", 1)) > 1
 		InputManager.rumble(Tuning.RUMBLE_MARK_CONTESTED if contested else Tuning.RUMBLE_MARK)
 	mark_caught.emit(tier, legal_mark)
+
+
+## A legal mark has just been taken where he stands: latches the set shot, with
+## the spot and the clock the siren kick reads. Public so a check can stage one.
+func note_legal_mark() -> void:
+	_legal_mark_set_shot = true
+	_legal_mark_spot = Vector3(global_position.x, 0.0, global_position.z)
+	_legal_mark_age = 0.0
+
+
+## Whether he still has the shot a mark gave him: the latch, the ball in his
+## hands, inside `max_range` of the goal he attacks, the shot clock
+## (Tuning.SET_SHOT_CLOCK) not run out and still on the mark: the walk-back, the
+## set shot's extra step back and its run-up are the most he can be off it
+## without having played on. Unlike is_protected() this survives the 5 s tackle
+## protection lapsing while the kick is lined up. What the kick after the siren
+## asks (FullGame._after_siren_candidate).
+func holds_set_shot_mark(max_range: float) -> bool:
+	if not can_take_goal_kick(max_range) or _legal_mark_age > Tuning.SET_SHOT_CLOCK:
+		return false
+	if not _legal_mark_spot.is_finite():
+		return true
+	var off := Vector2(global_position.x - _legal_mark_spot.x, global_position.z - _legal_mark_spot.z)
+	return off.length() <= Tuning.AFTER_SIREN_MARK_MAX_OFF
+
+
+## The set-shot clock for a shot the human has called for with Y (FullGame.
+## _request_goal_kick): the same grant goal_set_shot makes when it lines a kick
+## up, so lining up is not cut short by the mark's 5 s of protection, and the man
+## on the mark is held for as long (stand_the_mark keeps an existing anchor when
+## given none). Also restarts the entitlement the siren kick reads.
+func begin_set_shot_clock() -> void:
+	_legal_mark_age = 0.0
+	grant_protection(Tuning.SET_SHOT_CLOCK)
+	for opponent in _frozen_opponents:
+		if is_instance_valid(opponent):
+			opponent.stand_the_mark(Tuning.SET_SHOT_CLOCK)
 
 
 ## Walking back off the mark (Tuning.MARK_RETREAT_DISTANCE), along the
@@ -5113,10 +5160,7 @@ func _arm_goal_set_shot() -> void:
 	# for the walk-back off the mark.
 	_mark_retreat_dir = -aim_dir
 	_mark_retreat_remaining = Tuning.SET_SHOT_RETREAT_EXTRA
-	grant_protection(Tuning.SET_SHOT_CLOCK)
-	for opponent in _frozen_opponents:
-		if is_instance_valid(opponent):
-			opponent.stand_the_mark(Tuning.SET_SHOT_CLOCK)
+	begin_set_shot_clock()
 	# Borrow the normal behind-the-player Chase framing for the shot if
 	# the broadcast rig is on FULL_SIDE — a no-op there already if it
 	# isn't (see BroadcastCamera.enter_goal_set_shot).

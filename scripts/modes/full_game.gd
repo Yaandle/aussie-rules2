@@ -253,14 +253,21 @@ func _physics_process(delta: float) -> void:
 # the quarter, there and then. Playtest 2026-12-15: it "keeps coming up", and
 # "should ONLY appear if a player has taken a mark and within set shot range".
 
-## Whoever took a mark and is still holding the ball under its protection inside
-## set-shot range (Tuning.GOAL_KICK_MAX_RANGE, the same gate as the goal-kick
-## prompt) at the siren, or null. Protection alone is not enough: a free kick, a
-## kick-in's goal-square protection and a mark taken out of range all have it.
+## Whoever took a mark and is still holding the ball on it inside set-shot range
+## (Tuning.GOAL_KICK_MAX_RANGE, the same gate as the goal-kick prompt) at the
+## siren, or null. Protection alone is not enough: a free kick, a kick-in's
+## goal-square protection and a mark taken out of range all have it. Nor is it
+## needed (2026-12-28): the mark's 5 s of protection is spent by a shot lined up
+## the way the human does it, so a mark taken before the siren keeps its kick for
+## the set-shot clock (PlayerController.holds_set_shot_mark).
 func _after_siren_candidate() -> PlayerController:
 	for player in _home_players + _away_players:
-		if player.is_carrying() and player.is_protected() \
-				and player.can_take_goal_kick(Tuning.GOAL_KICK_MAX_RANGE):
+		if not player.is_carrying():
+			continue
+		if Tuning.AFTER_SIREN_MARK_ENTITLEMENT:
+			if player.holds_set_shot_mark(Tuning.GOAL_KICK_MAX_RANGE):
+				return player
+		elif player.is_protected() and player.can_take_goal_kick(Tuning.GOAL_KICK_MAX_RANGE):
 			return player
 	return null
 
@@ -1122,6 +1129,8 @@ func _request_goal_kick() -> bool:
 		return false
 	_goal_kick_player = player
 	_goal_kick_pending = true
+	if Tuning.GOAL_KICK_STARTS_SET_SHOT_CLOCK:
+		player.begin_set_shot_clock()   # lining up isn't cut short by the 5 s mark protection
 	return true
 
 
