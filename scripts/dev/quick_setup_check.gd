@@ -9,7 +9,9 @@ extends Node3D
 ##                match puts exactly those stats on the AWAY players (HOME
 ##                untouched)
 ##   quarter      MatchState.quarter_length and the opening clock follow
-##                Settings.quarter_length_index
+##                Settings.quarter_length_index; 3 MIN is on the card; a
+##                settings file saved before 3 MIN existed (an index into the
+##                old table) still reads as the length it meant
 ##
 ## Prints a table of average OVERALL per difficulty for the table in the commit.
 ## Settings are changed in memory only (Settings.save() is never called).
@@ -62,13 +64,28 @@ func _ready() -> void:
 	_report("a squad is the same every time (seeded)",
 		RosterGenerator.difficulty_squad(club, 2) == RosterGenerator.difficulty_squad(club, 2), "")
 
-	# --- a match on HARD, 10 MIN quarters
+	# --- 3 MIN is a choice, and old saves keep their meaning
+	var names := Settings.quarter_length_names()
+	_report("the card offers 2, 3, 5, 10 and 20 MIN", names == ["2 MIN", "3 MIN", "5 MIN", "10 MIN", "20 MIN"],
+		str(names))
+	var three := Settings.quarter_index_for_seconds(180.0)
+	_report("3 MIN is 180 s", is_equal_approx(Tuning.QUARTER_LENGTH_OPTIONS[three], 180.0) and names[three] == "3 MIN", "")
+	var from_old := []
+	for old_index in 4:
+		var secs: float = Tuning.QUARTER_LENGTH_OPTIONS[Settings.quarter_index_from_save(-1.0, old_index)]
+		from_old.append(secs)
+	_report("a file saved before 3 MIN existed reads as it did (index 1 was 5 MIN)",
+		from_old == [120.0, 300.0, 600.0, 1200.0], str(from_old))
+	_report("a file saved in seconds reads as seconds",
+		Settings.quarter_index_from_save(180.0, 1) == three and Settings.quarter_index_from_save(1200.0, 0) == 4, "")
+
+	# --- a match on HARD, 3 MIN quarters
 	Settings.quick_difficulty = Settings.Difficulty.HARD
-	Settings.quarter_length_index = 2
+	Settings.quarter_length_index = three
 	var game: Node = (load(FULL_GAME) as PackedScene).instantiate()
 	add_child(game)
 	await get_tree().physics_frame
-	var want_len: float = Tuning.QUARTER_LENGTH_OPTIONS[2]
+	var want_len: float = 180.0
 	_report("quarter length follows the card", is_equal_approx(MatchState.quarter_length, want_len)
 		and is_equal_approx(MatchState.seconds_remaining, want_len),
 		"%.0f s, clock %.0f s" % [MatchState.quarter_length, MatchState.seconds_remaining])

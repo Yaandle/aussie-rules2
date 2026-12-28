@@ -333,7 +333,9 @@ const DIFFICULTY_NAMES: Array[String] = ["EASY", "NORMAL", "HARD", "ELITE"]
 var quick_difficulty: Difficulty = Difficulty.NORMAL
 
 ## Index into Tuning.QUARTER_LENGTH_OPTIONS (the FULL GAME pregame QUARTER
-## LENGTH card). Quick play only; Career keeps Tuning.QUARTER_LENGTH.
+## LENGTH card). Quick play only; Career keeps Tuning.QUARTER_LENGTH. Saved as
+## seconds ("quarter_length_seconds"), because the table has grown (3 MIN,
+## 2026-12-29) and an index saved before that would now name another length.
 var quarter_length_index := 0
 
 
@@ -342,7 +344,27 @@ func quarter_length_seconds() -> float:
 		Tuning.QUARTER_LENGTH_OPTIONS.size() - 1)]
 
 
-## "2 MIN", "5 MIN", ... for the card, from the Tuning table.
+## The option closest to `seconds` (the table is short and sorted; an unknown
+## length lands on its nearest neighbour rather than on the default).
+static func quarter_index_for_seconds(seconds: float) -> int:
+	var best := 0
+	for i in Tuning.QUARTER_LENGTH_OPTIONS.size():
+		if absf(Tuning.QUARTER_LENGTH_OPTIONS[i] - seconds) < absf(Tuning.QUARTER_LENGTH_OPTIONS[best] - seconds):
+			best = i
+	return best
+
+
+## The index to use for a settings file: its saved seconds if it has them, else
+## its old saved index read against the table as it was before 3 MIN existed
+## (`saved_seconds` < 0 means the key was not there).
+static func quarter_index_from_save(saved_seconds: float, legacy_index: int) -> int:
+	if saved_seconds > 0.0:
+		return quarter_index_for_seconds(saved_seconds)
+	var legacy := Tuning.QUARTER_LENGTH_OPTIONS_LEGACY
+	return quarter_index_for_seconds(legacy[clampi(legacy_index, 0, legacy.size() - 1)])
+
+
+## "2 MIN", "3 MIN", ... for the card, from the Tuning table.
 static func quarter_length_names() -> Array[String]:
 	var names: Array[String] = []
 	for seconds: float in Tuning.QUARTER_LENGTH_OPTIONS:
@@ -498,8 +520,9 @@ func _load() -> void:
 	quick_away_team = config.get_value(SECTION, "quick_away_team", "") as String
 	quick_difficulty = clampi(int(config.get_value(SECTION, "quick_difficulty", quick_difficulty)),
 		0, Difficulty.size() - 1) as Difficulty
-	quarter_length_index = clampi(int(config.get_value(SECTION, "quarter_length_index",
-		quarter_length_index)), 0, Tuning.QUARTER_LENGTH_OPTIONS.size() - 1)
+	quarter_length_index = quarter_index_from_save(
+		float(config.get_value(SECTION, "quarter_length_seconds", -1.0)),
+		int(config.get_value(SECTION, "quarter_length_index", 0)))
 	if config.has_section(HUD_SECTION):
 		for key: StringName in HUD_OPTIONS:
 			if config.has_section_key(HUD_SECTION, key):
@@ -531,7 +554,7 @@ func save() -> void:
 	config.set_value(SECTION, "quick_home_team", quick_home_team)
 	config.set_value(SECTION, "quick_away_team", quick_away_team)
 	config.set_value(SECTION, "quick_difficulty", quick_difficulty)
-	config.set_value(SECTION, "quarter_length_index", quarter_length_index)
+	config.set_value(SECTION, "quarter_length_seconds", quarter_length_seconds())
 	for key: StringName in HUD_OPTIONS:
 		config.set_value(HUD_SECTION, key, hud_index(key))
 	config.save(SAVE_PATH)

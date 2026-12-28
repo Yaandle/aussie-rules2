@@ -3085,9 +3085,14 @@ const QUICK_DIFFICULTY_OFFSETS: Array[Vector2] = [
 const QUICK_DIFFICULTY_HEIGHT_SHARE := 0.5
 
 ## FULL GAME pregame QUARTER LENGTH options (Settings.quarter_length_index),
-## in seconds. 2 MIN is the old fixed QUARTER_LENGTH and stays the default;
-## 20 MIN is a real AFL quarter without time-on. Career keeps QUARTER_LENGTH.
-const QUARTER_LENGTH_OPTIONS: Array[float] = [120.0, 300.0, 600.0, 1200.0]
+## in seconds, shortest first. 2 MIN is the old fixed QUARTER_LENGTH and stays
+## the default (index 0); 3 MIN was added 2026-12-29; 20 MIN is a real AFL
+## quarter without time-on. Career keeps QUARTER_LENGTH. Settings saves the
+## length in seconds, not the index, so adding an option never moves a saved one.
+const QUARTER_LENGTH_OPTIONS: Array[float] = [120.0, 180.0, 300.0, 600.0, 1200.0]
+## What the saved index meant before 2026-12-29 (the table without 3 MIN), to
+## read an old settings file once: Settings.quarter_index_from_save.
+const QUARTER_LENGTH_OPTIONS_LEGACY: Array[float] = [120.0, 300.0, 600.0, 1200.0]
 
 ## TeamKit.contrast() score an AWAY preset's jersey must reach against
 ## HOME's before it's used (see team_kit.gd). Default gold vs the red away
