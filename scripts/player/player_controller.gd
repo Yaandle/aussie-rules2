@@ -5673,7 +5673,12 @@ func _update_ruck_contest(_delta: float) -> void:
 	# A press made with the ball already live and in range jumps now — the
 	# player's own timing. An early (latched) press waits for the toss to
 	# slow near its peak, so it can't leap under a ball still climbing.
-	if not fresh and ball.linear_velocity.y > Tuning.RUCK_ARMED_FIRE_MAX_RISE:
+	var fire_below := Tuning.RUCK_ARMED_FIRE_MAX_RISE
+	if Tuning.RUCK_ARMED_FIRE_AT_TOP:
+		# The leap's contact is HIT_OUT's contact time away, so go up when the ball is
+		# that far (g x contact, ~3.9 m/s) from topping out: the palm arrives as it does.
+		fire_below = Tuning.GRAVITY * Tuning.action_contact_time(Tuning.Action.HIT_OUT)
+	if not fresh and ball.linear_velocity.y > fire_below:
 		return
 	_hit_out_armed = false
 	_begin_hit_out()
@@ -5709,10 +5714,20 @@ func _resolve_hit_out() -> void:
 	var connected := false
 	if is_instance_valid(ball) and not ball.is_held:
 		if palm.is_finite():
-			connected = ball.global_position.distance_to(palm) <= Tuning.RUCK_PALM_REACH
+			connected = ball.global_position.distance_to(palm) <= Tuning.RUCK_PALM_REACH \
+				and not _ruck_tap_beaten(ball, palm)
 		else:
 			connected = ball.global_position.distance_to(_carry_point.global_position) \
 				<= Tuning.RUCK_HIT_OUT_REACH
+		# One tap per ball: a palm that resolves in the same moment as the other's, with the
+		# ball already on its way off his hand, only brushes it (it used to be tapped twice and
+		# went where the second palm sent it).
+		if connected and Tuning.RUCK_CONTEST_BY_PALM:
+			var frames := Engine.get_physics_frames()
+			if frames - _ruck_tap_frame <= ceili(Tuning.RUCK_CONTEST_OVERLAP * Engine.physics_ticks_per_second):
+				connected = false
+			else:
+				_ruck_tap_frame = frames
 	if connected:
 		var direction := _brain.hit_out_aim(self)
 		if direction.length_squared() < 0.0001:
@@ -5732,6 +5747,36 @@ func _resolve_hit_out() -> void:
 		ball.knock((out - ball.linear_velocity) * ball.mass)
 	_ruck_collide()
 	hit_out_resolved.emit(self, connected)
+
+
+## The physics frame of the last ruck tap that connected, for the one-tap-per-ball rule above.
+static var _ruck_tap_frame := -100000
+
+
+## Whether the other ruckman's palm will be on the ball ahead of mine: he is in his own
+## leap, his contact is within RUCK_CONTEST_OVERLAP of now, and at that instant (the ball
+## and his palm carried on as they are moving) his palm is closer to it than mine is now
+## by RUCK_CONTEST_MARGIN. Then my palm only brushes it and his takes the tap when he
+## resolves. A rival who has already resolved (his contact is behind him) is not asked:
+## either he took the ball, and mine finds it gone, or he missed.
+func _ruck_tap_beaten(ball: Ball, my_palm: Vector3) -> bool:
+	if not Tuning.RUCK_CONTEST_BY_PALM:
+		return false
+	var rival := _nearest_player(INF, func(other: PlayerController) -> bool:
+		return other.team != team and other._action == Tuning.Action.HIT_OUT and not other._fisting)
+	if rival == null or rival._animation == null:
+		return false
+	var remaining := Tuning.action_contact_time(Tuning.Action.HIT_OUT) - rival._action_elapsed
+	if remaining <= 0.0 or remaining > Tuning.RUCK_CONTEST_OVERLAP:
+		return false
+	var their_palm := rival._animation.hand_world_position(&"RightHand")
+	if not their_palm.is_finite():
+		return false
+	var ball_then := ball.global_position + ball.linear_velocity * remaining \
+		+ Vector3.DOWN * (0.5 * Tuning.GRAVITY * remaining * remaining)
+	var palm_then := their_palm + rival.velocity * remaining
+	var mine := ball.global_position.distance_to(my_palm)
+	return palm_then.distance_to(ball_then) + Tuning.RUCK_CONTEST_MARGIN < mine
 
 
 ## The leap's drift toward the ball (Tuning's RUCK_REACH_ASSIST_SPEED),

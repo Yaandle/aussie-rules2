@@ -2767,6 +2767,22 @@ const CHARACTER_HEIGHT_DEFAULT := 185.0 # matches HumanoidRig's HIP_HEIGHT rig
 const CHARACTER_KICK_POWER_MIN := 0.7
 const CHARACTER_KICK_POWER_MAX := 1.3
 const CHARACTER_KICK_POWER_STEP := 0.05
+## An early (latched) press fires when the ball is HIT_OUT's contact time from topping out
+## (g x 0.4 s, 3.9 m/s of climb left) instead, so its palm arrives as the ball does and the
+## human's latched press meets the AI ruckman's, who leaps at the same instant. At
+## RUCK_ARMED_FIRE_MAX_RISE it fired a quarter-second late, after the ball had topped out.
+## false = that. Unplaytested feel guess.
+const RUCK_ARMED_FIRE_AT_TOP := true
+## Two ruckmen on the same ball (playtest 2026-12-28: the opposition did not compete for
+## the tap). Both leap for it, and each resolves at his own contact instant; the first palm
+## used to take the ball whatever the other's was doing. Now a tap is beaten when the rival
+## is in his own leap, resolves within RUCK_CONTEST_OVERLAP of this instant and will have his
+## palm closer to the ball than mine is now by more than RUCK_CONTEST_MARGIN: the palm that
+## is on the ball wins it, by who jumped on the toss, how high each reaches and where each
+## stands, never a roll. false = the first palm to resolve takes it.
+const RUCK_CONTEST_BY_PALM := true
+const RUCK_CONTEST_OVERLAP := 0.15      # s, unplaytested feel guess
+const RUCK_CONTEST_MARGIN := 0.05       # m, unplaytested feel guess
 const CHARACTER_KICK_POWER_DEFAULT := 1.0
 
 const CHARACTER_KICK_ACCURACY_MIN := 0.0
@@ -3233,6 +3249,16 @@ const AI_LOOSE_BALL_CEDE_MARGIN := 2.0  # m — an opponent this much nearer the
 # mode.
 const COMMAND_LEAD_DISTANCE := 12.0     # m
 
+## The two nominated AI ruckmen stand where FullGame placed them and face the ball while the
+## contest lasts, instead of being walked back to their slots and sent after the loose ball
+## (AIBrain._think_ruck_contest; playtest 2026-12-28, "the opposition ruckman ... just goes
+## for the ball/player and doesn't compete for the ruck tap"). And his leap is timed from the
+## ball's own climb (the palm arrives as it tops out), not a fixed delay. false = the old
+## behaviour. Unplaytested feel guesses.
+const AI_RUCK_HOLDS_SPOT := true
+const AI_RUCK_TIMES_THE_TOP := true
+## How far an AI ruckman steps in under the toss from where he was put (m).
+const AI_RUCK_STEP := 1.0
 # Call for the ball (Settings.PlayerControlMode.SINGLE_PLAYER — see
 # FullGame._call_for_ball). Not an Aussie Rules rule: there is no "calling" mechanic
 # in the laws of the game, so nothing here has a rule number to cite. It

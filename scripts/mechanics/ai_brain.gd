@@ -126,6 +126,9 @@ var _ball_was_held := true
 var _ruck_me: PlayerController = null
 var _ruck_tapped := false
 var _ruck_seen_at := -1
+## Where this ruckman was put when he was nominated into a contest (FullGame places the
+## two either side of the spot), held until the contest is over. Vector3.INF = none.
+var _ruck_stand := Vector3.INF
 var _reaction_timer := 0.0
 
 ## An aimed disposal winding up — the receiver, how many physics frames of
@@ -251,6 +254,18 @@ func update(controller: PlayerController, delta: float) -> void:
 		_think_carrying(controller, delta, pos)
 		return
 
+	if not controller.is_ruck_contestant():
+		# Between contests, every frame: wants_hit_out is only asked while he IS one, so
+		# its own reset never ran and _ruck_tapped stayed true after the first tap of
+		# the match. From then on the AI ruckman never leapt again (2026-12-28 playtest:
+		# "the opposition ruckman is not really competing for the ruck tap").
+		_ruck_stand = Vector3.INF
+		_ruck_tapped = false
+		_ruck_seen_at = -1
+	elif Tuning.AI_RUCK_HOLDS_SPOT:
+		_think_ruck_contest(controller, pos)
+		return
+
 	var holder := ball.holder() as PlayerController
 	var is_held := holder != null
 	if not is_held and _ball_was_held:
@@ -349,9 +364,42 @@ func look_direction(_controller: PlayerController) -> Vector3:
 	return _look
 
 
+## One of the two nominated ruckmen, from the moment he is placed at the contest until it
+## is over (a tap connects, or the window lapses): stand where he was put and face the
+## ball, whatever the ball is doing. Playtest 2026-12-28: "the opposition ruckman does not
+## compete for the ruck tap, it just goes for the ball/player". He used to be handled like
+## any other man: while the umpire held the ball he walked back toward his kickoff slot, and
+## the moment it was thrown up the ball was loose and he chased it, so he was 4-5 m from it,
+## out of leap range (RUCK_CONTEST_JUMP_RANGE), when it topped out, and jumped (if at all)
+## as it fell past him. A ruckman stays under it and goes up for it (wants_hit_out times
+## the leap, PlayerController._ruck_reach carries him under the ball while he is in the air).
+func _think_ruck_contest(controller: PlayerController, pos: Vector3) -> void:
+	if not _ruck_stand.is_finite():
+		_ruck_stand = pos
+	var under := _ruck_stand
+	if ball.is_airborne() and not ball.is_held and controller.current_action() != Tuning.Action.HIT_OUT:
+		# The toss is up: step in under where it will top out (at most AI_RUCK_STEP of the
+		# way from where he was put), so the leap's reach (PlayerController._ruck_reach) has
+		# the ball to close on, not a ball a metre and a half off his shoulder.
+		var top := ball.global_position + ball.linear_velocity \
+			* (maxf(ball.linear_velocity.y, 0.0) / Tuning.GRAVITY)
+		var flat := Vector3(top.x, _ruck_stand.y, top.z) - _ruck_stand
+		under = _ruck_stand + flat.limit_length(Tuning.AI_RUCK_STEP)
+		_move_toward(under, pos, 0.7)
+	else:
+		_move_toward(under, pos, 0.5)
+	var to_ball := ball.global_position - pos
+	to_ball.y = 0.0
+	if to_ball.length() > 0.3:
+		_look = to_ball.normalized()
+	else:
+		_look = Vector3.ZERO
+
+
 ## A ruckman reads the toss: once the ball is in the air in his reach he taps, after
 ## a reaction time (AI_RUCK_REACTION_*, scaled by reaction_scale like the loose-ball
-## one). PlayerController._update_ruck_contest latches it and leaps at the ball's
+## one), and not before the ball is no more than the leap's own length (HIT_OUT's
+## contact) from topping out, so his palm arrives as the ball does. PlayerController._update_ruck_contest latches it and leaps at the ball's
 ## peak, exactly as it does for a human's RB; the contact is the same palm-and-ball
 ## geometry, so who wins is timing and reach, never a roll.
 func wants_hit_out() -> bool:
@@ -365,6 +413,11 @@ func wants_hit_out() -> bool:
 	var frame := Engine.get_physics_frames()
 	if _ruck_seen_at < 0:
 		_ruck_seen_at = frame
+	# A higher toss than the usual one is gone up for later: contact is a fixed
+	# HIT_OUT_CONTACT after the press, so press that long before the ball's top.
+	var to_top := maxf(ball.linear_velocity.y, 0.0) / Tuning.GRAVITY
+	if Tuning.AI_RUCK_TIMES_THE_TOP and to_top > Tuning.action_contact_time(Tuning.Action.HIT_OUT):
+		return false
 	var wait := Tuning.AI_RUCK_REACTION * reaction_scale * Engine.physics_ticks_per_second
 	if frame - _ruck_seen_at < wait:
 		return false

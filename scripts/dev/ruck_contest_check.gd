@@ -1,0 +1,178 @@
+extends Node3D
+
+## Dev check: the opposition ruckman contests the tap (2026-12-28 playtest: "the
+## opposition ruckman is not really competing for the ruck tap, so if I tap backwards
+## it just goes for the ball/player and doesn't compete for the ruck tap"). A real Full
+## Game ball-up with a human on the HOME ruckman who presses the hit-out (RB) at a
+## chosen time after the toss leaves the umpire's hands, back toward his own goal, and
+## the AWAY ruckman on his AIBrain. For each press time it prints what each ruckman
+## did: when each leapt (Action.HIT_OUT began, seconds after the release), who tapped
+## the ball and when, and whether the AWAY ruckman was in the air for the tap (the
+## contest) or not.
+##
+## What it asserts is what a contest is, nothing about who should win (that is
+## timing and reach, never a roll: RULES_REFERENCE section 3):
+##   - the AWAY ruckman leaps for the toss at every press time, however early or late
+##     the human goes (a ruckman who is still on the ground when the ball is tapped
+##     away did not contest it);
+##   - he is in the air with his palm up at the moment of the human's tap, close enough
+##     to the ball to have a hand to it (RUCK_PALM_REACH of the ball, or within
+##     RUCK_CONTEST_OVERLAP of his own contact);
+##   - the ball is tapped once: when both palms are on it in the same moment the closer one
+##     takes it and the other only brushes it (Tuning RUCK_CONTEST_*), and both outcomes
+##     happen across the press times, so neither ruckman wins every one: a press at the
+##     toss meets the AI's leap and the closer palm has it; a late one finds it tapped.
+## Pass/fail is printed; exit code 1 on any failure.
+##
+##   Godot_console.exe --headless --path . res://scenes/dev/ruck_contest_check.tscn --fixed-fps 60
+
+const FULL_GAME := "res://scenes/modes/full_game.tscn"
+const FPS := 60.0
+
+## Seconds after the toss leaves the umpire's hands that the human presses RB.
+const PRESS_AT := [0.0, 0.1, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0]
+
+var _game: Node
+var _home: PlayerController
+var _away: PlayerController
+var _frame := 0
+var _failures := 0
+var _rows: Array[Dictionary] = []
+var _taps: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	HighlightPrefs.transient = true
+	GameState.career_active = false
+	Settings.player_control_mode = Settings.PlayerControlMode.FULL_TEAM
+	Settings.auto_switch = Settings.AutoSwitch.FULL
+	_game = (load(FULL_GAME) as PackedScene).instantiate()
+	add_child(_game)
+	_home = (_game.get("_home_players") as Array)[0]
+	_away = (_game.get("_away_players") as Array)[0]
+	for who: PlayerController in [_home, _away]:
+		who.hit_out_resolved.connect(func(p: PlayerController, connected: bool) -> void:
+			_taps.append({"who": p.team, "connected": connected, "frame": _frame}))
+	_run()
+
+
+func _tick() -> void:
+	await get_tree().physics_frame
+	_frame += 1
+
+
+func _run() -> void:
+	while GameState.phase != GameState.Phase.PLAY and _frame < 3000:
+		await _tick()
+	for i in 240:
+		await _tick()
+	for press_at: float in PRESS_AT:
+		await _trial(press_at)
+	_judge()
+	print("ruck_contest_check: %s" % ("all as expected" if _failures == 0 else "%d failed" % _failures))
+	get_tree().quit(1 if _failures > 0 else 0)
+
+
+func _trial(press_at: float) -> void:
+	var ball := _game.get("_ball") as Ball
+	_game.set("_pause_timer", 0.0)
+	_game.set("_pause_callback", Callable())
+	GameState.phase = GameState.Phase.PLAY
+	_game.call("_drop_all_balls")
+	for p: PlayerController in (_game.get("_home_players") as Array) + (_game.get("_away_players") as Array):
+		if p != _home and p != _away:
+			p.global_position = Vector3(40.0 * signf(p.global_position.x + 0.01), 0.0, 30.0)
+	_game.call("_assign_human_to", _home, &"probe")
+	_game.call("_begin_ruck_contest", Vector3.ZERO, _home, _away)
+	_taps.clear()
+	# Wait for the toss to leave the umpire's hands (the phase goes back to PLAY).
+	var guard := 0
+	while GameState.phase != GameState.Phase.PLAY and guard < 400:
+		await _tick()
+		guard += 1
+	var release := _frame
+	var home_leap := -1.0
+	var away_leap := -1.0
+	var pressed := false
+	var first_tap: Dictionary = {}
+	var away_palm_at_tap := INF
+	var away_air_at_tap := false
+	var away_in_flight_frames := 0
+	for i in int(2.2 * FPS):
+		var t := float(_frame - release) / FPS
+		if not pressed and t >= press_at:
+			pressed = true
+			# Back toward his own goal: the right stick, away from where HOME attacks.
+			Input.action_press(&"camera_left", 1.0)
+			Input.action_press(&"hit_out", 1.0)
+		elif pressed and Input.is_action_pressed(&"hit_out"):
+			Input.action_release(&"hit_out")
+		if home_leap < 0.0 and _home._action == Tuning.Action.HIT_OUT:
+			home_leap = t
+		if away_leap < 0.0 and _away._action == Tuning.Action.HIT_OUT:
+			away_leap = t
+		if _away._action == Tuning.Action.HIT_OUT:
+			away_in_flight_frames += 1
+		for tap in _taps:
+			if tap.connected and first_tap.is_empty():
+				first_tap = tap.duplicate()
+				first_tap["t"] = float(tap.frame - release) / FPS
+				var palm: Vector3 = (_away.get("_animation") as PlayerAnimation).hand_world_position(&"RightHand")
+				away_palm_at_tap = palm.distance_to(ball.global_position) if palm.is_finite() else INF
+				away_air_at_tap = _away._action == Tuning.Action.HIT_OUT
+		await _tick()
+		if not first_tap.is_empty() and t > float(first_tap.t) + 1.0:
+			break
+	Input.action_release(&"hit_out")
+	Input.action_release(&"camera_left")
+	var all_taps := ""
+	var connected_frames: Array[int] = []
+	for tap in _taps:
+		if tap.connected:
+			connected_frames.append(int(tap.frame))
+		all_taps += " %s%s@%.2f" % ["H" if tap.who == Tuning.Team.HOME else "A", "+" if tap.connected else "-",
+			float(tap.frame - release) / FPS]
+	_rows.append({"press": press_at, "home_leap": home_leap, "away_leap": away_leap,
+		"tap": first_tap, "away_palm": away_palm_at_tap, "away_air": away_air_at_tap, "all": all_taps,
+		"connected_frames": connected_frames})
+	for i in 90:
+		await _tick()
+
+
+func _judge() -> void:
+	print("  press  home_leap  away_leap  tapped_by  tap_t   away_palm_to_ball  away_airborne")
+	var home_taps := 0
+	var away_taps := 0
+	for r in _rows:
+		var tap: Dictionary = r.tap
+		var who := "nobody" if tap.is_empty() else ("HOME" if tap.who == Tuning.Team.HOME else "AWAY")
+		print("  %4.2f   %8s  %8s  %-9s  %5s   %16s  %-5s  taps:%s" % [r.press, _fmt(r.home_leap), _fmt(r.away_leap), who,
+			"-" if tap.is_empty() else "%.2f" % tap.t, "-" if r.away_palm == INF else "%.2f m" % r.away_palm, r.away_air, r.all])
+		if who == "HOME":
+			home_taps += 1
+		elif who == "AWAY":
+			away_taps += 1
+	for r in _rows:
+		_report("press %.2f: the AWAY ruckman leaps for the toss" % r.press, r.away_leap >= 0.0, "never began HIT_OUT")
+		if not (r.tap as Dictionary).is_empty() and (r.tap as Dictionary).who == Tuning.Team.HOME:
+			_report("press %.2f: he is in the air for the human's tap" % r.press, r.away_air or r.away_leap >= 0.0 and r.away_leap <= (r.tap as Dictionary).t,
+				"on the ground when the ball was tapped away")
+	for r in _rows:
+		var frames: Array = r.connected_frames
+		var one := true
+		for i in range(1, frames.size()):
+			one = one and int(frames[i]) - int(frames[i - 1]) > int(Tuning.RUCK_CONTEST_OVERLAP * FPS)
+		_report("press %.2f: one tap per ball (%d connected)" % [r.press, frames.size()], one,
+			"two palms tapped it within %.2f s" % Tuning.RUCK_CONTEST_OVERLAP)
+	_report("both ruckmen take taps across the press times", home_taps > 0 and away_taps > 0,
+		"HOME %d, AWAY %d" % [home_taps, away_taps])
+
+
+func _fmt(t: float) -> String:
+	return "-" if t < 0.0 else "%.2f" % t
+
+
+func _report(label: String, ok: bool, detail: String) -> void:
+	print("  %s %s%s" % ["PASS" if ok else "FAIL", label, "" if ok else "  (" + detail + ")"])
+	if not ok:
+		_failures += 1
