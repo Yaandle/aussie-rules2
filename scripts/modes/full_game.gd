@@ -177,6 +177,8 @@ func _ready() -> void:
 	Settings.camera_mode_changed.connect(_apply_camera_mode)
 	_camera.zoom = Settings.camera_zoom
 	Settings.camera_zoom_changed.connect(func(zoom: float) -> void: _camera.zoom = zoom)
+	_camera.angle = Settings.camera_angle
+	Settings.camera_angle_changed.connect(func(angle: float) -> void: _camera.angle = angle)
 
 	# Created before _spawn_teams() so the very first ControlMode.
 	# focus_changed emission (fired synchronously by _spawn_teams()'s

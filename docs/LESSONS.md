@@ -400,6 +400,9 @@ change should fit them.
   the gliding ball chase each other, so aim the hands at the ball's own glide
   position (`_catch_pos`), never straight at the hold.
 
+- **A menu SubViewport renders in layout pixels unless you size it yourself (2026-12-28).** A `SubViewportContainer` with `stretch` sizes its viewport at container size / `stretch_shrink` in canvas units, and the project's `canvas_items` stretch then enlarges that texture again to the window, so the Career pregame camera preview (shrink 2) drew about a third of the screen's real pixels, unfiltered. `CameraModePreview` now shows its SubViewport through a `TextureRect` and sizes it to the control's size x `get_viewport().get_final_transform().get_scale()` (4x MSAA, FXAA, linear filter, clamped to 1600x900, not rendered while hidden). Use that for any in-menu 3D preview. `camera_angle_shots.tscn` renders it at several angles on any ground.
+- **FULL_SIDE's lens cannot go under about 12 m (2026-12-28).** At the 8 m mount (`Settings.camera_angle` 40%) the lens sits inside the tree ring on the park and bush ovals and behind the camera platform on the regional and small-stadium grounds, so `CAM_FULL_SIDE_ANGLE_MIN` floors it at 60%. 3RD PERSON uses the whole 40-250% range.
+
 ## Verification that works here
 
 - **A new `class_name` script** isn't known to other scripts headless until

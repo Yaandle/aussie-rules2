@@ -598,6 +598,25 @@ const CAM_ZOOM_MIN := 0.5
 const CAM_ZOOM_MAX := 3.0
 const CAM_ZOOM_DEFAULT := 1.0
 
+## Settings.camera_angle's own range (2026-12-28, "an angle option, a higher or
+## lower angle %"): how high the lens looks down from, as a multiple of each
+## mode's own baseline. 1.0 is exactly the old camera. CHASE scales the pitch
+## (CAM_PITCH_DEFAULT x angle: 40% is a near-level look from behind, 250% is
+## a steep look down over the player's shoulder), FULL_SIDE scales the mount
+## height (CAM_FULL_SIDE_HEIGHT x angle: 12 m to 50 m) and, above 100%, the pitch
+## it may tip down to. The steps and names are CameraAngle's. Unplaytested feel guess.
+const CAM_ANGLE_MIN := 0.4
+const CAM_ANGLE_MAX := 2.5
+const CAM_ANGLE_DEFAULT := 1.0
+## FULL_SIDE only: the lowest angle it uses (so the lowest mount, 12 m). Below
+## this the lens is inside the trees and the camera platform on every ground
+## (checked on all four with camera_angle_shots.tscn), so 40% in FULL_SIDE looks
+## the same as 60%. 3RD PERSON uses the whole range.
+const CAM_FULL_SIDE_ANGLE_MIN := 0.6
+## FULL_SIDE only: each 100% above the default lets the lens tip this many
+## more degrees down before CAM_FULL_SIDE_PITCH_MAX_DOWN's backstop catches it.
+const CAM_FULL_SIDE_ANGLE_PITCH_GAIN := 18.0
+
 const CAM_FOCUS_HEIGHT := 1.6          # m up the player's body that the rig frames
 const CAM_PITCH_DEFAULT := -18.0       # deg
 const CAM_PITCH_MIN := -55.0

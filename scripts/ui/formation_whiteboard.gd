@@ -43,6 +43,11 @@ extends Control
 ## uniformly (see _draw()'s available-size calc), pulling every marker and
 ## the "ATTACK ↑" caption safely inside the card instead of clipping it.
 const MARGIN := 64.0
+## Room one marker takes on the board once `spread_markers` is on: wide enough
+## for its dot plus a gap, tall enough for the dot with its label under it. Two
+## markers whose boxes overlap are nudged apart (_spread_markers()).
+const MARKER_BOX := Vector2(30.0, 34.0)
+const SPREAD_PASSES := 30
 const DOT_RADIUS := 9.0
 const ELLIPSE_SEGMENTS := 96
 const LABEL_FONT_SIZE := 11
@@ -87,6 +92,25 @@ const LINE_COLOURS := {
 }
 
 var _font: Font = ThemeDB.fallback_font
+
+## Space kept clear round the oval, x and y. Defaults to MARGIN on both sides
+## (the Full Game pregame sizes its card from that constant); the Career pregame
+## sets less so the ground fills its card (2026-12-28, "make the field larger so
+## dots are not overlapping"): the captions are what the top and bottom need.
+var margin := Vector2(MARGIN, MARGIN):
+	set(value):
+		margin = value
+		queue_redraw()
+
+## Off by default. On, any markers that would overlap on screen (the ruck, the
+## centre and the rovers sit a few metres apart, so at board scale they pile up)
+## are pushed just far enough apart to read, dots and labels both. A display
+## fix only: positions in the formation itself are untouched, and the nudge is
+## recomputed each frame from the real positions so it follows the animation.
+var spread_markers := false:
+	set(value):
+		spread_markers = value
+		queue_redraw()
 
 # ── Tactics inputs ───────────────────────────────────────────────────
 
@@ -269,7 +293,7 @@ func _ready() -> void:
 func _draw() -> void:
 	var half_length := Tuning.FIELD_HALF_LENGTH
 	var half_width := Tuning.FIELD_HALF_WIDTH
-	var available := size - Vector2(MARGIN, MARGIN) * 2.0
+	var available := size - margin * 2.0
 	if available.x <= 0.0 or available.y <= 0.0:
 		return
 
@@ -291,8 +315,9 @@ func _draw() -> void:
 	_draw_goal_squares(centre, scale)
 	_draw_goal_posts(centre, scale)
 	_draw_opposition(centre, scale)
-	_draw_marking_lines(centre, scale)
-	_draw_formation(centre, scale)
+	var points := _marker_points(centre, scale)
+	_draw_marking_lines(points, centre, scale)
+	_draw_formation(points)
 
 	_draw_label(centre + Vector2(0.0, -h * 0.5 - CAPTION_OFFSET), "ATTACK ↑", true)
 	if show_defend_caption:
@@ -476,14 +501,58 @@ func _on_tween_finished() -> void:
 
 # ── Drawing ──────────────────────────────────────────────────────────
 
-func _draw_formation(centre: Vector2, scale: float) -> void:
+## Screen point of every visible marker, by TeamFormation.SLOTS index, with the
+## spread pass applied when it is on.
+func _marker_points(centre: Vector2, scale: float) -> Dictionary:
+	var points := {}
+	for idx in _anim.keys():
+		var e: Dictionary = _anim[idx]
+		if float(e["display_alpha"]) <= 0.01:
+			continue
+		points[idx] = _to_screen(centre, e["display_pos"], scale)
+	return _spread_markers(points) if spread_markers else points
+
+
+## Pushes overlapping marker boxes (MARKER_BOX) apart along whichever axis they
+## overlap least, half each, a few passes until none do. Fixed index order, so
+## the result is the same every frame for the same positions.
+func _spread_markers(points: Dictionary) -> Dictionary:
+	var keys: Array = points.keys()
+	keys.sort()
+	var out := points.duplicate()
+	for _pass in SPREAD_PASSES:
+		var moved := false
+		for a in keys.size():
+			for b in range(a + 1, keys.size()):
+				var pa: Vector2 = out[keys[a]]
+				var pb: Vector2 = out[keys[b]]
+				var d := pb - pa
+				var ox := MARKER_BOX.x - absf(d.x)
+				var oy := MARKER_BOX.y - absf(d.y)
+				if ox <= 0.0 or oy <= 0.0:
+					continue
+				moved = true
+				if ox < oy:
+					var s := 1.0 if d.x >= 0.0 else -1.0
+					out[keys[a]] = pa - Vector2(s * ox * 0.5, 0.0)
+					out[keys[b]] = pb + Vector2(s * ox * 0.5, 0.0)
+				else:
+					var s := 1.0 if d.y >= 0.0 else -1.0
+					out[keys[a]] = pa - Vector2(0.0, s * oy * 0.5)
+					out[keys[b]] = pb + Vector2(0.0, s * oy * 0.5)
+		if not moved:
+			break
+	return out
+
+
+func _draw_formation(points: Dictionary) -> void:
 	for idx in _anim.keys():
 		var e: Dictionary = _anim[idx]
 		var alpha: float = e["display_alpha"]
 		if alpha <= 0.01:
 			continue
 		var slot: Dictionary = TeamFormation.SLOTS[idx]
-		var point := _to_screen(centre, e["display_pos"], scale)
+		var point: Vector2 = points[idx]
 		var colour: Color = LINE_COLOURS[slot["line"]]
 		_draw_dot(point, Color(colour, alpha))
 		if idx == highlighted_slot:
@@ -521,7 +590,7 @@ func _draw_opposition(centre: Vector2, scale: float) -> void:
 ## solid for tight, long-dashed for loose) — style only, since pressure
 ## never moves either side's markers, so the real on-screen distance
 ## between them never actually changes with this dial.
-func _draw_marking_lines(centre: Vector2, scale: float) -> void:
+func _draw_marking_lines(points: Dictionary, centre: Vector2, scale: float) -> void:
 	if not show_opposition:
 		return
 	var opponents: Array[Vector2] = []
@@ -536,7 +605,7 @@ func _draw_marking_lines(centre: Vector2, scale: float) -> void:
 		var alpha: float = e["display_alpha"]
 		if alpha <= 0.01:
 			continue
-		var point := _to_screen(centre, e["display_pos"], scale)
+		var point: Vector2 = points[idx]
 		var nearest := _nearest_point(point, opponents)
 		_draw_dashed_line(point, nearest, Color(MARKING_LINE_COLOUR, MARKING_LINE_ALPHA * alpha),
 			MARKING_LINE_WIDTH, float(style["dash"]), float(style["gap"]))

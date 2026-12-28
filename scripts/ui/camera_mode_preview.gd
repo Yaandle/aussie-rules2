@@ -1,5 +1,5 @@
 class_name CameraModePreview
-extends SubViewportContainer
+extends TextureRect
 
 ## Live render of a BroadcastCamera mode (CHASE "3RD PERSON" / FULL_SIDE)
 ## for the Full Game / Career pregame screens' CAMERA preview — replaces
@@ -27,6 +27,17 @@ extends SubViewportContainer
 ## sun and broadcast_environment, follows Settings.field_style, and stands a
 ## few players and the ball round the centre so FULL_SIDE has something to
 ## frame.
+##
+## 2026-12-28 ("improve the quality of the preview window... it is low
+## quality"): it used to render at half the size the layout gave it, in
+## layout pixels (a 316 x 178 panel drew a 158 x 89 picture), and the
+## project's canvas_items stretch then enlarged that again to the window, so a
+## 1080p screen showed about a third of the real resolution, with no
+## smoothing on the way up. Now the SubViewport is sized in real screen
+## pixels (the panel's size times the window's content scale), renders with 4x
+## MSAA and FXAA, and the picture is drawn with linear filtering. A TextureRect
+## shows it instead of a SubViewportContainer because a container with `stretch`
+## owns its viewport's size and can only count in layout pixels.
 
 const FIELD_SCENE := preload("res://scenes/field/field.tscn")
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
@@ -65,21 +76,17 @@ var zoom := Tuning.CAM_ZOOM_DEFAULT:
 		if is_instance_valid(_camera_rig):
 			_camera_rig.zoom = value
 
-## Renders at 1/this resolution and lets `stretch` upscale the texture back
-## up to the container's actual display size — a small decorative preview
-## has no business paying full-resolution 3D render cost (user ask:
-## "scale the resolution... make it a little smaller").
-##
-## With `stretch` enabled, SubViewportContainer resizes its child
-## SubViewport itself on every layout pass (container size / stretch_shrink)
-## — this script must never also set `_viewport.size`. It used to, in both
-## _ready() and a `resized` handler, which raced the engine's own resize
-## and produced "Can't change the size of a SubViewport with a
-## SubViewportContainer parent that has stretch enabled" plus a viewport
-## that rendered at a stale size while the container around it had already
-## grown — the washed-out/empty strip down one side of the preview that
-## looked like a blank window was that mismatch, not a styling bug.
-const RENDER_SHRINK := 2
+## Settings.camera_angle's own multiplier — see BroadcastCamera.angle.
+var angle := Tuning.CAM_ANGLE_DEFAULT:
+	set(value):
+		angle = value
+		if is_instance_valid(_camera_rig):
+			_camera_rig.angle = value
+
+## The render is never bigger than this, whatever the window: a preview a
+## fraction of the screen has no use for more pixels than a 1440p panel shows.
+const MAX_RENDER_SIZE := Vector2i(1600, 900)
+const MIN_RENDER_SIZE := Vector2i(64, 36)
 
 var _viewport: SubViewport
 var _camera_rig: BroadcastCamera
@@ -88,13 +95,23 @@ var _dummy: PlayerController
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stretch = true
-	stretch_shrink = RENDER_SHRINK
+	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stretch_mode = TextureRect.STRETCH_SCALE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 	_viewport = SubViewport.new()
 	_viewport.own_world_3d = true
 	_viewport.transparent_bg = false
+	_viewport.msaa_3d = Viewport.MSAA_4X
+	_viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	_viewport.size = MIN_RENDER_SIZE * 8
+	# Only drawn while it is on screen: the camera panel is hidden whenever the
+	# formation board has the card, and a hidden preview should cost nothing.
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
+	texture = _viewport.get_texture()
+	resized.connect(_fit_viewport)
+	visibility_changed.connect(_on_visibility_changed)
 
 	var world_environment := WorldEnvironment.new()
 	world_environment.environment = ENVIRONMENT
@@ -124,9 +141,36 @@ func _ready() -> void:
 	_camera_rig.target = _dummy
 	_camera_rig.mode = mode
 	_camera_rig.zoom = zoom
+	_camera_rig.angle = angle
 	_viewport.add_child(_camera_rig)
 	_camera_rig.recenter()
 	_camera_rig.camera().current = true
+	_fit_viewport()
+	_on_visibility_changed()
+
+
+## Sizes the render to the screen pixels this control covers (its layout size
+## times the window's content scale), within MIN/MAX_RENDER_SIZE.
+func _fit_viewport() -> void:
+	if _viewport == null:
+		return
+	var scale_factor := 1.0
+	var host := get_viewport()
+	if host != null:
+		scale_factor = maxf(host.get_final_transform().get_scale().x, 1.0)
+	var px := Vector2i((size * scale_factor).round())
+	px = px.clamp(MIN_RENDER_SIZE, MAX_RENDER_SIZE)
+	if px != _viewport.size:
+		_viewport.size = px
+
+
+func _on_visibility_changed() -> void:
+	if _viewport == null:
+		return
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if is_visible_in_tree() \
+		else SubViewport.UPDATE_DISABLED
+	if is_visible_in_tree():
+		_fit_viewport()
 
 
 ## A standing player that never moves (base PlayerBrain), in its team's kit.

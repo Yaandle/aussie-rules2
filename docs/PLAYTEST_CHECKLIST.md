@@ -313,3 +313,10 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] AI off the ball now sprints when well out of position (after a turnover, behind a long kick). Pass = it reads as hard running back and forward. Fail = twitchy stop-start bursts, everyone charging at once, or still too much strolling.
 - [ ] The AI still never runs out of stamina while you can. Does late-game chasing feel fair, or should you drain more slowly?
 - [ ] The bar is readable over the grass, stays clear of the scoreboard and the set-shot chip, and hides under the pause menu.
+
+## Career pregame: camera preview, angle and formation board (2026-12-28; Tuning "CAM_ANGLE")
+- [ ] CAMERA / ZOOM / ANGLE in the Career pregame: the live preview is sharp (no blocky pixels), at your window size and in fullscreen.
+- [ ] ANGLE steps 40% to 250% (LOW 60%, STANDARD 100%, HIGH 150%, OVERHEAD 250%) and the match camera follows it live, in 3rd person and FULL-SIDE. It is saved with your other camera settings.
+- [ ] 3rd person: LOW (60% and under) reads as a close look from behind, HIGH and OVERHEAD as a look down over the player. Does it stay comfortable when you run, turn and look around? Does the auto camera still settle back to the angle you picked?
+- [ ] FULL-SIDE: the lowest the lens goes is 60% (12 m) because lower sits in the trees. Does 150% to 250% show the shape of play better, and is the pan smooth?
+- [ ] The formation board (FORMATION, BALL MOVEMENT or DEFENSIVE PRESSURE selected) fills its card, the 18 markers and their labels do not overlap, your own slot has the red ring, and ATTACK and DEFEND are labelled.

@@ -48,6 +48,18 @@ var camera_zoom := Tuning.CAM_ZOOM_DEFAULT:
 		camera_zoom = value
 		camera_zoom_changed.emit(value)
 
+## How high or low the match camera looks down from, as a multiple of the
+## default (1.0 = the camera as it always was). See BroadcastCamera.angle for
+## what it does in each mode and CameraAngle for the steps. Live-applied via
+## camera_angle_changed exactly like camera_zoom above (2026-12-28).
+var camera_angle := Tuning.CAM_ANGLE_DEFAULT:
+	set(value):
+		value = clampf(value, Tuning.CAM_ANGLE_MIN, Tuning.CAM_ANGLE_MAX)
+		if is_equal_approx(camera_angle, value):
+			return
+		camera_angle = value
+		camera_angle_changed.emit(value)
+
 ## Which ground dressing Full Game, Career and Kick-to-Kick build (task
 ## board 4B "stadium/field options"). CLASSIC is "Field 1", the park oval
 ## (scenes/field/park_environment.tscn); it used to mean field.gd's generated
@@ -431,6 +443,7 @@ func set_hud(key: StringName, index: int) -> void:
 
 signal camera_mode_changed(mode: FullGameCameraMode)
 signal camera_zoom_changed(zoom: float)
+signal camera_angle_changed(angle: float)
 signal mouse_kick_binding_changed(swapped: bool)
 
 
@@ -451,6 +464,7 @@ func _load() -> void:
 	full_game_camera_mode = config.get_value(SECTION, "full_game_camera_mode",
 		full_game_camera_mode) as FullGameCameraMode
 	camera_zoom = config.get_value(SECTION, "camera_zoom", camera_zoom) as float
+	camera_angle = config.get_value(SECTION, "camera_angle", camera_angle) as float
 	mouse_kick_swapped = config.get_value(SECTION, "mouse_kick_swapped",
 		mouse_kick_swapped) as bool
 	player_control_mode = config.get_value(SECTION, "player_control_mode",
@@ -499,6 +513,7 @@ func save() -> void:
 	var config := ConfigFile.new()
 	config.set_value(SECTION, "full_game_camera_mode", full_game_camera_mode)
 	config.set_value(SECTION, "camera_zoom", camera_zoom)
+	config.set_value(SECTION, "camera_angle", camera_angle)
 	config.set_value(SECTION, "mouse_kick_swapped", mouse_kick_swapped)
 	config.set_value(SECTION, "player_control_mode", player_control_mode)
 	config.set_value(SECTION, "auto_switch", auto_switch)

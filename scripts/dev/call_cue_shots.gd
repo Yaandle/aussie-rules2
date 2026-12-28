@@ -5,7 +5,7 @@ extends Node
 ## cue on the human's player and writes a frame at each offset after it, plus a
 ## crop around the player so the icon's detail can be judged:
 ##
-##   godot --path . res://scenes/dev/call_cue_shots.tscn -- --out=<dir> [--at=0.05,0.2,0.4,0.6,0.8] [--cam=0|1] [--crop=360x300]
+##   godot --path . res://scenes/dev/call_cue_shots.tscn -- --out=<dir> [--at=0.05,0.2,0.4,0.6,0.8] [--cam=0|1] [--angle=1.0] [--crop=360x300]
 ##
 ## Windowed only (a renderer is needed). Nothing is saved: Settings are only
 ## changed in memory and no screen that saves is opened.
@@ -31,6 +31,7 @@ func _ready() -> void:
 		match kv[0]:
 			"out": _out = kv[1]
 			"cam": cam = int(kv[1])
+			"angle": Settings.camera_angle = float(kv[1])   # in memory only
 			"at":
 				_at.clear()
 				for part in kv[1].split(","):
