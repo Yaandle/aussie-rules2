@@ -2161,6 +2161,31 @@ const SPIN_YAW_FOLLOW := 30.0          # 1/s: how tightly the rig's yaw follows 
 # foot sooner), and the leg comes back to the clip over JUKE_STEP_TAIL s (the push-off). Models in
 # JUKE_STEP_MODELS only. All unplaytested feel guesses.
 const JUKE_STEP := true
+# The juke as a real SIDE STEP (playtest 2026-12-29: "it just turns direction; it
+# should step out with one leg far to the opposite side, then push off it,
+# staying straight"). With JUKE_SIDESTEP the cut stops being a turn: the body
+# keeps facing the way it runs, the foot on the side OPPOSITE the cut reaches
+# JUKE_SIDESTEP_OUT out and plants (done by JUKE_STEP_PLANT of EVADE_DURATION),
+# and the push off it carries the body JUKE_STEP_LATERAL m across to the cut
+# side while the run carries on straight ahead at EVADE_SPEED_KEEP, so the line
+# is the run's own, one step over. The animation (JUKE_STEP, the models in
+# JUKE_STEP_MODELS) is the same step: wide opposite foot, hips over it, a trunk
+# that stays square, then the foot drives and lets go as the hips clear it
+# (JUKE_SIDESTEP_LET_GO m from the plant, measured along the cut). The tackler's
+# slip window moves to where the body really is across (JUKE_STEP_SLIP_FROM/TO).
+# false = the 60-degree turn of 2026-12-09 and its same-side step. All
+# unplaytested feel guesses.
+const JUKE_SIDESTEP := true
+const JUKE_STEP_PLANT := 0.37          # share of EVADE_DURATION the foot is down by; the push starts
+const JUKE_STEP_LATERAL := 1.2         # m the push carries the body across
+const JUKE_STEP_SLIP_FROM := 0.08      # s into the step: the foot is out and the body is about to go across
+const JUKE_STEP_SLIP_TO := 0.26
+const JUKE_SIDESTEP_OUT := 0.75        # m the stepping foot reaches out opposite the cut
+const JUKE_SIDESTEP_DROP := 0.12       # m the hips sink over it
+const JUKE_SIDESTEP_SHIFT := 0.18      # m the hips move toward the planted foot
+const JUKE_SIDESTEP_BANK_DEG := 5.0    # the trunk dips toward the plant (never into the cut)
+const JUKE_SIDESTEP_LEAN_DEG := 6.0
+const JUKE_SIDESTEP_LET_GO := Vector2(0.90, 1.30)  # m the hips have gone from the plant: the foot starts / finishes letting go
 const JUKE_STEP_MODELS: Array[String] = ["8thbuild", "9thbuild"]
 const JUKE_STEP_OUT := 0.55            # m out from the hips, across the run
 const JUKE_STEP_AHEAD := 0.10          # m of the plant ahead of the hips

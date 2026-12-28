@@ -1263,6 +1263,22 @@ func _lod_update(controller: PlayerController, delta: float) -> bool:
 	return true
 
 
+## Back to the full rate now. Switching the tree's callback mode resets it to its start
+## state (AnimationMixer re-activates itself), so this has to come BEFORE a travel, never
+## after: a far body whose action was travelled while the tree was still in manual mode
+## had it wiped by the next frame's wake-up and stood in `locomotion` for the whole
+## action (2026-12-29: the AI ruckman's hit-out never raised its arm, ruck_ai_check and
+## ruck_contest_check, and any far kick, mark or tackle played no clip at all).
+func _lod_wake() -> void:
+	if not _lod_manual or _tree == null:
+		return
+	_lod_manual = false
+	lod_mode_flips += 1
+	_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	_lod_owed = 0.0
+	_lod_frame = 0
+
+
 ## 1 for full rate, else how many frames between updates.
 func _lod_step(controller: PlayerController) -> int:
 	if not lod_enabled or not Tuning.ANIM_LOD_ENABLED or controller == null or _tree == null or not _tree.active 			or ragdoll_active or controller.is_ragdolled() or controller.is_carrying() 			or controller.brain() is HumanBrain or current_state() != LOCOMOTION_STATE:
@@ -2239,6 +2255,13 @@ func _juke_model_ok() -> bool:
 	return _jk_model == 1
 
 
+## Whether this body's model plays the juke as a step (Tuning.JUKE_STEP_MODELS).
+## The controller asks, because JUKE_SIDESTEP only changes the cut's path for a
+## body that has the stepping foot to show for it: a Build 7 keeps the old turn.
+func juke_step_model() -> bool:
+	return Tuning.JUKE_STEP and _rig != null and _juke_model_ok()
+
+
 func juke_step_active() -> bool:
 	return _jk_t >= 0.0
 
@@ -2271,7 +2294,8 @@ func _apply_juke_step(controller: PlayerController, delta: float) -> void:
 		_jk_t = -1.0
 		_jk_plant = Vector3.INF
 		return
-	var t_land := Tuning.JUKE_STEP_LAND * dur
+	var sidestep := Tuning.JUKE_SIDESTEP
+	var t_land := (Tuning.JUKE_STEP_PLANT if sidestep else Tuning.JUKE_STEP_LAND) * dur
 	var w := smoothstep(0.0, t_land * 0.7, _jk_t) * (1.0 - smoothstep(t_push, t_end, _jk_t))
 	var foot_w := 1.0 - smoothstep(t_push, t_end, _jk_t)
 	juke_step_weight = w
@@ -2292,16 +2316,22 @@ func _apply_juke_step(controller: PlayerController, delta: float) -> void:
 	var base := body.global_position
 	var run := Vector3(_jk_run.x, 0.0, _jk_run.z)
 	run = run.normalized() if run.length_squared() > 0.0001 else -body.global_basis.z
-	var lat := run.rotated(Vector3.UP, _jk_side * PI * 0.5)
+	# JUKE_SIDESTEP plants on the side OPPOSITE the cut (the foot pushes the body
+	# away from it); the old step planted on the cut's own side. `lat` points at the
+	# plant, `cut_lat` at where the body is going.
+	var plant_dir := -_jk_side if sidestep else _jk_side
+	var lat := run.rotated(Vector3.UP, plant_dir * PI * 0.5)
+	var cut_lat := run.rotated(Vector3.UP, _jk_side * PI * 0.5)
 	var ankles: Array[Vector3] = []
 	for foot: StringName in [&"LeftFoot", &"RightFoot"]:
 		var idx := skeleton.find_bone(foot)
 		if idx < 0:
 			return
 		ankles.append(skeleton.global_transform * skeleton.get_bone_global_pose(idx).origin)
-	# Leg 0 is the left: the cut to the left steps out with the left foot.
-	var leg := 0 if _jk_side > 0.0 else 1
-	var wide := base + lat * Tuning.JUKE_STEP_OUT + run * Tuning.JUKE_STEP_AHEAD
+	# Leg 0 is the left, and goes out when the plant is on the left.
+	var leg := 0 if plant_dir > 0.0 else 1
+	var out_m := Tuning.JUKE_SIDESTEP_OUT if sidestep else Tuning.JUKE_STEP_OUT
+	var wide := base + lat * out_m + run * Tuning.JUKE_STEP_AHEAD
 	wide.y = base.y + JUKE_ANKLE_FLAT
 	var target := ankles[leg]
 	if _jk_t < t_land:
@@ -2313,13 +2343,15 @@ func _apply_juke_step(controller: PlayerController, delta: float) -> void:
 		# The push-off ends when the body has gone over the foot and left it
 		# behind (the hips past the plant along the cut), however fast that is: a
 		# sprinting cut clears it in ~0.1 s, a jog's takes the whole step.
-		var past := maxf((base - _jk_plant).dot(lat), 0.0)
-		foot_w = minf(foot_w, 1.0 - smoothstep(Tuning.JUKE_STEP_LET_GO.x, Tuning.JUKE_STEP_LET_GO.y, past))
+		var past := maxf((base - _jk_plant).dot(cut_lat), 0.0)
+		var let_go := Tuning.JUKE_SIDESTEP_LET_GO if sidestep else Tuning.JUKE_STEP_LET_GO
+		foot_w = minf(foot_w, 1.0 - smoothstep(let_go.x, let_go.y, past))
 		target = ankles[leg].lerp(_jk_plant, foot_w) if foot_w < 1.0 else _jk_plant
 	var lat_s := (to_skeleton * lat).normalized()
-	var drop := Tuning.JUKE_STEP_DROP * w
+	var drop := (Tuning.JUKE_SIDESTEP_DROP if sidestep else Tuning.JUKE_STEP_DROP) * w
+	var shift := Tuning.JUKE_SIDESTEP_SHIFT if sidestep else Tuning.JUKE_STEP_SHIFT
 	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips)
-		- up * drop + lat_s * Tuning.JUKE_STEP_SHIFT * w)
+		- up * drop + lat_s * shift * w)
 	juke_step_hip_drop = maxf(juke_step_hip_drop, drop)
 	if _planter == null:
 		_planter = FootPlanter.new()
@@ -2334,13 +2366,19 @@ func _apply_juke_step(controller: PlayerController, delta: float) -> void:
 	# the bank back out so the eyes stay level.
 	if _lean_bone >= 0:
 		var bank_axis := up.cross(lat_s).normalized()
-		_turn_bone(skeleton, _lean_bone, Quaternion(bank_axis, deg_to_rad(Tuning.JUKE_STEP_BANK_DEG) * w)
-			* Quaternion(right, -deg_to_rad(Tuning.JUKE_STEP_LEAN_DEG) * w))
+		# The side step stays square: the trunk only dips toward the foot it is
+		# loading, and that comes back out as the push starts. The old step banked
+		# into the cut.
+		var bank_deg := Tuning.JUKE_SIDESTEP_BANK_DEG if sidestep else Tuning.JUKE_STEP_BANK_DEG
+		var bank_w := w * (1.0 - smoothstep(t_land, t_land + 0.08, _jk_t)) if sidestep else w
+		var lean_deg := Tuning.JUKE_SIDESTEP_LEAN_DEG if sidestep else Tuning.JUKE_STEP_LEAN_DEG
+		_turn_bone(skeleton, _lean_bone, Quaternion(bank_axis, deg_to_rad(bank_deg) * bank_w)
+			* Quaternion(right, -deg_to_rad(lean_deg) * w))
 		var head := skeleton.find_bone(&"head")
 		if head < 0:
 			head = skeleton.find_bone(&"Head")
 		if head >= 0:
-			_turn_bone(skeleton, head, Quaternion(bank_axis, -deg_to_rad(Tuning.JUKE_STEP_BANK_DEG) * 0.6 * w))
+			_turn_bone(skeleton, head, Quaternion(bank_axis, -deg_to_rad(bank_deg) * 0.6 * bank_w))
 
 
 ## ── Gather scoop ────────────────────────────────────────────────────
@@ -2513,6 +2551,7 @@ func play_action(action: Tuning.Action) -> void:
 	match action:
 		Tuning.Action.MARK_SAFE, Tuning.Action.MARK_RUNNING, Tuning.Action.MARK_AGGRESSIVE:
 			state = _select_mark_state(action, state)
+	_lod_wake()
 	_mark_context = {}
 	if _wrestle_layers.has(state):
 		_wrestle_clock = 0.0
@@ -2532,6 +2571,7 @@ func play_action(action: Tuning.Action) -> void:
 func play_state(state: StringName) -> bool:
 	if _playback == null or _player == null or not _player.has_animation(state):
 		return false
+	_lod_wake()
 	_playback.travel(state)
 	return true
 
@@ -2675,6 +2715,7 @@ func getup_info(state: StringName) -> Dictionary:
 func play_getup(state: StringName) -> bool:
 	if _playback == null or not _getups.has(state):
 		return false
+	_lod_wake()
 	_playback.start(state)
 	return true
 

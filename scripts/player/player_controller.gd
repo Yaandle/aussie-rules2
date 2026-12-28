@@ -640,6 +640,11 @@ var _evade_cooldown := 0.0
 var _evade_dir := Vector3.ZERO
 var _evade_from := Vector3.ZERO
 var _evade_speed := 0.0
+## +1 the step is to the left of the run, -1 the right (JUKE_SIDESTEP's push is along it).
+var _evade_side := 0.0
+## This cut is a side step (JUKE_SIDESTEP on a model that plays the step), not the
+## 60-degree turn; read by _update_locomotion and evade_slips.
+var _evade_sidestep := false
 var _spin_timer := 0.0
 var _spin_cooldown := 0.0
 ## +1 spins (and curves) to the left of the run, -1 to the right.
@@ -1051,6 +1056,9 @@ func _update_locomotion(delta: float) -> void:
 	# stick. The juke swings the heading onto the cut at EVADE_TURN_RATE (so
 	# the body's own facing lags and the legs read as a plant and a cut); the
 	# spin carries the run on a curve at a lower pace.
+	if _evade_timer > 0.0 and _evade_sidestep:
+		_sidestep_run()
+		return
 	if _evade_timer > 0.0:
 		var swing := deg_to_rad(Tuning.EVADE_TURN_RATE) * delta
 		var to_cut := _heading.signed_angle_to(_evade_dir, Vector3.UP)
@@ -6768,6 +6776,8 @@ func _begin_evade(run: Vector3, side: float) -> void:
 	if _evade_cooldown > 0.0:
 		return
 	_evade_from = run
+	_evade_side = side
+	_evade_sidestep = Tuning.JUKE_SIDESTEP and _animation != null and _animation.juke_step_model()
 	_evade_dir = run.rotated(Vector3.UP, side * deg_to_rad(Tuning.EVADE_ANGLE_DEG)).normalized()
 	_evade_speed = _speed * Tuning.EVADE_SPEED_KEEP
 	_evade_timer = Tuning.EVADE_DURATION
@@ -6793,6 +6803,29 @@ func _begin_spin(run: Vector3, side: float) -> void:
 	_spin_speed = _speed * Tuning.SPIN_SPEED_KEEP
 	_spin_timer = Tuning.SPIN_DURATION
 	_spin_cooldown = Tuning.SPIN_COOLDOWN
+
+
+## JUKE_SIDESTEP's movement for this frame: the run carries on straight at
+## EVADE_SPEED_KEEP of its pace, the body keeps facing it, and once the stepping
+## foot is down (JUKE_STEP_PLANT of the way in) a lateral push, eased in and out,
+## carries it JUKE_STEP_LATERAL m to the cut side by the end. The heading is never
+## turned, so the facing doesn't, and the run leaves the step on the same line
+## it entered on, one step over.
+func _sidestep_run() -> void:
+	var span := Tuning.EVADE_DURATION
+	var into := span - _evade_timer
+	var push_from := Tuning.JUKE_STEP_PLANT * span
+	var x := clampf((into - push_from) / maxf(span - push_from, 0.001), 0.0, 1.0)
+	# Eased in over the first fifth of the push and out over the last quarter:
+	# mean height 0.775, so this peak puts JUKE_STEP_LATERAL m across.
+	var shape := smoothstep(0.0, 0.2, x) * (1.0 - smoothstep(0.75, 1.0, x))
+	var v_lat := Tuning.JUKE_STEP_LATERAL / (maxf(span - push_from, 0.001) * 0.775) * shape
+	var across := _evade_from.rotated(Vector3.UP, _evade_side * PI * 0.5)
+	_heading = _evade_from
+	var v := _evade_from * _evade_speed + across * v_lat
+	velocity.x = v.x
+	velocity.z = v.z
+	_speed = v.length()
 
 
 func is_evading() -> bool:
@@ -6842,7 +6875,9 @@ func evade_slips(tackler: PlayerController) -> bool:
 	if _evade_timer <= 0.0 or not is_carrying():
 		return false
 	var into := Tuning.EVADE_DURATION - _evade_timer
-	if into < Tuning.EVADE_SLIP_FROM or into > Tuning.EVADE_SLIP_TO:
+	var slip_from := Tuning.JUKE_STEP_SLIP_FROM if _evade_sidestep else Tuning.EVADE_SLIP_FROM
+	var slip_to := Tuning.JUKE_STEP_SLIP_TO if _evade_sidestep else Tuning.EVADE_SLIP_TO
+	if into < slip_from or into > slip_to:
 		return false
 	var to_tackler := tackler.global_position - global_position
 	to_tackler.y = 0.0
