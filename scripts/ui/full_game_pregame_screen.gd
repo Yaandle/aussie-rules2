@@ -68,7 +68,7 @@ const FOOTER_HEIGHT := 24.0
 ## 10*106 + 9*12 = 1168, against 1280 - 40*2 = 1200 usable. Bigger than
 ## the old 90x96 to hold the match setup reference's layout: an icon on
 ## top, a two-line wrapped title ("DEFENSIVE PRESSURE") and a two-line
-## wrapped value ("FIELD 2 · BUSH") under it.
+## wrapped value ("SMALL STADIUM") under it.
 const CARD_WIDTH := 106.0
 const CARD_HEIGHT := 112.0
 const CARD_SEPARATION := 12
@@ -325,10 +325,12 @@ func _ready() -> void:
 		Card.new(SettingsScreen.Row.new("YOUR POSITION",
 			_your_position_options(), Settings.home_human_slot, _set_your_position)),
 		# FIELD was the inert VENUE card (playtest 2026-10-30: "add a field-
-		# select option to the full-game pregame screen"). Same setting and
-		# names as Settings' FIELD row; it applies on the match load.
+		# select option to the full-game pregame screen"). Same setting as
+		# Settings' FIELD row; it applies on the match load. The names drop
+		# that row's "FIELD N ·": the card is titled FIELD, and with it
+		# "SMALL STADIUM" ran to three lines and out of the card.
 		Card.new(SettingsScreen.Row.new("FIELD",
-			["FIELD 1 · PARK", "FIELD 2 · BUSH", "FIELD 3 · REGIONAL", "FIELD 4 · SMALL STADIUM"], Settings.field_style, _set_field_style)),
+			["PARK", "BUSH", "REGIONAL", "SMALL STADIUM"], Settings.field_style, _set_field_style)),
 		# DIFFICULTY and QUARTER LENGTH were inert placeholders until
 		# 2026-12-20. DIFFICULTY only sets the opposition's attributes for
 		# now (Settings.quick_difficulty, RosterGenerator.difficulty_squad());
@@ -1367,7 +1369,7 @@ func _hints_for_state() -> Dictionary:
 
 # ── Refresh ──────────────────────────────────────────────────────────
 
-## A card's value wraps at its spaces ("FIELD 1 · PARK" takes two lines), but
+## A card's value wraps at its spaces ("SMALL STADIUM" takes two lines), but
 ## a single word wider than the label was chopped mid-letter: FORMATION's
 ## "ATTACKING" showed as "ATTACKIN" over "G" at 1280x720. So the value steps
 ## its size down from SIZE_LABEL until its longest word fits the wrap width,
