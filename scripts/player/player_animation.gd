@@ -1469,10 +1469,28 @@ var _fend_side_set := false
 var _fend_side_firm := false   ## chosen with an opponent in view (or the arm is committed)
 var _fend_age := -1.0          ## s into the fend (PlayerController.fend_age), -1 when none
 var _fend_model := -1
+## Where the palm is going on the man's chest this frame (the surface point the arm's IK is
+## aimed at), INF when the arm is not on a man. fend_palm_gap measures against it.
+var _fend_chest := Vector3.INF
 
 
 func set_fend_target(other: Node3D) -> void:
 	_fend_target = other
+
+
+## How far the fending palm is from the spot on his chest it is going to, in metres, INF
+## when the arm is not out or not on a man. The controller lands the palm (Tuning.FEND_LOCK)
+## when this is under FEND_PALM_TOUCH: the hand really is on him.
+func fend_palm_gap() -> float:
+	if _fend <= 0.5 or not _fend_chest.is_finite():
+		return INF
+	var palm := hand_world_position(fend_hand())
+	return palm.distance_to(_fend_chest) if palm.is_finite() else INF
+
+
+## Whether this model has the strike (and so the fend lock): Tuning.FEND_STRIKE_MODELS.
+func fend_strike_model() -> bool:
+	return _fend_strike_ok()
 
 
 ## Whether this model gets the second-pass fend (the hand on the opponent's
@@ -1522,6 +1540,7 @@ func _apply_fend(delta: float) -> void:
 	if _fend <= 0.01:
 		_fend_side_set = false
 		_fend_side_firm = false
+		_fend_chest = Vector3.INF
 	if _fend <= 0.01 or _rig == null:
 		return
 	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
@@ -1577,6 +1596,7 @@ func _fend_arm(skeleton: Skeleton3D, body: Node3D, right: Vector3) -> void:
 	ahead.y = 0.0
 	ahead = ahead.normalized()
 	var target_world := shoulder + ahead * FEND_REACH
+	_fend_chest = Vector3.INF
 	if _fend_target != null and is_instance_valid(_fend_target):
 		var other_rig := _fend_target.get_node_or_null(^"Rig/Skeleton3D") as Skeleton3D
 		var chest_bone := other_rig.find_bone(&"Chest") if other_rig != null else -1
@@ -1584,6 +1604,7 @@ func _fend_arm(skeleton: Skeleton3D, body: Node3D, right: Vector3) -> void:
 			var chest := other_rig.global_transform * other_rig.get_bone_global_pose(chest_bone).origin
 			if chest.distance_to(shoulder) < FEND_REACH * 2.0:
 				target_world = chest + (shoulder - chest).normalized() * CONTACT_HANDS_SURFACE
+				_fend_chest = target_world
 	if strike:
 		# Cocked: the palm in front of the chest, the elbow back and bent.
 		var drop := 0.2

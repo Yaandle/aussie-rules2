@@ -915,6 +915,10 @@ func _begin_ruck_contest(spot: Vector3, contestant_a: PlayerController,
 	contestant_b.global_position = spot + Vector3(RUCK_CONTEST_OFFSET, 0.0, 0.0)
 	contestant_a.velocity = Vector3.ZERO
 	contestant_b.velocity = Vector3.ZERO
+	if Tuning.RUCK_FACE_EACH_OTHER:
+		# As at a real ball-up: across the spot at each other, the umpire to one side.
+		contestant_a.face_direction(contestant_b.global_position - contestant_a.global_position)
+		contestant_b.face_direction(contestant_a.global_position - contestant_b.global_position)
 	# Nominated now, at the start of the throw-up, with a window that still
 	# runs RUCK_CONTEST_WINDOW past the release: RB pressed during the toss
 	# latches (PlayerController._update_ruck_contest) and the Chase camera

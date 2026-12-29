@@ -2095,6 +2095,37 @@ const FEND_SHOVE_STUN_STRONG := 0.5   # s
 const FEND_SHOVE_BRAKE := 8.0         # m/s^2: the shove's own decay (BRAKING is 14)
 const FEND_SHOVE_PUSH_TIME := 0.6     # s the softer decay lasts after a shove
 
+# Fend, third pass (2026-12-29, after watching real ones: "the hand goes onto the chest of
+# the man coming at you, it stops him, and sends him back slowly"). The second pass's shove
+# was a pop: the arm drew back, the man was thrown away at 4.4 m/s and the palm was left
+# in the air. FEND_LOCK makes it a hold instead, in three beats:
+#  1. the palm LANDS when the hand is really on his chest (the arm's own reach, FEND_PALM_TOUCH
+#     from the chest surface), not when two body centres happen to be 1.25 m apart, so a
+#     man who is still running in is met by an arm that is out and waiting;
+#  2. he is ARRESTED: the speed he came in at is taken out over FEND_ARREST_TIME (a stop, not a
+#     rebound), his trunk lurching on into the palm and rocking back (take_knock);
+#  3. he is walked BACK, slowly: up to FEND_PUSH_BACK m/s (at even mass) over the rest of
+#     FEND_LOCK_TIME, easing in and out, facing the carrier the whole way, the palm following
+#     his chest. The carrier is held to his back speed plus FEND_CARRIER_CREEP (between
+#     FEND_CARRIER_SPEED_MIN and FEND_CARRIER_SPEED: a straight arm against a running man
+#     costs pace) and the hold lets go when the arm has folded (FEND_LOCK_MIN_GAP) or the
+#     time is up. He is still off balance FEND_AFTER_STUN after.
+# Models in FEND_STRIKE_MODELS only; the others keep the shove above. Physical and
+# deterministic, never a roll. All unplaytested feel guesses.
+const FEND_LOCK := true
+const FEND_LOCK_TIME := 0.95          # s the palm stays on his chest once it lands
+const FEND_PALM_TOUCH := 0.30         # m from the palm to his chest surface: it has landed
+const FEND_ARREST_TIME := 0.07        # s to take his closing speed out
+const FEND_PUSH_BACK := 2.4           # m/s, peak, at even mass
+const FEND_CARRIER_SPEED := 2.4       # m/s, the most the carrier's run is held to while the palm is on
+const FEND_CARRIER_SPEED_MIN := 1.4   # m/s, the least: he is held to the man's back speed plus
+const FEND_CARRIER_CREEP := 0.0       # m/s on top of it: he leans on the arm, no more, so he is not walked into the man
+const FEND_CARRIER_BRAKE := 30.0      # m/s^2 he comes down to it at
+const FEND_LOCK_MIN_GAP := 0.66       # m centre to centre: closer and the arm has folded, let go
+const FEND_AFTER_STUN := 0.3          # s he is still off balance after the hold
+const FEND_KNOCK_SPEED := 2.4         # m/s: the trunk's knock at the landing, at even mass
+const FEND_LOCK_LURCH := 0.35         # share of his running pace the trunk carries on at when the legs stop
+
 # Juke and spin (2026-12-09; MECHANICS_AUDIT B3, "Madden's juke"). A carrier
 # flicks the RIGHT stick: sideways to the heading = a juke (a hard cut off
 # the run), back toward where they came from = a spin. Forward does nothing.
@@ -2831,6 +2862,26 @@ const RUCK_ARMED_FIRE_AT_TOP := true
 const RUCK_CONTEST_BY_PALM := true
 const RUCK_CONTEST_OVERLAP := 0.15      # s, unplaytested feel guess
 const RUCK_CONTEST_MARGIN := 0.05       # m, unplaytested feel guess
+
+# The ruckmen come at each other (playtest 2026-12-29, after watching real ruck work:
+# "both players coming at each other, leaping and colliding, one winning and getting a
+# hand on the ball, tapping it in a direction"). Until now they stood side by side facing
+# the same way (nobody turned them) and leapt straight up under the ball, so the contest
+# was two palms and a jostle after the tap. Now:
+#  RUCK_FACE_EACH_OTHER  placed on the spot facing across it, as they stand at a real ball-up
+#                        (an unaimed tap then goes the way he attacks, not along the boundary);
+#  RUCK_MEET             each leap also drives RUCK_MEET_SPEED m/s at the other ruckman, on top
+#                        of the drift that puts the palm under the ball, and the moment the two
+#                        bodies are within RUCK_MEET_CONTACT (centre to centre, both in the air)
+#                        they collide: each is knocked back RUCK_MEET_PUSH m/s and the trunk takes
+#                        it on physics, with the arms left to the tap. The tap is still the palm
+#                        that is on the ball (RUCK_CONTEST_BY_PALM), never a roll.
+# All unplaytested feel guesses.
+const RUCK_FACE_EACH_OTHER := true
+const RUCK_MEET := true
+const RUCK_MEET_SPEED := 3.0            # m/s
+const RUCK_MEET_CONTACT := 0.85         # m
+const RUCK_MEET_PUSH := 1.4             # m/s
 
 # The same A press that attempts a Safe Mark becomes this once the ball
 # isn't in the air (design brief: the action comes from "ball state +

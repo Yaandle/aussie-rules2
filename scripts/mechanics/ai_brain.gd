@@ -388,7 +388,14 @@ func _think_ruck_contest(controller: PlayerController, pos: Vector3) -> void:
 		_move_toward(under, pos, 0.7)
 	else:
 		_move_toward(under, pos, 0.5)
-	var to_ball := ball.global_position - pos
+	# Facing the other ruckman across the spot, as they stand at a real ball-up (Tuning's
+	# RUCK_FACE_EACH_OTHER): the ball is between them, so it is still in front of him.
+	var watched := ball.global_position
+	if Tuning.RUCK_FACE_EACH_OTHER:
+		var rival := controller.ruck_rival()
+		if rival != null:
+			watched = rival.global_position
+	var to_ball := watched - pos
 	to_ball.y = 0.0
 	if to_ball.length() > 0.3:
 		_look = to_ball.normalized()

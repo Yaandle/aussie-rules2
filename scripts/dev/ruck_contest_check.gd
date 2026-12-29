@@ -24,7 +24,11 @@ extends Node3D
 ##     palm has it; a late one finds it tapped). Whether the HUMAN also takes one is not
 ##     asserted: it comes down to how close the AI's palm happens to be (his aim is drawn
 ##     at random: his palm sat 0.13 to 1.0 m from the ball across draws, and the human, on
-##     "stick back", is a metre off it), so it is printed, not judged.
+##     "stick back", is a metre off it), so it is printed, not judged;
+##   - (2026-12-29, Tuning RUCK_FACE_EACH_OTHER / RUCK_MEET) the two ruckmen stand facing each
+##     other across the spot when the toss is released, and when both are in the air at about
+##     the same time (leaps within 0.25 s of each other: the AI taps 0.4 s into its leap, so a later one is tapped before the bodies meet) their bodies meet BEFORE the first tap
+##     (the leap drives them into each other), not only at the tap as before.
 ## Pass/fail is printed; exit code 1 on any failure.
 ##
 ##   Godot_console.exe --headless --path . res://scenes/dev/ruck_contest_check.tscn --fixed-fps 60
@@ -95,12 +99,18 @@ func _trial(press_at: float) -> void:
 	_game.call("_assign_human_to", _home, &"probe")
 	_game.call("_begin_ruck_contest", Vector3.ZERO, _home, _away)
 	_taps.clear()
+	var across := _away.global_position - _home.global_position
+	across.y = 0.0
+	across = across.normalized()
 	# Wait for the toss to leave the umpire's hands (the phase goes back to PLAY).
 	var guard := 0
 	while GameState.phase != GameState.Phase.PLAY and guard < 400:
 		await _tick()
 		guard += 1
 	var release := _frame
+	var home_facing := (-_home.global_transform.basis.z).dot(across)
+	var away_facing := (-_away.global_transform.basis.z).dot(-across)
+	var met_frame := -1
 	var home_leap := -1.0
 	var away_leap := -1.0
 	var pressed := false
@@ -123,6 +133,8 @@ func _trial(press_at: float) -> void:
 			away_leap = t
 		if _away._action == Tuning.Action.HIT_OUT:
 			away_in_flight_frames += 1
+		if met_frame < 0 and _home.get("_ruck_collided"):
+			met_frame = _frame
 		for tap in _taps:
 			if tap.connected and first_tap.is_empty():
 				first_tap = tap.duplicate()
@@ -144,7 +156,8 @@ func _trial(press_at: float) -> void:
 			float(tap.frame - release) / FPS]
 	_rows.append({"press": press_at, "home_leap": home_leap, "away_leap": away_leap,
 		"tap": first_tap, "away_palm": away_palm_at_tap, "away_air": away_air_at_tap, "all": all_taps,
-		"connected_frames": connected_frames})
+		"connected_frames": connected_frames, "home_facing": home_facing, "away_facing": away_facing,
+		"met_frame": met_frame})
 	for i in 90:
 		await _tick()
 
@@ -167,6 +180,16 @@ func _judge() -> void:
 		if not (r.tap as Dictionary).is_empty() and (r.tap as Dictionary).who == Tuning.Team.HOME:
 			_report("press %.2f: he is in the air for the human's tap" % r.press, r.away_air or r.away_leap >= 0.0 and r.away_leap <= (r.tap as Dictionary).t,
 				"on the ground when the ball was tapped away")
+	for r in _rows:
+		_report("press %.2f: they face each other across the spot at the toss (home %.2f, away %.2f)" % [r.press,
+			r.home_facing, r.away_facing], r.home_facing > 0.9 and r.away_facing > 0.9,
+			"not facing: the ruckmen stand side by side looking the same way")
+		var frames_ahead: Array = r.connected_frames
+		if r.home_leap >= 0.0 and r.away_leap >= 0.0 and absf(r.home_leap - r.away_leap) <= 0.25 and not frames_ahead.is_empty():
+			var before_tap: bool = int(r.met_frame) >= 0 and int(r.met_frame) < int(frames_ahead[0])
+			_report("press %.2f: leaps %.2f s apart, the bodies met in the air before the tap (met %s, tap %s)" % [r.press,
+				absf(r.home_leap - r.away_leap), r.met_frame, frames_ahead[0]], before_tap,
+				"no collision until the tap (or none at all)")
 	for r in _rows:
 		var frames: Array = r.connected_frames
 		var one := true
