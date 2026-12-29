@@ -2125,6 +2125,16 @@ const FEND_LOCK_MIN_GAP := 0.66       # m centre to centre: closer and the arm h
 const FEND_AFTER_STUN := 0.3          # s he is still off balance after the hold
 const FEND_KNOCK_SPEED := 2.4         # m/s: the trunk's knock at the landing, at even mass
 const FEND_LOCK_LURCH := 0.35         # share of his running pace the trunk carries on at when the legs stop
+# The hold ends with the arm still out and him going back (playtest 2026-12-29, "show the tackler
+# pushed back further, the hand no longer on his chest"): when the time is up the palm lets go and
+# a last shove of FEND_RELEASE_PUSH m/s carries him off it (braked at FEND_RELEASE_BRAKE, about a metre,
+# facing the carrier while it lasts), while the carrier is held to FEND_RELEASE_CARRIER m/s for
+# FEND_RELEASE_TIME so the gap really opens and the arm is clear of his chest, then runs on. Unplaytested
+# feel guesses.
+const FEND_RELEASE_PUSH := 2.6          # m/s
+const FEND_RELEASE_BRAKE := 3.5         # m/s^2: 2.6 m/s stops in about a metre
+const FEND_RELEASE_TIME := 0.7          # s the carrier is held back after the palm lets go
+const FEND_RELEASE_CARRIER := 0.9       # m/s
 
 # Juke and spin (2026-12-09; MECHANICS_AUDIT B3, "Madden's juke"). A carrier
 # flicks the RIGHT stick: sideways to the heading = a juke (a hard cut off
@@ -2873,15 +2883,22 @@ const RUCK_CONTEST_MARGIN := 0.05       # m, unplaytested feel guess
 #  RUCK_MEET             each leap also drives RUCK_MEET_SPEED m/s at the other ruckman, on top
 #                        of the drift that puts the palm under the ball, and the moment the two
 #                        bodies are within RUCK_MEET_CONTACT (centre to centre, both in the air)
-#                        they collide: each is knocked back RUCK_MEET_PUSH m/s and the trunk takes
-#                        it on physics, with the arms left to the tap. The tap is still the palm
-#                        that is on the ball (RUCK_CONTEST_BY_PALM), never a roll.
+#                        they collide: both stop dead in the air (each is left with a RUCK_MEET_PUSH
+#                        m/s recoil, braked at RUCK_MEET_BRAKE), the trunk rocks back on the animation's
+#                        own contact sway, and they come down together. The tap is still the palm that
+#                        is on the ball (RUCK_CONTEST_BY_PALM), never a roll.
+# The body stays facing the other man for the whole leap (his heading is held: the drift under
+# the ball used to turn it, spinning the black ruckman through 180 degrees in the air), and
+# the contact is NOT put on the physics ragdoll: its loose arms swung through the trunk and
+# behind the back (ruck_contest_check measures this), where the sway only rocks the spine and
+# leaves the arms on the hit-out clip.
 # All unplaytested feel guesses.
 const RUCK_FACE_EACH_OTHER := true
 const RUCK_MEET := true
 const RUCK_MEET_SPEED := 3.0            # m/s
 const RUCK_MEET_CONTACT := 0.85         # m
-const RUCK_MEET_PUSH := 1.4             # m/s
+const RUCK_MEET_PUSH := 0.7             # m/s, the recoil each is left with
+const RUCK_MEET_BRAKE := 6.0            # m/s^2 on his drift in the air once the reach is over
 
 # The same A press that attempts a Safe Mark becomes this once the ball
 # isn't in the air (design brief: the action comes from "ball state +

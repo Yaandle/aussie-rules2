@@ -636,6 +636,10 @@ var _shove_push_timer := 0.0
 var _fend_hold_age := -1.0
 var _fend_hold_target: PlayerController = null
 var _fend_hold_speed := 0.0
+## The carrier's side of the release: counts down while his run is still held to FEND_RELEASE_CARRIER.
+var _fend_release_timer := 0.0
+## The last shove after a fend hold (fend_release_push) is braked at FEND_RELEASE_BRAKE, not the shove brake.
+var _release_shove := false
 ## And the side of the man it is on: seconds he has been held (-1 = not), the line from the
 ## carrier to him, the speed he came in at along it and the back speed he is walked to.
 var _fend_held_age := -1.0
@@ -762,6 +766,7 @@ func _physics_process(delta: float) -> void:
 	_fend_cooldown = _tick_down(_fend_cooldown, delta)
 	_fend_timer = _tick_down(_fend_timer, delta)
 	_shove_push_timer = _tick_down(_shove_push_timer, delta)
+	_fend_release_timer = _tick_down(_fend_release_timer, delta)
 	_tick_fend_hold(delta)
 	_evade_cooldown = _tick_down(_evade_cooldown, delta)
 	_evade_timer = _tick_down(_evade_timer, delta)
@@ -904,6 +909,12 @@ func _update_locomotion(delta: float) -> void:
 		_step_fend_held()
 		return
 
+	# A contesting ruckman's leap is committed: it carries him under the ball and into the other man,
+	# and never turns him (Tuning's RUCK_MEET).
+	if _action == Tuning.Action.HIT_OUT and _ruck_leap and not _fisting:
+		_ruck_flight(delta)
+		return
+
 	# A bump's knockback overrides normal input-driven movement entirely
 	# while it's still decaying — the hit is what's moving this body right
 	# now, not the stick (see receive_bump()). Applied here, before
@@ -916,7 +927,11 @@ func _update_locomotion(delta: float) -> void:
 		var brake := Tuning.BRAKING
 		if _shove_push_timer > 0.0:
 			brake = minf(brake, Tuning.FEND_SHOVE_BRAKE)
+		if _release_shove:
+			brake = Tuning.FEND_RELEASE_BRAKE
 		_knockback = _knockback.move_toward(Vector3.ZERO, brake * delta)
+		if _knockback.length_squared() <= 0.0001:
+			_release_shove = false
 		var horizontal_kb := Vector3(velocity.x, 0.0, velocity.z)
 		_speed = horizontal_kb.length()
 		# A fend's shove drives him back the way he came: he keeps facing the
@@ -1382,6 +1397,7 @@ func face_direction(direction: Vector3) -> void:
 	if direction.length_squared() < 0.0001:
 		return
 	_heading = direction.normalized()
+	_wish_dir = _heading   # a standing body pivots to its last wish (_update_facing): it must not undo this
 	_facing_yaw = atan2(-_heading.x, -_heading.z)
 	rotation.y = _facing_yaw
 
@@ -5686,6 +5702,10 @@ func set_ruck_contestant(value: bool, window: float = Tuning.RUCK_CONTEST_WINDOW
 	_is_ruck_contestant = value
 	_ruck_contest_timer = window if value else 0.0
 	_ruck_collided = false
+	if value:
+		# Kept through the end of the contest (the first tap clears the flags): the man whose leap
+		# is still going must not set off after a ball that has been tapped away.
+		_ruck_met_air = false
 	if not value:
 		_hit_out_armed = false
 
@@ -5697,6 +5717,11 @@ func is_ruck_contestant() -> bool:
 ## Set once this contest's two ruckmen have met (_ruck_collide), so a pair
 ## jostles once per ball-up, not again at the second one's tap.
 var _ruck_collided := false
+## Set when the two ruckmen met in the air (_ruck_air_collide): his reach has done, he is braked.
+var _ruck_met_air := false
+## This HIT_OUT leap began as a contesting ruckman's (it stays set after the first tap clears
+## _is_ruck_contestant, until the leap is over): _ruck_flight owns its movement.
+var _ruck_leap := false
 
 
 ## True while a ruck contest is live (a centre bounce / field ball-up /
@@ -5754,6 +5779,12 @@ func _update_ruck_contest(_delta: float) -> void:
 ## jump arc").
 func _begin_hit_out() -> void:
 	_fisting = false
+	_ruck_leap = Tuning.RUCK_MEET and _is_ruck_contestant
+	if Tuning.RUCK_FACE_EACH_OTHER and Tuning.RUCK_MEET and _is_ruck_contestant:
+		# Faces the other man for the whole leap (_ruck_flight keeps him there).
+		var rival := ruck_rival()
+		if rival != null:
+			face_direction(rival.global_position - global_position)
 	_pending_jump_speed = Tuning.jump_speed(Tuning.MARK_AGGRESSIVE_JUMP_SPEED, jump_scale)
 	_begin(Tuning.Action.HIT_OUT)
 
@@ -5848,7 +5879,7 @@ func _ruck_tap_beaten(ball: Ball, my_palm: Vector3) -> bool:
 ## there's nothing to reach for, and locomotion carries on as usual.
 func _ruck_reach() -> bool:
 	var contact := Tuning.action_contact_time(Tuning.Action.HIT_OUT)
-	if _action_elapsed >= contact or _animation == null:
+	if _action_elapsed >= contact or _animation == null or _ruck_met_air:
 		return false
 	var ball := _live_ball()
 	if not is_instance_valid(ball) or ball.is_held:
@@ -5879,6 +5910,19 @@ func _ruck_reach() -> bool:
 	return true
 
 
+## A ruckman in the air (Tuning's RUCK_MEET): the reach up to the tap, then his drift braked to
+## nothing, and never a turn of the body: the heading stays where _begin_hit_out put it (on the
+## other man). Before this, the reach's last velocity (2.5 m/s under a ball behind him) outlived
+## the tap and _update_locomotion turned him to face it, a half turn in the air.
+func _ruck_flight(delta: float) -> void:
+	if _ruck_reach():
+		return
+	var v := Vector3(velocity.x, 0.0, velocity.z).move_toward(Vector3.ZERO, Tuning.RUCK_MEET_BRAKE * delta)
+	velocity.x = v.x
+	velocity.z = v.z
+	_speed = v.length()
+
+
 ## The other nominated ruckman, or null.
 func ruck_rival() -> PlayerController:
 	return _nearest_player(INF, func(other: PlayerController) -> bool:
@@ -5887,13 +5931,15 @@ func ruck_rival() -> PlayerController:
 
 ## The two bodies meeting in the air (Tuning's RUCK_MEET): once per contest, each is knocked
 ## back along the line between them at RUCK_MEET_PUSH, scaled by the masses, and the trunk
-## takes it on physics with the arms left alone (they are for the tap). False if they had
+## takes it on the contact sway, no ragdoll (the arms are for the tap). False if they had
 ## already met.
 func _ruck_air_collide(rival: PlayerController, to_rival: Vector3) -> bool:
 	if _ruck_collided or to_rival.length_squared() < 0.0001:
 		return false
 	_ruck_collided = true
 	rival._ruck_collided = true
+	_ruck_met_air = true
+	rival._ruck_met_air = true
 	var line := to_rival.normalized()
 	_ruck_air_knock(-line, rival)
 	rival._ruck_air_knock(line, self)
@@ -5905,9 +5951,15 @@ func _ruck_air_knock(away: Vector3, by: PlayerController) -> void:
 		Tuning.FEND_SHOVE_MASS_RATIO.y)
 	var out := away * Tuning.RUCK_MEET_PUSH * ratio
 	var change := out - Vector3(velocity.x, 0.0, velocity.z)
-	_knockback = out
-	take_knock(change, TackleBalance.balance_loss(change.length(), 0.0, ratio), false, Vector3.INF, -away,
-		by, false, false)
+	velocity.x = out.x
+	velocity.z = out.z
+	var b := TackleBalance.balance_loss(change.length(), 0.0, ratio)
+	body_hit.emit(&"contact", b)
+	stamina = clampf(stamina - Tuning.STAMINA_CONTACT_COST * b, 0.0, 1.0)
+	# The body takes the stop on the animation's own contact sway (the spine rocks back), not on
+	# the physics ragdoll: its loose arms swung through the trunk (see Tuning's RUCK_MEET).
+	if _animation != null:
+		_animation.react_to_contact(change, false)
 
 
 ## The two ruckmen meeting at the ball (Tuning's RUCK_COLLIDE_*), once a
@@ -6762,6 +6814,11 @@ func _tick_fend_hold(delta: float) -> void:
 			gap.y = 0.0
 			done = gap.length() < Tuning.FEND_LOCK_MIN_GAP or other.is_ragdolled()
 		if done:
+			# On time (the arm still out, the man still there): the palm lets go with a last shove.
+			if _fend_hold_age >= Tuning.FEND_LOCK_TIME and is_instance_valid(other) and is_carrying() \
+					and not other.is_ragdolled():
+				other.fend_release_push()
+				_fend_release_timer = Tuning.FEND_RELEASE_TIME
 			_end_fend_hold()
 	if _fend_held_age >= 0.0:
 		_fend_held_age += delta
@@ -6803,6 +6860,17 @@ func receive_fend_hold(line: Vector3, by: PlayerController) -> void:
 	_stun_timer = maxf(_stun_timer, Tuning.FEND_LOCK_TIME + Tuning.FEND_AFTER_STUN)
 
 
+## The hold is over on time: one last shove along the line, off the palm (Tuning's FEND_RELEASE_PUSH).
+func fend_release_push() -> void:
+	if _fend_held_age < 0.0:
+		return
+	_fend_held_age = -1.0
+	_fend_held_by = null
+	_knockback = _fend_held_dir * Tuning.FEND_RELEASE_PUSH
+	_release_shove = true
+	_shove_push_timer = Tuning.FEND_RELEASE_TIME
+
+
 ## His speed along the line from the carrier (+ away from him) `age` seconds into the hold:
 ## the `closing` speed he came in at brought to nothing over FEND_ARREST_TIME, then up to
 ## `push` and back down to nothing by FEND_LOCK_TIME, so he is walked back, not thrown.
@@ -6830,6 +6898,15 @@ func _step_fend_held() -> void:
 ## leaning on it keeps the arm from folding.
 func _apply_fend_hold(delta: float) -> void:
 	if _fend_hold_age < 0.0:
+		if _fend_release_timer > 0.0 and is_carrying():
+			# The palm has let go: he is still held back while the man is shoved off it.
+			_fend_hold_speed = move_toward(_fend_hold_speed, Tuning.FEND_RELEASE_CARRIER, Tuning.FEND_CARRIER_BRAKE * delta)
+			var held := Vector2(velocity.x, velocity.z)
+			if held.length() > _fend_hold_speed:
+				held = held.normalized() * _fend_hold_speed
+				velocity.x = held.x
+				velocity.z = held.y
+				_speed = minf(_speed, _fend_hold_speed)
 		return
 	var cap := Tuning.FEND_CARRIER_SPEED
 	if is_instance_valid(_fend_hold_target):

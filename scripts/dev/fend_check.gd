@@ -266,6 +266,7 @@ func _case_hold(model := "8thbuild") -> void:
 	var carrier_low := INF
 	var carrier_before := 0.0
 	var rows := []
+	var back_at_release := -1.0
 	for f in 320:
 		await get_tree().physics_frame
 		await get_tree().process_frame
@@ -279,7 +280,9 @@ func _case_hold(model := "8thbuild") -> void:
 			land_pos = defender.global_position
 			closing_at_land = defender._fend_held_closing
 			carrier_before = Vector2(carrier.velocity.x, carrier.velocity.z).length()
-		if land >= 0 and f <= land + 70:
+		if land >= 0 and not held and back_at_release < 0.0:
+			back_at_release = land_pos.z - defender.global_position.z
+		if land >= 0 and f <= land + 125:
 			var back := -defender.velocity.z
 			peak_back = maxf(peak_back, back)
 			if arrested_at < 0 and absf(defender.velocity.z) < 0.6 and f > land:
@@ -302,11 +305,12 @@ func _case_hold(model := "8thbuild") -> void:
 	var arrest_frames := (arrested_at - land) if arrested_at >= 0 else 999
 	var ok := land >= 0 and closing_at_land > 2.5 and arrest_frames <= 14 \
 		and hold_frames > 20 and float(on_frames) / maxf(hold_frames, 1) > 0.7 \
-		and peak_back > 1.2 and peak_back < 3.0 and back_max > 0.5 and back_max < 2.0 \
+		and peak_back > 1.2 and peak_back < 3.0 and back_max > 0.8 and back_max < 3.2 \
+		and back_at_release > 0.0 and back_max - back_at_release > 0.2 \
 		and face_min > 0.5 and carrier_low < carrier_before * 0.6 and carrier.is_carrying()
 	_report("the palm lands, stops him, and walks him back (FEND_LOCK, %s)" % model, ok,
-		"landed %s (closing %.1f m/s), arrested in %d frames, palm on chest %d of %d held frames, peak back %.2f m/s, walked back %.2f m, faced the carrier min %.2f, carrier %.2f -> down to %.2f m/s"
-		% [land >= 0, closing_at_land, arrest_frames, on_frames, hold_frames, peak_back, back_max, face_min, carrier_before, carrier_low])
+		"landed %s (closing %.1f m/s), arrested in %d frames, palm on chest %d of %d held frames, peak back %.2f m/s, walked back %.2f m (%.2f m when the palm let go, so a last shove of %.2f m), faced the carrier min %.2f, carrier %.2f -> down to %.2f m/s"
+		% [land >= 0, closing_at_land, arrest_frames, on_frames, hold_frames, peak_back, back_max, back_at_release, back_max - back_at_release, face_min, carrier_before, carrier_low])
 	carrier.queue_free()
 	defender.queue_free()
 	(made[2] as Node).queue_free()

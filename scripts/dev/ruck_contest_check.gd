@@ -28,7 +28,12 @@ extends Node3D
 ##   - (2026-12-29, Tuning RUCK_FACE_EACH_OTHER / RUCK_MEET) the two ruckmen stand facing each
 ##     other across the spot when the toss is released, and when both are in the air at about
 ##     the same time (leaps within 0.25 s of each other: the AI taps 0.4 s into its leap, so a later one is tapped before the bodies meet) their bodies meet BEFORE the first tap
-##     (the leap drives them into each other), not only at the tap as before.
+##     (the leap drives them into each other), not only at the tap as before;
+##   - (2026-12-29, same day: "the ruck in black does a 360 in the air, arms go inside and around
+##     his body") through each man's leap he does not turn more than 30 degrees from the way he
+##     faced at the toss (the heading follows the rival, not wherever the leap's drift points), and
+##     neither man's hand ever sits inside his own trunk (within 0.09 m of the chest's vertical line
+##     at chest height) or behind his back below the shoulder: the limbs stay where a joint puts them.
 ## Pass/fail is printed; exit code 1 on any failure.
 ##
 ##   Godot_console.exe --headless --path . res://scenes/dev/ruck_contest_check.tscn --fixed-fps 60
@@ -111,6 +116,11 @@ func _trial(press_at: float) -> void:
 	var home_facing := (-_home.global_transform.basis.z).dot(across)
 	var away_facing := (-_away.global_transform.basis.z).dot(-across)
 	var met_frame := -1
+	var yaw0_home := _home.rotation.y
+	var yaw0_away := _away.rotation.y
+	var max_turn := 0.0
+	var bad_arm_frames := 0
+	var bad_arm_what := ""
 	var home_leap := -1.0
 	var away_leap := -1.0
 	var pressed := false
@@ -135,6 +145,18 @@ func _trial(press_at: float) -> void:
 			away_in_flight_frames += 1
 		if met_frame < 0 and _home.get("_ruck_collided"):
 			met_frame = _frame
+		# Only while each is in his leap: afterwards the contest is over and he runs after the ball.
+		if _home._action == Tuning.Action.HIT_OUT:
+			max_turn = maxf(max_turn, absf(rad_to_deg(angle_difference(yaw0_home, _home.rotation.y))))
+		if _away._action == Tuning.Action.HIT_OUT:
+			max_turn = maxf(max_turn, absf(rad_to_deg(angle_difference(yaw0_away, _away.rotation.y))))
+		for who: PlayerController in [_home, _away]:
+			if who._action != Tuning.Action.HIT_OUT:
+				continue
+			var why := _arm_trouble(who)
+			if why != "":
+				bad_arm_frames += 1
+				bad_arm_what = why
 		for tap in _taps:
 			if tap.connected and first_tap.is_empty():
 				first_tap = tap.duplicate()
@@ -157,7 +179,7 @@ func _trial(press_at: float) -> void:
 	_rows.append({"press": press_at, "home_leap": home_leap, "away_leap": away_leap,
 		"tap": first_tap, "away_palm": away_palm_at_tap, "away_air": away_air_at_tap, "all": all_taps,
 		"connected_frames": connected_frames, "home_facing": home_facing, "away_facing": away_facing,
-		"met_frame": met_frame})
+		"met_frame": met_frame, "max_turn": max_turn, "bad_arm": bad_arm_frames, "bad_arm_what": bad_arm_what})
 	for i in 90:
 		await _tick()
 
@@ -191,6 +213,11 @@ func _judge() -> void:
 				absf(r.home_leap - r.away_leap), r.met_frame, frames_ahead[0]], before_tap,
 				"no collision until the tap (or none at all)")
 	for r in _rows:
+		_report("press %.2f: neither man turns round in the air (most %.0f degrees from the toss)" % [r.press, r.max_turn],
+			r.max_turn <= 30.0, "the leap spun him round")
+		_report("press %.2f: no hand inside the trunk or behind the back (%d bad frames %s)" % [r.press, r.bad_arm, r.bad_arm_what],
+			r.bad_arm == 0, "an arm went through the body")
+	for r in _rows:
 		var frames: Array = r.connected_frames
 		var one := true
 		for i in range(1, frames.size()):
@@ -199,6 +226,33 @@ func _judge() -> void:
 			"two palms tapped it within %.2f s" % Tuning.RUCK_CONTEST_OVERLAP)
 	print("  taps taken first: HOME %d, AWAY %d (HOME's is up to where the AI's palm is, see the header)" % [home_taps, away_taps])
 	_report("the AWAY ruckman takes taps across the press times", away_taps > 0, "HOME %d, AWAY %d" % [home_taps, away_taps])
+
+
+## A hand where an arm cannot be: inside its own trunk (near the chest's vertical line, at chest
+## height) or behind the back plane (a wind-up swing reaches about 0.25 m, the check allows 0.30) well below the shoulder. "" when the arms are fine.
+func _arm_trouble(who: PlayerController) -> String:
+	var skeleton := who.get_node_or_null(^"Rig/Skeleton3D") as Skeleton3D
+	var animation := who.get("_animation") as PlayerAnimation
+	if skeleton == null or animation == null:
+		return ""
+	var chest_bone := skeleton.find_bone(&"Chest")
+	if chest_bone < 0:
+		return ""
+	var chest := skeleton.global_transform * skeleton.get_bone_global_pose(chest_bone).origin
+	var forward := -who.global_transform.basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	for hand: StringName in [&"RightHand", &"LeftHand"]:
+		var p := animation.hand_world_position(hand)
+		if not p.is_finite():
+			continue
+		var d := p - chest
+		var flat := Vector3(d.x, 0.0, d.z)
+		if flat.length() < 0.09 and absf(d.y) < 0.3:
+			return "%s inside the trunk (%s)" % [hand, "H" if who.team == Tuning.Team.HOME else "A"]
+		if d.y < 0.15 and flat.dot(forward) < -0.30:
+			return "%s behind the back (%s, %.2f m back, %.2f m above the chest, action %d)" % [hand, "H" if who.team == Tuning.Team.HOME else "A", -flat.dot(forward), d.y, who._action]
+	return ""
 
 
 func _fmt(t: float) -> String:
