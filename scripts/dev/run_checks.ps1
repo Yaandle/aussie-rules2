@@ -66,7 +66,8 @@ $checks = @(
 	@{ Name = "stamina";       Scene = "stamina_check";       Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected"; NoErrors = $true },
 	@{ Name = "career";        Scene = "career_check";        Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true },
 	@{ Name = "career_finals"; Scene = "career_finals_check"; Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true },
-	@{ Name = "coach";         Scene = "coach_check";         Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true }
+	@{ Name = "coach";         Scene = "coach_check";         Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true },
+	@{ Name = "dql";           Scene = "dql_check";           Engine = @();                                         User = @();            Must = "all as expected" }
 )
 
 # Every screen and mode: a boot with no script errors. Path is a res:// scene; NoErrors

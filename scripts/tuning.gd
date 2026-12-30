@@ -3347,6 +3347,15 @@ const AI_FLOW_PRESS_DELAY := 0.7       # s a new carrier is left alone by the ne
 const AI_FLOW_HANDBALL_FREE := 10.0    # m: an unpressured carrier handballs only inside this
 const AI_FLOW_PRESSURE_RADIUS := 3.0   # m: with the flow a carrier is pressured (hurried into a disposal, shot off) only by a man this close; AI_PRESSURE_RADIUS is 4
 
+# ── Learned positioning (DQL, docs/DQL_PLAN.md) ──────────────────────
+# What a choice of the learned network means on the ground (DqlState). The
+# first three are unplaytested feel guesses; changing any of them changes what
+# a trained network was trained on, so train again after.
+const AI_DQL_INTERVAL := 0.5        # s between one off-ball player's choices
+const AI_DQL_STEP := 12.0           # m a choice moves him from where the AI would send him
+const AI_DQL_GOAL_SIDE_GAP := 2.5   # m goal side of his man for GOAL_SIDE
+const AI_DQL_GAIT := 0.85           # pace of a chosen run (effort runs may make it a sprint)
+
 ## Off by default, and not to be turned on in real matches without the
 ## user's say-so. On, AIBrain
 ## stops being Safe-only. It leaps (Aggressive) for a contested kick, on

@@ -179,6 +179,12 @@ var support_pull := Tuning.AI_SUPPORT_PULL
 var zone_pull := flow_zone_pull
 var carrier_pull := flow_carrier_pull
 var man_on_man := flow_matchups
+## Learned positioning (docs/DQL_PLAN.md): a policy that may correct where this
+## brain sends an off-ball player (_learned_run). null, which is every match
+## today, is the AI in this file, untouched.
+var policy: DqlPolicy = null
+var _dql_choice := 0
+var _dql_next_frame := 0
 ## Off-ball flow state (Tuning.AI_OFFBALL_FLOW). `_look` is this frame's body
 ## facing for PlayerBrain.look_direction (ZERO: face the heading), `_looking`
 ## the hysteresis of _face_ball, `_sway` seconds of pacing for _hold, and
@@ -763,6 +769,8 @@ func _think_support(controller: PlayerController, holder: PlayerController, pos:
 		if _lead_runner:
 			var run_to := _lead_run_target(controller, holder, pos)
 			run_to += _spacing_push(controller, pos) * 0.5
+			if _learned_run(controller, pos, run_to):
+				return
 			_move_toward(run_to, pos, Tuning.AI_LEAD_GAIT)
 			return
 	else:
@@ -776,6 +784,8 @@ func _think_support(controller: PlayerController, holder: PlayerController, pos:
 	# Audit point 4: spread off the nearest teammate so support runs don't
 	# stack onto the same point.
 	target += _spacing_push(controller, pos)
+	if _learned_run(controller, pos, _inside_ground(target)):
+		return
 	if offball_flow:
 		_hold(controller, _inside_ground(target), pos, 0.6)
 	else:
@@ -1055,7 +1065,10 @@ func _shadow_or_zone(controller: PlayerController, pos: Vector3, holder: PlayerC
 			_shadow(controller, man, pos)
 			return
 	var pull := carrier_pull if holder != null else zone_pull
-	_hold(controller, _zone_anchor(pull) + _spacing_push(controller, pos), pos, 0.5)
+	var spot := _zone_anchor(pull) + _spacing_push(controller, pos)
+	if _learned_run(controller, pos, spot):
+		return
+	_hold(controller, spot, pos, 0.5)
 
 
 ## The opposite number this player shadows (TeamFormation.mirror_roster_index),
@@ -1082,6 +1095,8 @@ func _matchup_for(controller: PlayerController) -> PlayerController:
 func _shadow(controller: PlayerController, man: PlayerController, pos: Vector3) -> void:
 	var gap := flow_mark_gap / maxf(press_intensity, 0.5)
 	var spot := _inside_ground(man.global_position - Vector3(attack_direction, 0.0, 0.0) * gap)
+	if _learned_run(controller, pos, spot):
+		return
 	var lag := Vector2(spot.x - pos.x, spot.z - pos.z).length()
 	var man_speed := man.speed()
 	if man_speed < Tuning.AI_FLOW_LOOK_SPEED and lag <= Tuning.AI_FLOW_HOLD_RADIUS * 1.5:
@@ -1106,6 +1121,33 @@ func _loose_flow(controller: PlayerController, pos: Vector3, team: Tuning.Team,
 			Tuning.AI_FLOW_FALL_GAIT)
 		return
 	_shadow_or_zone(controller, pos, null)
+
+
+## Learned positioning: true when the policy has taken this frame's off-ball run
+## over from `base`, the spot today's AI was about to send him to. False, having
+## done nothing, when there's no policy, when play isn't live, for a ruckman, or
+## when the choice is KEEP. It decides every AI_DQL_INTERVAL and holds the
+## choice between; the spot it means is worked out afresh each frame.
+## Chasing the ball, pressing the carrier, marking and tackling never come here.
+func _learned_run(controller: PlayerController, pos: Vector3, base: Vector3) -> bool:
+	if policy == null or GameState.phase != GameState.Phase.PLAY \
+			or controller.is_ruck_contestant() or controller.ruck_contest_locked():
+		return false
+	var frame := Engine.get_physics_frames()
+	if frame >= _dql_next_frame:
+		# The first wait is shortened by his number, so 36 players don't all think
+		# on one frame from then on.
+		var stagger := 0 if _dql_next_frame > 0 else maxi(controller.formation_index, 0)
+		_dql_next_frame = frame + policy.interval_frames - stagger % policy.interval_frames
+		_dql_choice = policy.choose(controller,
+			DqlState.build(controller, ball, attack_direction, home_position, base))
+	if _dql_choice == DqlState.Choice.KEEP:
+		return false
+	var target := DqlState.target_for(_dql_choice, controller, ball, attack_direction, base)
+	_move_toward(target, pos, _effort(controller, Tuning.AI_DQL_GAIT,
+		Vector2(target.x - pos.x, target.z - pos.z).length()))
+	_face_ball(controller, pos)
+	return true
 
 
 ## Where a player with no man stands: his formation slot pulled `pull` of the
