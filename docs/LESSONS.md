@@ -142,7 +142,20 @@ change should fit them.
   seeds. No AI player runs dry even so, so stamina still mostly limits the
   controlled player; a faster drain would cut the human's sprint as well.
 
+- **Learned positioning (DQL) is a correction on today's AI** (2026-12-30,
+  `docs/DQL_PLAN.md`): choice 0 is "do what the AI does", ties go to 0, and
+  `AIBrain.policy` is null unless something sets it. Changing `DqlState`'s
+  numbers or the `AI_DQL_*` tunables means training again.
+
 ## Physics and engine gotchas
+
+- **Seeded matches repeat only if the same objects exist and one process
+  records (2026-12-30).** Adding any script changes object IDs, and `AIBrain`
+  and `PlayerAnimation` use them for small choices, so a before/after pair
+  differs with no logic change: pin those uses in both copies to compare. And
+  `Highlights` attaches to every Full Game, but only one process at a time gets
+  the full-match file, so parallel runs of one seed differ. `dql_match` turns it
+  off; `plan_ab` doesn't.
 
 - **Same-frame construction race (Jolt).** The first two or three
   `PlayerController`s a fresh scene builds can read garbled transforms if

@@ -1,6 +1,35 @@
 # Stage 4: deep Q-learning for team positioning (plan, 2026-12-25)
 
-Status: **plan only, no DQL code yet.** It comes before the rest of Coach mode.
+Status (2026-12-30): **D1 to D3 built; first practice run started.** No match in
+the game uses a network yet. It comes before the rest of Coach mode.
+
+Decided by the user: team positioning, reward marks + territory, start from
+today's AI. The extra reward terms below are logged separately, so their weights
+(`dql_train.py`, `rewards()`) can change without new matches.
+
+## Built
+
+| Piece | Where |
+|---|---|
+| What a player sees (46 numbers) and the nine choices | `scripts/mechanics/dql_state.gd` |
+| Choosing, and the forward pass | `dql_policy.gd`, `dql_net.gd` |
+| Where it acts | `AIBrain._learned_run`, on off-ball runs in live play only; `AIBrain.policy` is null in every real match |
+| One headless training match | `scenes/dev/dql_match.tscn` |
+| Learner and evaluation (numpy) | `scripts/dev/dql_train.py train` / `eval` / `check` |
+| Check | `scenes/dev/dql_check.tscn` (in `run_checks.ps1`) |
+
+Train from a copy of the project (`--project`), with its own `config/name`, so
+editing the checkout doesn't change a run half way. Runs go in `userdata/dql/`.
+A file named `stop` in the run folder ends it cleanly, and the same command
+resumes it.
+
+**Proof that nothing changed:** with `get_instance_id()` uses pinned to player
+numbers in both, the old and new `ai_brain.gd` play four seeds identically; a
+policy forced to KEEP replays a match exactly.
+
+**Speed (D2).** Processor seconds for a 30 s match: 32 as it was, 29.5 with the
+HUD off (same match, so it is off), 20 with animation off (a different match, so
+it stays on). Training uses the game as it plays.
 
 ## What was asked for
 
@@ -151,10 +180,8 @@ on what was measured.
 
 ## Decisions for you
 
-1. **Start from today's AI, or from nothing?** From today's AI (above) is
-   recommended. From nothing is closer to "no coach" but, at our volume, would
-   most likely stay poor.
-2. **Positioning only, or the ball carrier too?** Positioning only, recommended.
-3. **Reward:** marks and territory only, or with the score, possession and
+Settled: start from today's AI; positioning only.
+
+1. **Reward:** marks and territory only, or with the score, possession and
    personal terms above?
-4. **Overnight training on this PC** (all cores busy for hours): fine?
+2. **Overnight training on this PC** (all cores busy for hours): fine?
