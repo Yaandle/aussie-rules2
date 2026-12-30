@@ -101,6 +101,10 @@ func _trial(press_at: float) -> void:
 	for p: PlayerController in (_game.get("_home_players") as Array) + (_game.get("_away_players") as Array):
 		if p != _home and p != _away:
 			p.global_position = Vector3(40.0 * signf(p.global_position.x + 0.01), 0.0, 30.0)
+	# The last trial's aftermath (a bump while they chase the ball, a late knock) can leave a man stunned into
+	# this one: the check is about the toss, so each trial starts with both men free.
+	_home._stun_timer = 0.0
+	_away._stun_timer = 0.0
 	_game.call("_assign_human_to", _home, &"probe")
 	_game.call("_begin_ruck_contest", Vector3.ZERO, _home, _away)
 	_taps.clear()

@@ -260,6 +260,7 @@ func _case_hold(model := "8thbuild") -> void:
 	var arrested_at := -1
 	var peak_back := 0.0
 	var on_frames := 0
+	var palm_min := INF   # the closest the hand gets to the chest bone: it must lie on the chest, not go through it
 	var hold_frames := 0
 	var back_max := 0.0
 	var face_min := 1.0
@@ -291,8 +292,10 @@ func _case_hold(model := "8thbuild") -> void:
 				hold_frames += 1
 				var chest := skel.global_transform * skel.get_bone_global_pose(skel.find_bone(&"Chest")).origin
 				var palm := c_anim.hand_world_position(c_anim.fend_hand())
-				if palm.is_finite() and palm.distance_to(chest) < 0.3:
+				if palm.is_finite() and c_anim.fend_palm_gap() < Tuning.FEND_PALM_TOUCH:
 					on_frames += 1
+				if palm.is_finite():
+					palm_min = minf(palm_min, palm.distance_to(chest))
 				carrier_low = minf(carrier_low, Vector2(carrier.velocity.x, carrier.velocity.z).length())
 				face_min = minf(face_min, (-defender.global_basis.z).dot(Vector3(0.0, 0.0, 1.0)))
 			back_max = maxf(back_max, land_pos.z - defender.global_position.z)
@@ -304,13 +307,13 @@ func _case_hold(model := "8thbuild") -> void:
 		print(r)
 	var arrest_frames := (arrested_at - land) if arrested_at >= 0 else 999
 	var ok := land >= 0 and closing_at_land > 2.5 and arrest_frames <= 14 \
-		and hold_frames > 20 and float(on_frames) / maxf(hold_frames, 1) > 0.7 \
+		and hold_frames > 20 and float(on_frames) / maxf(hold_frames, 1) > 0.7 and palm_min > 0.15 \
 		and peak_back > 1.2 and peak_back < 3.0 and back_max > 0.8 and back_max < 3.2 \
 		and back_at_release > 0.0 and back_max - back_at_release > 0.2 \
 		and face_min > 0.5 and carrier_low < carrier_before * 0.6 and carrier.is_carrying()
 	_report("the palm lands, stops him, and walks him back (FEND_LOCK, %s)" % model, ok,
-		"landed %s (closing %.1f m/s), arrested in %d frames, palm on chest %d of %d held frames, peak back %.2f m/s, walked back %.2f m (%.2f m when the palm let go, so a last shove of %.2f m), faced the carrier min %.2f, carrier %.2f -> down to %.2f m/s"
-		% [land >= 0, closing_at_land, arrest_frames, on_frames, hold_frames, peak_back, back_max, back_at_release, back_max - back_at_release, face_min, carrier_before, carrier_low])
+		"landed %s (closing %.1f m/s), arrested in %d frames, palm on chest %d of %d held frames (closest to his chest bone %.2f m), peak back %.2f m/s, walked back %.2f m (%.2f m when the palm let go, so a last shove of %.2f m), faced the carrier min %.2f, carrier %.2f -> down to %.2f m/s"
+		% [land >= 0, closing_at_land, arrest_frames, on_frames, hold_frames, palm_min, peak_back, back_max, back_at_release, back_max - back_at_release, face_min, carrier_before, carrier_low])
 	carrier.queue_free()
 	defender.queue_free()
 	(made[2] as Node).queue_free()

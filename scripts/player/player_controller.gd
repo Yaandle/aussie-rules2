@@ -5917,7 +5917,10 @@ func _ruck_reach() -> bool:
 func _ruck_flight(delta: float) -> void:
 	if _ruck_reach():
 		return
-	var v := Vector3(velocity.x, 0.0, velocity.z).move_toward(Vector3.ZERO, Tuning.RUCK_MEET_BRAKE * delta)
+	# Before the two meet the drift is cut at RUCK_MEET_BRAKE; once they have, the recoil they were thrown
+	# apart at dies away slowly (RUCK_MEET_RECOIL_BRAKE), so the collision reads and they land apart.
+	var brake := Tuning.RUCK_MEET_RECOIL_BRAKE if _ruck_met_air else Tuning.RUCK_MEET_BRAKE
+	var v := Vector3(velocity.x, 0.0, velocity.z).move_toward(Vector3.ZERO, brake * delta)
 	velocity.x = v.x
 	velocity.z = v.z
 	_speed = v.length()
@@ -5953,13 +5956,10 @@ func _ruck_air_knock(away: Vector3, by: PlayerController) -> void:
 	var change := out - Vector3(velocity.x, 0.0, velocity.z)
 	velocity.x = out.x
 	velocity.z = out.z
-	var b := TackleBalance.balance_loss(change.length(), 0.0, ratio)
-	body_hit.emit(&"contact", b)
-	stamina = clampf(stamina - Tuning.STAMINA_CONTACT_COST * b, 0.0, 1.0)
-	# The body takes the stop on the animation's own contact sway (the spine rocks back), not on
-	# the physics ragdoll: its loose arms swung through the trunk (see Tuning's RUCK_MEET).
-	if _animation != null:
-		_animation.react_to_contact(change, false)
+	# The trunk takes the hit on physics (arms false: they stay on the tap, not loose), the legs carry on
+	# under it: that is the collision you can see. _ruck_flight keeps the heading on the other man.
+	take_knock(change * Tuning.RUCK_MEET_REACT, TackleBalance.balance_loss(change.length(), 0.0, ratio), false,
+		Vector3.INF, -away, by, false, false)
 
 
 ## The two ruckmen meeting at the ball (Tuning's RUCK_COLLIDE_*), once a

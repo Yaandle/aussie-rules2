@@ -2115,6 +2115,15 @@ const FEND_SHOVE_PUSH_TIME := 0.6     # s the softer decay lasts after a shove
 const FEND_LOCK := true
 const FEND_LOCK_TIME := 0.95          # s the palm stays on his chest once it lands
 const FEND_PALM_TOUCH := 0.30         # m from the palm to his chest surface: it has landed
+# The wrist is held this far off the chest (on top of CONTACT_HANDS_SURFACE, the chest bone to the
+# shirt) so the hand lies ON the chest and the fingers do not go through it (playtest 2026-12-30,
+# "in the 2nd angle I literally see the hand go inside his chest"): the IK aims the wrist, and the
+# hand is about a hand's length beyond it. Strike models only. Unplaytested feel guess.
+const FEND_PALM_STANDOFF := 0.10
+# Where on him the palm goes: FEND_PALM_DROP below the chest bone (the middle of the chest, not the collarbone)
+# and on the side of him that faces the carrier's body (not toward the carrier's shoulder: a man on one side
+# of the run was being touched on his flank, behind his own arm). Strike models only; unplaytested.
+const FEND_PALM_DROP := 0.12
 const FEND_ARREST_TIME := 0.07        # s to take his closing speed out
 const FEND_PUSH_BACK := 2.4           # m/s, peak, at even mass
 const FEND_CARRIER_SPEED := 2.4       # m/s, the most the carrier's run is held to while the palm is on
@@ -2883,21 +2892,25 @@ const RUCK_CONTEST_MARGIN := 0.05       # m, unplaytested feel guess
 #  RUCK_MEET             each leap also drives RUCK_MEET_SPEED m/s at the other ruckman, on top
 #                        of the drift that puts the palm under the ball, and the moment the two
 #                        bodies are within RUCK_MEET_CONTACT (centre to centre, both in the air)
-#                        they collide: both stop dead in the air (each is left with a RUCK_MEET_PUSH
-#                        m/s recoil, braked at RUCK_MEET_BRAKE), the trunk rocks back on the animation's
-#                        own contact sway, and they come down together. The tap is still the palm that
-#                        is on the ball (RUCK_CONTEST_BY_PALM), never a roll.
+#                        they collide: each is thrown back RUCK_MEET_PUSH m/s (the heavier man
+#                        moves the lighter one more; it dies away at RUCK_MEET_RECOIL_BRAKE) and the
+#                        trunk takes the hit on physics (the partial ragdoll, RUCK_MEET_REACT times
+#                        the push, so it rocks and the shoulders give), and they come down apart. The
+#                        tap is still the palm that is on the ball (RUCK_CONTEST_BY_PALM), never a roll.
 # The body stays facing the other man for the whole leap (his heading is held: the drift under
-# the ball used to turn it, spinning the black ruckman through 180 degrees in the air), and
-# the contact is NOT put on the physics ragdoll: its loose arms swung through the trunk and
-# behind the back (ruck_contest_check measures this), where the sway only rocks the spine and
-# leaves the arms on the hit-out clip.
+# the ball used to turn it, spinning the black ruckman through 180 degrees in the air). The
+# hit is on the physics trunk with the arms kept on the hit-out clip (take_knock's arms false):
+# it was first put on the whole ragdoll, whose loose arms swung through the trunk and behind
+# the back (ruck_contest_check measures this), then on the animation's contact sway only, which
+# read as no collision at all (playtest 2026-12-30: "the rucks look like they do not collide").
 # All unplaytested feel guesses.
 const RUCK_FACE_EACH_OTHER := true
 const RUCK_MEET := true
 const RUCK_MEET_SPEED := 3.0            # m/s
 const RUCK_MEET_CONTACT := 0.85         # m
-const RUCK_MEET_PUSH := 0.7             # m/s, the recoil each is left with
+const RUCK_MEET_PUSH := 2.0             # m/s, the recoil each is thrown back at (before the mass ratio)
+const RUCK_MEET_REACT := 6.0            # the trunk's physics hit is this many times that push: it rocks back harder than he travels
+const RUCK_MEET_RECOIL_BRAKE := 2.0     # m/s^2: that recoil dies away over about a second, so they come apart in the air
 const RUCK_MEET_BRAKE := 6.0            # m/s^2 on his drift in the air once the reach is over
 
 # The same A press that attempts a Safe Mark becomes this once the ball

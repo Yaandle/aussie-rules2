@@ -1603,7 +1603,18 @@ func _fend_arm(skeleton: Skeleton3D, body: Node3D, right: Vector3) -> void:
 		if chest_bone >= 0:
 			var chest := other_rig.global_transform * other_rig.get_bone_global_pose(chest_bone).origin
 			if chest.distance_to(shoulder) < FEND_REACH * 2.0:
-				target_world = chest + (shoulder - chest).normalized() * CONTACT_HANDS_SURFACE
+				var toward := (shoulder - chest).normalized()
+				var standoff := 0.0
+				if strike:
+					# The middle of his chest, on the side of him that faces the carrier's body, the wrist held off the
+					# shirt by a hand's length (Tuning's FEND_PALM_*).
+					standoff = Tuning.FEND_PALM_STANDOFF
+					var facing := body.global_position - _fend_target.global_position
+					facing.y = 0.0
+					if facing.length_squared() > 0.0001:
+						toward = facing.normalized()
+					chest += Vector3.DOWN * Tuning.FEND_PALM_DROP
+				target_world = chest + toward * (CONTACT_HANDS_SURFACE + standoff)
 				_fend_chest = target_world
 	if strike:
 		# Cocked: the palm in front of the chest, the elbow back and bent.
