@@ -145,7 +145,10 @@ change should fit them.
 - **Learned positioning (DQL) is a correction on today's AI** (2026-12-30,
   `docs/DQL_PLAN.md`): choice 0 is "do what the AI does", ties go to 0, and
   `AIBrain.policy` is null unless something sets it. Changing `DqlState`'s
-  numbers or the `AI_DQL_*` tunables means training again.
+  numbers or the `AI_DQL_*` tunables means training again. A reward gets exactly
+  what it pays for: paid only to be free, players ran behind play, stopped
+  manning up and marked less. Judge a run by matches against today's AI (marks,
+  marking, territory), never by its reward.
 
 ## Physics and engine gotchas
 

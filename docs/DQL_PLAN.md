@@ -1,7 +1,8 @@
 # Stage 4: deep Q-learning for team positioning (plan, 2026-12-25)
 
-Status (2026-12-30): **D1 to D3 built; first practice run started.** No match in
-the game uses a network yet. It comes before the rest of Coach mode.
+Status (2026-12-30): **D1 to D3 done; D4 (the real reward) not run.** No match in
+the game uses a network yet, and nobody has watched one play. It comes before the
+rest of Coach mode.
 
 Decided by the user: team positioning, reward marks + territory, start from
 today's AI. The extra reward terms below are logged separately, so their weights
@@ -30,6 +31,33 @@ policy forced to KEEP replays a match exactly.
 **Speed (D2).** Processor seconds for a 30 s match: 32 as it was, 29.5 with the
 HUD off (same match, so it is off), 20 with animation off (a different match, so
 it stays on). Training uses the game as it plays.
+
+## First practice run (2026-12-30)
+
+The `free` task: a player is paid only for being far from an opponent while his
+side has the ball, 6 to 40 m from the carrier. 240 matches of 90 s, about 590,000
+decisions, five matches at once for about an hour and a half
+(`userdata/dql/free1`, not in git). Then 36 matches against today's AI on the same
+seeds, per side:
+
+| | today's AI | with the network | change, ± standard error |
+|---|---|---|---|
+| metres to nearest opponent, side with ball | 4.7 | 9.2 | +4.57 ± 0.10 |
+| marks | 3.0 | 1.8 | -1.19 ± 0.41 |
+| kicks | 6.5 | 5.2 | -1.36 ± 0.43 |
+| time within 3 m of a man when defending | 36% | 11% | -25 ± 1 points |
+| territory | -0.08 | -0.13 | -0.05 ± 0.29 |
+| score | 1.3 | 0.8 | -0.44 ± 0.52 |
+
+It chose: drop 25%, back 22%, do as the AI would 15%, find space 14%, toward the
+ball 9%, corridor 8%, goal side 5%, forward and wider 3%.
+
+The learning works, and it learned exactly what paid: go behind the play, where
+nobody is, and stop manning up, which was never paid for. **Not for the game.**
+
+The `full` reward, measured over one match as the sum of each part's size per
+player: territory 8.5, marks 6.0, winning and losing the ball 3.0, goals 2.0,
+crowding 1.0, own mark 0.1. No personal term swamps the team's.
 
 ## What was asked for
 
@@ -142,11 +170,11 @@ image for the opposition. The values are first guesses.
 
 ### How much experience we can make
 
-Measured 2026-12-25 on this PC: about 4 match-seconds per second with eight
-headless matches. With one learning side that is about 140 decisions a second:
-**roughly 4 to 5 million in a night.** Making the headless match faster is worth
-doing early; a simpler 2D copy of the game would be far faster but teaches a
-different game, which is the gap that sank the racing run.
+Measured 2026-12-30 on this PC, with other programs running: 4.3 match-seconds
+per second with five headless matches. With one learning side that is about 115
+decisions a second: **roughly 3 million in an 8 hour night.** A simpler 2D copy
+of the game would be far faster but teaches a different game, which is the gap
+that sank the racing run.
 
 ### Judging it
 
