@@ -294,6 +294,8 @@ def append_csv(path, row):
 
 
 EVAL_KEYS = ["marks", "territory", "openness", "marking", "won", "lost", "score", "kicks", "tackles"]
+CHOICE_NAMES = ["keep", "forward", "back", "wider", "corridor", "to_ball", "find_space", "goal_side",
+                "drop"]  # DqlState.Choice, in order
 
 
 def evaluate(args, run, pool, label, baseline_only=False):
@@ -334,7 +336,9 @@ def evaluate(args, run, pool, label, baseline_only=False):
     append_csv(run / "eval.csv", row)
     print("eval %s: kept %.0f%%  " % (label, 100 * row["kept"]) + "  ".join(
         f"{k} {row[k]:g} ({row[k + '_change']:+g} +/-{row[k + '_se']:g})"
-        for k in ("openness", "marks", "territory", "score")), flush=True)
+        for k in ("openness", "marks", "marking", "territory", "score")), flush=True)
+    print("  chose " + "  ".join(f"{name} {share:.0%}" for name, share in
+          zip(CHOICE_NAMES, picks / max(1.0, picks.sum()))), flush=True)
 
 
 def check(args, run):
