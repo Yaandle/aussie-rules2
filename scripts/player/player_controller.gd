@@ -5934,7 +5934,7 @@ func ruck_rival() -> PlayerController:
 
 ## The two bodies meeting in the air (Tuning's RUCK_MEET): once per contest, each is knocked
 ## back along the line between them at RUCK_MEET_PUSH, scaled by the masses, and the trunk
-## takes it on the contact sway, no ragdoll (the arms are for the tap). False if they had
+## takes it on physics (take_knock, arms false: the arms stay on the tap). False if they had
 ## already met.
 func _ruck_air_collide(rival: PlayerController, to_rival: Vector3) -> bool:
 	if _ruck_collided or to_rival.length_squared() < 0.0001:
