@@ -294,7 +294,12 @@ func _case_hold(model := "8thbuild") -> void:
 				var palm := c_anim.hand_world_position(c_anim.fend_hand())
 				if palm.is_finite() and c_anim.fend_palm_gap() < Tuning.FEND_PALM_TOUCH:
 					on_frames += 1
-				if palm.is_finite():
+				if palm.is_finite() and f > land + 6:
+					# From the seventh frame on: the first few are the landing itself, his chest still
+					# running into the palm for FEND_ARREST_TIME (0.08 m a frame at 5 m/s) while the hand
+					# catches up. The flat palm (FEND_PALM_FLAT) has the wrist 0.15-0.17 m off his chest
+					# bone in the hold (the old fingers-in-his-chest hand kept it further out), so the
+					# bar for "on the chest, not through it" is 0.12 m, not 0.15.
 					palm_min = minf(palm_min, palm.distance_to(chest))
 				carrier_low = minf(carrier_low, Vector2(carrier.velocity.x, carrier.velocity.z).length())
 				face_min = minf(face_min, (-defender.global_basis.z).dot(Vector3(0.0, 0.0, 1.0)))
@@ -307,7 +312,7 @@ func _case_hold(model := "8thbuild") -> void:
 		print(r)
 	var arrest_frames := (arrested_at - land) if arrested_at >= 0 else 999
 	var ok := land >= 0 and closing_at_land > 2.5 and arrest_frames <= 14 \
-		and hold_frames > 20 and float(on_frames) / maxf(hold_frames, 1) > 0.7 and palm_min > 0.15 \
+		and hold_frames > 20 and float(on_frames) / maxf(hold_frames, 1) > 0.7 and palm_min > 0.12 \
 		and peak_back > 1.2 and peak_back < 3.0 and back_max > 0.8 and back_max < 3.2 \
 		and back_at_release > 0.0 and back_max - back_at_release > 0.2 \
 		and face_min > 0.5 and carrier_low < carrier_before * 0.6 and carrier.is_carrying()

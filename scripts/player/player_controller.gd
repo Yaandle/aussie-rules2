@@ -5917,8 +5917,8 @@ func _ruck_reach() -> bool:
 func _ruck_flight(delta: float) -> void:
 	if _ruck_reach():
 		return
-	# Before the two meet the drift is cut at RUCK_MEET_BRAKE; once they have, the recoil they were thrown
-	# apart at dies away slowly (RUCK_MEET_RECOIL_BRAKE), so the collision reads and they land apart.
+	# Before the two meet the drift is cut at RUCK_MEET_BRAKE; once they have, the pair's common drift and recoil
+	# die away quickly (RUCK_MEET_RECOIL_BRAKE), so they come down engaged where they met.
 	var brake := Tuning.RUCK_MEET_RECOIL_BRAKE if _ruck_met_air else Tuning.RUCK_MEET_BRAKE
 	var v := Vector3(velocity.x, 0.0, velocity.z).move_toward(Vector3.ZERO, brake * delta)
 	velocity.x = v.x
@@ -5932,10 +5932,12 @@ func ruck_rival() -> PlayerController:
 		return other.team != team and other.is_ruck_contestant())
 
 
-## The two bodies meeting in the air (Tuning's RUCK_MEET): once per contest, each is knocked
-## back along the line between them at RUCK_MEET_PUSH, scaled by the masses, and the trunk
-## takes it on physics (take_knock, arms false: the arms stay on the tap). False if they had
-## already met.
+## The two bodies meeting in the air (Tuning's RUCK_MEET): once per contest. Both men's horizontal
+## velocity becomes the mass-weighted common velocity of the pair (perfectly inelastic: the closing
+## speed is given away, not reversed, and so is the sideways drive toward the ball; in the footage they
+## stay together, docs/REAL_AFL_CONTACT_2026.md 2.1), capped at RUCK_MEET_COMMON_MAX, plus a small
+## RUCK_MEET_PUSH recoil apart. The trunk takes the hit (take_knock, arms false: the arms stay on the
+## tap) while PlayerAnimation tips it and puts the free palm on his chest. False if they had already met.
 func _ruck_air_collide(rival: PlayerController, to_rival: Vector3) -> bool:
 	if _ruck_collided or to_rival.length_squared() < 0.0001:
 		return false
@@ -5944,22 +5946,37 @@ func _ruck_air_collide(rival: PlayerController, to_rival: Vector3) -> bool:
 	_ruck_met_air = true
 	rival._ruck_met_air = true
 	var line := to_rival.normalized()
-	_ruck_air_knock(-line, rival)
-	rival._ruck_air_knock(line, self)
+	var mine := Vector3(velocity.x, 0.0, velocity.z)
+	var theirs := Vector3(rival.velocity.x, 0.0, rival.velocity.z)
+	var common := (body_mass * mine + rival.body_mass * theirs) / maxf(body_mass + rival.body_mass, 1.0)
+	# The leap's drive (up to ~5 m/s each, toward the ball as well as at each other) is often unequal, and
+	# momentum alone would carry the pair on at 1-2 m/s: real ones hold each other where they met.
+	common = common.limit_length(Tuning.RUCK_MEET_COMMON_MAX)
+	_ruck_air_knock(-line, rival, mine.dot(line), common)
+	rival._ruck_air_knock(line, self, theirs.dot(-line), common)
 	return true
 
 
-func _ruck_air_knock(away: Vector3, by: PlayerController) -> void:
+## One man's half of the meeting. `away` is the unit line off the other man, `toward_speed` his own speed
+## into him before it and `common` the pair's common velocity after it.
+func _ruck_air_knock(away: Vector3, by: PlayerController, toward_speed: float, common: Vector3) -> void:
 	var ratio := clampf(by.body_mass / maxf(body_mass, 1.0), Tuning.FEND_SHOVE_MASS_RATIO.x,
 		Tuning.FEND_SHOVE_MASS_RATIO.y)
-	var out := away * Tuning.RUCK_MEET_PUSH * ratio
-	var change := out - Vector3(velocity.x, 0.0, velocity.z)
+	var out := away * Tuning.RUCK_MEET_PUSH * ratio - away * Tuning.RUCK_MEET_CLOSE * ratio
+	if Tuning.RUCK_MEET_COMMON:
+		out += common
+	# What he gave up along the line (+ = his speed into the other man went down).
+	var lost := toward_speed - out.dot(-away)
 	velocity.x = out.x
 	velocity.z = out.z
-	# The trunk takes the hit on physics (arms false: they stay on the tap, not loose), the legs carry on
-	# under it: that is the collision you can see. _ruck_flight keeps the heading on the other man.
-	take_knock(change * Tuning.RUCK_MEET_REACT, TackleBalance.balance_loss(change.length(), 0.0, ratio), false,
-		Vector3.INF, -away, by, false, false)
+	if lost > 0.05:
+		# The trunk takes the hit on physics (arms false: they stay on the tap, not loose), the legs carry on
+		# under it: that is the collision you can see. _ruck_flight keeps the heading on the other man.
+		take_knock(away * lost * Tuning.RUCK_MEET_REACT, TackleBalance.balance_loss(lost, 0.0, ratio), false,
+			Vector3.INF, -away, by, false, false)
+	if _animation != null:
+		_animation.start_ruck_contact(by, away, Tuning.RUCK_MEET_TILT_DEG
+			* clampf(lost / maxf(Tuning.RUCK_MEET_TILT_FULL_SPEED, 0.1), 0.35, 1.0))
 
 
 ## The two ruckmen meeting at the ball (Tuning's RUCK_COLLIDE_*), once a
@@ -6852,7 +6869,8 @@ func receive_fend_hold(line: Vector3, by: PlayerController) -> void:
 	var knock := Tuning.FEND_KNOCK_SPEED * ratio
 	# The legs stop now; the trunk starts at a share of the pace he came in at, not all of it:
 	# stopped dead, a runner's chest still carries on into the palm, but not onto the man's
-	# shoulder. His arms stay where the run had them (arms false).
+	# shoulder. His arms stay where the run had them (arms false: PlayerAnimation's held-arms pass
+	# puts them out and rocks the trunk back, see Tuning.FEND_HELD_ARMS and FEND_HELD_ROCK_*).
 	velocity.x = 0.0
 	velocity.z = 0.0
 	take_knock(line * knock, TackleBalance.balance_loss(knock + _fend_held_closing * 0.5, 0.0, 1.0), false,
@@ -6882,10 +6900,52 @@ static func fend_hold_speed(age: float, closing: float, push: float) -> float:
 	return push * smoothstep(0.0, 0.25, u) * (1.0 - smoothstep(0.25, 1.0, u))
 
 
+## The same hold as a stumble (Tuning.FEND_STUMBLE): the closing speed is taken out over
+## FEND_ARREST_TIME as before, then he is walked back in the short stepping surges of
+## FEND_STUMBLE_STEPS, each a bump of sin^2 over its length with the legs shuffling at
+## FEND_STUMBLE_FLOOR of the push between them, the floor easing in and out with the hold. The
+## first step is the biggest and each one after is smaller: a man catching himself, not walking.
+## About the distance the smooth hump went (a little under a metre in all).
+static func fend_stumble_speed(age: float, closing: float, push: float) -> float:
+	var arrest := maxf(Tuning.FEND_ARREST_TIME, 0.01)
+	if age < arrest:
+		return lerpf(-closing, 0.0, smoothstep(0.0, 1.0, age / arrest))
+	var surge := 0.0
+	for step: Array in Tuning.FEND_STUMBLE_STEPS:
+		var x := (age - float(step[0])) / maxf(float(step[1]), 0.01)
+		if x > 0.0 and x < 1.0:
+			surge += float(step[2]) * pow(sin(PI * x), 2.0)
+	var floor_share := Tuning.FEND_STUMBLE_FLOOR * smoothstep(arrest, arrest + 0.2, age) \
+		* (1.0 - smoothstep(Tuning.FEND_LOCK_TIME - 0.25, Tuning.FEND_LOCK_TIME, age))
+	return push * (surge + floor_share)
+
+
+## Whether this body's side of a fend hold stumbles (Tuning.FEND_STUMBLE, FEND_STRIKE_MODELS only).
+func _fend_stumble_ok() -> bool:
+	return Tuning.FEND_STUMBLE and _animation != null and Tuning.FEND_STRIKE_MODELS.has(_animation.model_key())
+
+
+## Seconds into being held off by a palm (receive_fend_hold), -1 when not held. PlayerAnimation
+## times the arms coming out from it.
+func fend_held_age() -> float:
+	return _fend_held_age
+
+
+## The speed (m/s) he was running in at when the palm landed, for how hard the reaction reads.
+func fend_held_closing() -> float:
+	return _fend_held_closing
+
+
+## The carrier whose palm has him, or null.
+func fend_held_by() -> PlayerController:
+	return _fend_held_by if _fend_held_age >= 0.0 and is_instance_valid(_fend_held_by) else null
+
+
 ## One tick of being held: along the line at that speed, facing the carrier the whole way
 ## (the heading is not touched, so the feet go backwards under him).
 func _step_fend_held() -> void:
-	var s := fend_hold_speed(_fend_held_age, _fend_held_closing, _fend_held_push)
+	var s := fend_stumble_speed(_fend_held_age, _fend_held_closing, _fend_held_push) if _fend_stumble_ok() \
+		else fend_hold_speed(_fend_held_age, _fend_held_closing, _fend_held_push)
 	velocity.x = _fend_held_dir.x * s
 	velocity.z = _fend_held_dir.z * s
 	_speed = absf(s)

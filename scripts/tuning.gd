@@ -2145,6 +2145,56 @@ const FEND_RELEASE_BRAKE := 3.5         # m/s^2: 2.6 m/s stops in about a metre
 const FEND_RELEASE_TIME := 0.7          # s the carrier is held back after the palm lets go
 const FEND_RELEASE_CARRIER := 0.9       # m/s
 
+# Fend, fourth pass (2026-12-30, the playtest note on the Day 23 long video: "the open palm must land
+# on the chest, not the fingertips or the edge of the hand", "fix the hand clipping between players",
+# "the tackler should stumble and fight to regain balance, not just backpedal, with natural forward arm
+# movement as his momentum is interrupted"). fend_contact_probe measured the third pass: the palm's normal
+# was 100 degrees off his chest (the hand edge-on, the fingers 16 cm into the shirt, because the IK
+# only aimed the wrist), his own run-swing arms sat in front of his chest where the palm lands (the
+# 3:22 overlap), and his trunk never rocked back more than 7 degrees: he stopped and walked off
+# upright. Real ones (the 2026 Grand Final highlights, docs/REAL_AFL_CONTACT_2026.md): a shove
+# lands, the receiver's trunk rocks back 15-20 degrees, one or two short steps, the arms come out once,
+# balance back in 0.3-0.5 s. Models in FEND_STRIKE_MODELS only. All unplaytested feel guesses.
+#  FEND_PALM_FLAT        the carrier's hand is turned so the palm's normal faces his chest (fingers straight
+#                        up, like a stop sign) and the wrist is put where that palm lies on the shirt
+#                        FEND_PALM_AIR off it: the whole palm on him, not the fingers or the edge. The
+#                        hand's own thickness is FEND_PALM_THICK (the palm's surface from its centre line).
+#  FEND_STUMBLE          he is walked back in short stepping surges (FEND_STUMBLE_STEPS: [start s, length s,
+#                        share of the push]) with the legs nearly planted between them (FEND_STUMBLE_FLOOR),
+#                        not one smooth back-pedal, about the same distance in all.
+#  FEND_HELD_ROCK_*      his trunk rocks back FEND_HELD_ROCK_DEG (at the full closing speed) as he is stopped:
+#                        up in about FEND_HELD_ROCK_RISE s, gone in about FEND_HELD_ROCK_FALL s more. Animated
+#                        on the spine (the physics trunk's knock only ever moved it 2-4 degrees: the legs
+#                        hold the hips), so it works whether the trunk is on physics or not.
+#  FEND_HELD_ARMS        his arms swing once as he is stopped: the upper arms turned on top of the clip (so
+#                        the elbows keep its bend) FEND_HELD_ARMS_FLEX_DEG forward and FEND_HELD_ARMS_ABDUCT_DEG
+#                        out to the side, scaled by how fast he was running in (full at
+#                        FEND_HELD_ARMS_FULL_SPEED m/s), the forward part shrinking to a tenth as the two
+#                        chests close (full when the carrier's chest is FEND_HELD_ARMS_ROOM_FROM +
+#                        FEND_HELD_ARMS_ROOM_SPAN m ahead of him, a tenth at FEND_HELD_ARMS_ROOM_FROM: the
+#                        carrier's arm is between them). Up in FEND_HELD_ARMS_RISE s, held to
+#                        FEND_HELD_ARMS_HOLD, back down by FEND_HELD_ARMS_END: one swing, no flailing. (An IK
+#                        aimed at points beside the carrier was tried first; it bent the elbows into a
+#                        chicken wing and a clutched chest.)
+const FEND_PALM_FLAT := true
+const FEND_PALM_AIR := 0.02             # m, the palm's surface off his shirt (the chest's pecs stand 1.2 cm proud of the ring)
+const FEND_PALM_THICK := 0.036          # m, the palm's surface from the hand's centre line (ArmGuard's palm sphere)
+const FEND_STUMBLE := true
+const FEND_STUMBLE_STEPS: Array = [[0.06, 0.32, 1.0], [0.40, 0.28, 0.62], [0.70, 0.24, 0.30]]
+const FEND_STUMBLE_FLOOR := 0.22        # share of the push the legs still shuffle at between the surges
+const FEND_HELD_ROCK_DEG := 14.0
+const FEND_HELD_ROCK_RISE := 0.06       # s
+const FEND_HELD_ROCK_FALL := 0.20       # s
+const FEND_HELD_ARMS := true
+const FEND_HELD_ARMS_FLEX_DEG := 30.0
+const FEND_HELD_ARMS_ABDUCT_DEG := 35.0
+const FEND_HELD_ARMS_ROOM_FROM := 0.60  # m
+const FEND_HELD_ARMS_ROOM_SPAN := 0.45  # m
+const FEND_HELD_ARMS_FULL_SPEED := 4.0
+const FEND_HELD_ARMS_RISE := 0.10
+const FEND_HELD_ARMS_HOLD := 0.35
+const FEND_HELD_ARMS_END := 0.70
+
 # Juke and spin (2026-12-09; MECHANICS_AUDIT B3, "Madden's juke"). A carrier
 # flicks the RIGHT stick: sideways to the heading = a juke (a hard cut off
 # the run), back toward where they came from = a spin. Forward does nothing.
@@ -2831,7 +2881,7 @@ const RUCK_COLLIDE_SUPPORT := 0.85
 const RUCK_COLLIDE_DRIVE := 1.3         # m/s, unplaytested feel guess
 const RUCK_COLLIDE_BODY_SHARE := 0.3
 const RUCK_COLLIDE_TIME := 0.45         # s
-const RUCK_COLLIDE_PUSH := 1.6          # m/s, unplaytested feel guess
+const RUCK_COLLIDE_PUSH := 0.5          # m/s, was 1.6: the footage has them stay together (docs/REAL_AFL_CONTACT_2026.md 2.4). unplaytested feel guess
 ## How far out a hit-out attempt can even be committed from — tighter than
 ## MARK_CONTEST_RANGE, since a ruck contest is point-blank by nature (two
 ## players standing either side of where the ball is about to come down),
@@ -2908,10 +2958,41 @@ const RUCK_FACE_EACH_OTHER := true
 const RUCK_MEET := true
 const RUCK_MEET_SPEED := 3.0            # m/s
 const RUCK_MEET_CONTACT := 0.85         # m
-const RUCK_MEET_PUSH := 2.0             # m/s, the recoil each is thrown back at (before the mass ratio)
-const RUCK_MEET_REACT := 6.0            # the trunk's physics hit is this many times that push: it rocks back harder than he travels
-const RUCK_MEET_RECOIL_BRAKE := 2.0     # m/s^2: that recoil dies away over about a second, so they come apart in the air
+const RUCK_MEET_PUSH := 0.0             # m/s, a recoil off the common velocity (before the mass ratio): none, they close instead (RUCK_MEET_CLOSE)
+const RUCK_MEET_REACT := 3.0            # the trunk's physics hit is this many times the speed he gave up along the line (the tilt is mostly the animation, below)
+const RUCK_MEET_RECOIL_BRAKE := 5.0     # m/s^2: that recoil is gone in about a tenth of a second, so they come down engaged, not apart
 const RUCK_MEET_BRAKE := 6.0            # m/s^2 on his drift in the air once the reach is over
+
+# The ruck meeting, second pass (2026-12-30, from docs/REAL_AFL_CONTACT_2026.md section 2.1 and 2.4: the
+# 2026 Grand Final highlights). The first pass threw each man back at 2.0 m/s, so the pair came down 1.75 m
+# apart a quarter second after they met (ruck_contact_probe; the footage has them at about 0.65 m, hands on
+# each other's chest, "they stay together") and the trunk tilted 0-5 degrees (the footage: 10-15, peaking
+# about 0.1 s after the contact and gone by the landing). Now:
+#  RUCK_MEET_COMMON      at the contact each man's horizontal velocity becomes the (capped, RUCK_MEET_COMMON_MAX)
+#                        mass-weighted common velocity of the pair (perfectly inelastic, the capsule contact's own rule,
+#                        PlayerController._exchange_contact_momentum):
+#                        the closing speed is given away and not reversed. false = the old reversal.
+#  RUCK_MEET_CLOSE       the pair then close a little, RUCK_MEET_CLOSE m/s each toward the other (about 0.1 m in all, the
+#                        braking cuts it): in the footage the centres go from about 0.8 m at the contact to 0.65 m, which
+#                        is what puts the palms on the chest (at 0.85 m the arm does not reach: ruck_contact_probe).
+#  RUCK_MEET_TILT_*      the trunk tips RUCK_MEET_TILT_DEG away from the other man (full when he gave up
+#                        RUCK_MEET_TILT_FULL_SPEED m/s along the line, a third of it at the least): up in
+#                        about RUCK_MEET_TILT_RISE s, gone in about RUCK_MEET_TILT_FALL s more, on the
+#                        spine (the physics trunk alone gave 0-5 degrees, the legs hold the hips);
+#  RUCK_MEET_PALM*       the free (left) hand goes flat onto the other man's near shoulder and flank for RUCK_MEET_PALM_HOLD s
+#                        (the tapping arm is never touched), the palm RUCK_MEET_PALM_AIR m off his shirt, on
+#                        the models in FEND_STRIKE_MODELS (the tilt too). All unplaytested feel guesses.
+const RUCK_MEET_COMMON := true
+const RUCK_MEET_COMMON_MAX := 0.8       # m/s, the most the pair drifts on after the meeting (arms and knees take the rest)
+const RUCK_MEET_CLOSE := 0.7            # m/s, each is also given this toward the other (before the mass ratio): a squeeze of about 0.1 m, so the palms reach (kept under BODY_CONTACT_REACT_SPEED 1.5 between them, or the capsules react twice)
+const RUCK_MEET_TILT_DEG := 18.0
+const RUCK_MEET_TILT_FULL_SPEED := 3.0  # m/s
+const RUCK_MEET_TILT_RISE := 0.08       # s
+const RUCK_MEET_TILT_FALL := 0.20       # s
+const RUCK_MEET_PALM := true
+const RUCK_MEET_PALM_HOLD := 0.30       # s
+const RUCK_MEET_PALM_AIR := 0.02        # m
+const RUCK_MEET_PALM_DEPTH := 0.10      # m, the front of his shoulder and flank from the line of his joints (the deltoid and lats)
 
 # The same A press that attempts a Safe Mark becomes this once the ball
 # isn't in the air (design brief: the action comes from "ball state +
