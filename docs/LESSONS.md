@@ -148,7 +148,10 @@ change should fit them.
   numbers or the `AI_DQL_*` tunables means training again. A reward gets exactly
   what it pays for: paid only to be free, players ran behind play, stopped
   manning up and marked less. Judge a run by matches against today's AI (marks,
-  marking, territory), never by its reward.
+  marking, territory), never by its reward. And one team reward shared by 18
+  players was too faint to learn from in 1.76 million decisions: the network
+  rated every choice alike and did not beat today's AI, even on its surest ones.
+  Give each player credit for his own act, or narrow who decides.
 
 ## Physics and engine gotchas
 

@@ -1,8 +1,8 @@
 # Stage 4: deep Q-learning for team positioning (plan, 2026-12-25)
 
-Status (2026-12-30): **D1 to D3 done; D4 (the real reward) not run.** No match in
-the game uses a network yet, and nobody has watched one play. It comes before the
-rest of Coach mode.
+Status (2027-01-02): **D1 to D4 done. D4 did not beat today's AI** (below). No
+match in the game uses a network, and nobody has watched one play. It comes before
+the rest of Coach mode.
 
 Decided by the user: team positioning, reward marks + territory, start from
 today's AI. The extra reward terms below are logged separately, so their weights
@@ -58,6 +58,43 @@ nobody is, and stop manning up, which was never paid for. **Not for the game.**
 The `full` reward, measured over one match as the sum of each part's size per
 player: territory 8.5, marks 6.0, winning and losing the ball 3.0, goals 2.0,
 crowding 1.0, own mark 0.1. No personal term swamps the team's.
+
+## D4: the real reward (2027-01-01)
+
+The `full` reward, one side learning per match against today's AI: 719 matches,
+1.76 million decisions, 110,000 learning steps, four hours
+(`userdata/dql/full1`, not in git). Marks, territory and openness in the training
+matches were flat from the first hundred to the last.
+
+Then 36 matches on the same seeds, per side per 90 s. "Sure only" uses a choice
+when the network rates it more than that far above "do as the AI would"
+(`eval --margin`), so it departs from today's AI less often.
+
+| | today's AI | as trained | sure only, 0.16 | sure only, 0.4 |
+|---|---|---|---|---|
+| departs from today's AI | | 81% | 24% | 9% |
+| marks | 2.8 | 2.3 (-0.50 ± 0.35) | 2.4 (-0.39 ± 0.37) | 2.6 (-0.22 ± 0.30) |
+| territory | 0.04 | -0.06 (-0.10 ± 0.27) | 0.33 (+0.29 ± 0.34) | -0.26 (-0.30 ± 0.24) |
+| score | 2.1 | 0.8 (-1.28 ± 0.57) | 1.3 (-0.81 ± 0.67) | 1.3 (-0.86 ± 0.49) |
+| time within 3 m of a man when defending | 36% | 17% | 32% | 33% |
+| metres to nearest opponent, side with ball | 4.8 | 7.3 | 5.2 | 4.9 |
+
+**Nothing beats today's AI**, its surest choices included. Why:
+
+- **The reward is shared by 18 players**, so one player's choice barely moves it.
+  The network rates the nine choices nearly alike: its favourite beats "keep" by
+  a median of 0.07, where a mark is 1.
+- **The events are rare.** The whole run saw about 4,000 marks.
+- So it overrides a hand-tuned AI on differences that are mostly noise.
+
+More of the same training is not likely to fix that. What might:
+
+1. **Narrow it to leading runs** (recommended): the network drives off-ball
+   players only when their side has the ball, and each is paid for the marks he
+   takes himself and the ground they gain, less turnovers. Defence stays today's
+   AI. The choice then bears directly on the player who made it.
+2. Keep the whole side and learn the team's value as the sum of the players'
+   ([VDN](https://arxiv.org/abs/1706.05296), in the table below).
 
 ## What was asked for
 
@@ -210,6 +247,6 @@ on what was measured.
 
 Settled: start from today's AI; positioning only.
 
-1. **Reward:** marks and territory only, or with the score, possession and
+1. **What next:** leading runs only, or the whole side with VDN (see D4)?
+2. **Reward:** marks and territory only, or with the score, possession and
    personal terms above?
-2. **Overnight training on this PC** (all cores busy for hours): fine?
