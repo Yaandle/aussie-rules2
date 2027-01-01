@@ -389,10 +389,10 @@ HEAD_Z = [1.874, 1.886, 1.895, 1.904, 1.916, 1.928, 1.9370, 1.9440, 1.9505, 1.95
 	2.103, 2.118, 2.133, 2.147, 2.158]
 H_LIP_BOT, H_LIP_LOW, H_MOUTH, H_LIP_UP, H_LIP_TOP, H_BROW = 6, 7, 8, 9, 10, 21
 
-HAIRLINE = [(0, 2.113), (0.3, 2.112), (0.62, 2.108), (0.85, 2.102), (1.05, 2.078), (1.25, 2.052),
+HAIRLINE = [(0, 2.112), (0.3, 2.115), (0.62, 2.100), (0.85, 2.078), (1.05, 2.064), (1.25, 2.050),
 	(1.45, 2.046), (1.7, 2.062), (2.0, 2.015), (2.3, 1.960), (2.6, 1.940), (math.pi, 1.932)]
 ## Above this the scalp is long hair; between it and HAIRLINE it's faded.
-CAPLINE = [(0, 2.113), (0.3, 2.112), (0.62, 2.108), (0.85, 2.102), (1.05, 2.100), (1.5, 2.096),
+CAPLINE = [(0, 2.112), (0.3, 2.115), (0.62, 2.119), (0.85, 2.110), (1.05, 2.100), (1.5, 2.096),
 	(1.9, 2.086), (2.15, 2.040), (2.35, 1.975), (2.6, 1.944), (math.pi, 1.932)]
 
 
@@ -442,12 +442,13 @@ def fade_amount(p, th):
 			s = max(s, 0.24)
 		if z < 1.925 and th < 0.30:
 			s = max(s, 0.40)                       # a little fuller on the chin
-	if 0.95 <= th <= 2.6:
+	if 0.55 <= th <= 2.6:
 		lo, hi = table(th, HAIRLINE), table(th, CAPLINE)
 		if z > lo - 0.012:
-			s = max(s, 0.14 + 0.56 * ramp(z, lo - 0.012, max(hi, lo + 0.02)))
+			# Skin and hair mix in linear light: under about half reads as skin.
+			s = max(s, (0.48 + 0.46 * ramp(z, lo - 0.012, max(hi, lo + 0.02))) * ramp(th, 0.55, 0.80))
 	if z < 2.075:
-		s = max(s, 0.66 * bump((th - 1.33) / 0.24) * ramp(z, 1.990, 2.045))    # sideburn
+		s = max(s, 0.86 * bump((th - 1.33) / 0.24) * ramp(z, 1.990, 2.045))    # sideburn
 	return s
 
 
@@ -1180,7 +1181,7 @@ def ear_mesh(half):
 def hair_mesh(full):
 	"""A swept-back top with a lifted front and a mullet: one sculpted mass
 	over the skull, its strands as grooves running front to back, and a few
-	flat tapering locks at the nape and front. One mass reads as hair at a
+	flat tapering locks at the nape. One mass reads as hair at a
 	playing distance where separate tubes read as braids."""
 	head = head_field()
 	rng = random.Random(1010)
@@ -1192,7 +1193,13 @@ def hair_mesh(full):
 	elev0, ths = [], []
 	for c in range(cols):
 		th = -math.pi + 2 * math.pi * c / cols
-		line = table(abs(th), CAPLINE) - 0.0055
+		a = abs(th)
+		# Broken into strand points at the front, where a level edge read as
+		# the rim of a cap; dropped behind the temples, over the steps in the
+		# head mesh's own hair faces.
+		point = abs(math.sin(th * 12.0 + 1.6 * math.sin(th * 5.0))) ** 3
+		line = table(a, CAPLINE) - 0.0055 - (1.0 - ramp(a, 0.75, 1.05)) * (0.0005 + 0.0042 * point) \
+			- 0.009 * bump((a - 2.05) / 0.5)
 		o = V(0.0, neck_axis_y(line), line)
 		edge = field_march(head, [o], [V(math.sin(th), -math.cos(th), 0.0)])[0]
 		d = (edge - crown).normalized()
@@ -1202,13 +1209,15 @@ def hair_mesh(full):
 	def rise(th, v, p):
 		"""How far the hair stands off the scalp."""
 		front = bump(th / 1.25)
-		quiff = 0.024 * front * math.exp(-((v - 0.20) / 0.17) ** 2)
+		quiff = 0.012 * front * math.exp(-((v - 0.22) / 0.17) ** 2)
 		base = 0.0105 + 0.004 * ramp(p.y, -0.08, 0.02) * (1.0 - ramp(p.z, 2.06, 1.96))
 		# Strands: sharp valleys, swept to one side and a little wavy.
-		x = p.x + 0.34 * (p.y + 0.02) + 0.0045 * math.sin(p.y * 62.0 + p.z * 40.0)
+		# Slanted across the front, so the lift reads as swept, not combed down.
+		x = p.x + 0.34 * (p.y + 0.02) + 0.9 * bump(th / 1.5) * (p.z - 2.12) \
+			+ 0.0045 * math.sin(p.y * 62.0 + p.z * 40.0)
 		groove = 0.0058 * (abs(math.sin(x * math.pi / 0.021)) ** 0.55 - 0.6)
-		edge = math.sin(min(1.0, v / (0.10 + 0.20 * front)) * math.pi * 0.5) ** 1.3
-		return 0.0036 * (1.0 - edge) + (base + quiff) * edge + groove * ramp(v, 0.02, 0.09)
+		edge = math.sin(min(1.0, v / (0.10 + 0.07 * front)) * math.pi * 0.5) ** 1.1
+		return 0.0014 * (1.0 - edge) + (base + quiff) * edge + groove * ramp(v, 0.02, 0.09)
 
 	rings = []
 	for r in range(nrows):
@@ -1221,7 +1230,9 @@ def hair_mesh(full):
 		ring = []
 		for c, (p, d) in enumerate(zip(pts, ds)):
 			q = p + d * rise(ths[c], v, p)
-			# The front sweeps back as it lifts.
+			# The front lifts up off the skull (straight out, it overhung the
+			# forehead like a brim) and sweeps back.
+			q.z += 0.022 * bump(ths[c] / 1.25) * math.exp(-((v - 0.24) / 0.19) ** 2) * ramp(v, 0.0, 0.12)
 			q.y += 0.012 * bump(ths[c] / 1.1) * math.exp(-((v - 0.24) / 0.2) ** 2)
 			ring.append(full.v(q, _hair_w(q)))
 		rings.append(ring)
@@ -1296,10 +1307,6 @@ def hair_mesh(full):
 			th = math.pi - x * spread + j(0.05)
 			lock(start(th, z + j(0.010) + 0.012 * abs(x)), V(x * 0.22 + j(0.16), 0.18, -1.0),
 				length + j(0.024) - 0.018 * abs(x), 0.030 + j(0.005), 0.010, h, curl=0.75)
-	# A few locks breaking forward and across at the front.
-	for th, length in ((-0.55, 0.070), (-0.22, 0.085), (0.12, 0.080), (0.46, 0.065)):
-		lock(start(th, table(abs(th), CAPLINE) + 0.022), V(-0.75 + j(0.15), 0.45, 0.35), length + j(0.01),
-			0.022, 0.009, 0.026, 0.006, 6)
 
 
 def _hair_w(p):

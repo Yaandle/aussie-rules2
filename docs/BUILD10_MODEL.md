@@ -113,6 +113,17 @@ strafes, 0.5 mm in the walk (Build 9: up to 6.9 mm).
 * `build10_check.tscn` covers the skeleton, hinge clamp, finger wrap, carry,
   limb clearance and a ragdoll knocked about.
 
+## How it looks, and what still looks off
+
+`docs/review/10thbuild/turnaround.jpg`. The hair's front edge is broken into
+shallow points and lifted up off the skull: a level edge read as a cap, and
+lifting it straight out made a brim. Skin and hair mix in linear light, so a
+faded side needs about half or more to read at all.
+
+Still off, seen in close-ups: the neck looks long; in hard backlight in game
+the face shades in blotches; the collar then reads as a thick roll; the ears
+are flat from three quarters; small notches behind the temples.
+
 ## Not done, and not seen
 
 * Not played. Marking, the fingers, limb clearance and the ragdoll have only
