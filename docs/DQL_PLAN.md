@@ -1,8 +1,9 @@
 # Stage 4: deep Q-learning for team positioning (plan, 2026-12-25)
 
-Status (2027-01-02): **D1 to D4 done. D4 did not beat today's AI** (below). No
-match in the game uses a network, and nobody has watched one play. It comes before
-the rest of Coach mode.
+Status (2027-01-02): **D1 to D4 done. D4 did not beat today's AI** (below).
+**Leading runs (E3) is training.** No match in the game uses a network, and
+nobody has watched one play. Coach mode is being built alongside, by another
+session; what the AI decides on the field is this plan's.
 
 Decided by the user: team positioning, reward marks + territory, start from
 today's AI. The extra reward terms below are logged separately, so their weights
@@ -12,7 +13,7 @@ today's AI. The extra reward terms below are logged separately, so their weights
 
 | Piece | Where |
 |---|---|
-| What a player sees (46 numbers) and the nine choices | `scripts/mechanics/dql_state.gd` |
+| What a player sees (51 numbers) and the nine choices | `scripts/mechanics/dql_state.gd` |
 | Choosing, and the forward pass | `dql_policy.gd`, `dql_net.gd` |
 | Where it acts | `AIBrain._learned_run`, on off-ball runs in live play only; `AIBrain.policy` is null in every real match |
 | One headless training match | `scenes/dev/dql_match.tscn` |
@@ -95,6 +96,46 @@ More of the same training is not likely to fix that. What might:
    AI. The choice then bears directly on the player who made it.
 2. Keep the whole side and learn the team's value as the sum of the players'
    ([VDN](https://arxiv.org/abs/1706.05296), in the table below).
+
+## Roadmap (2027-01-02)
+
+The user's aim: learn DQL, apply it to the game, and show results. It should end
+up under the tactics and coaching (a changed game plan makes the AI play
+differently, later a play style a team), and under difficulty (reactions and
+decisions, not only stats). Each experiment is judged against today's AI and
+leaves something to post.
+
+| | Experiment | Done when | To show |
+|---|---|---|---|
+| E1 | Get free (done) | behaviour changed | it did exactly what it was paid to |
+| E2 | Whole side, team reward (done: no) | measured | when everyone is paid, no one learns |
+| E3 | **Leading runs**, own marks (training) | more marks and found kicks than today's AI, 2 standard errors, territory and score not down | credit for your own act |
+| E4 | Watch it: a switch to play a match with the network | you have watched it | before and after clips, where players lead |
+| E5 | Styles: the plan's numbers as inputs, reward weighted by style | corridor and boundary play measurably differ | one network, two game plans |
+| E6 | Difficulty: decision rate, random choices, older copies | each level beats the one below | the same players, harder to beat |
+| E7 | Coach: pick a plan from the match state (a bandit first) | beats a fixed plan | simulated matches on the dashboard |
+
+If E3 does not pass: a **small-sided leading drill** (a kicker, six forwards, six
+defenders, reset after every kick, as Google Research Football's drills) gives
+many times more kicks an hour; and VDN for the whole-side version. A run from
+nothing rather than from today's AI is a side experiment worth a post.
+
+**E3's reward, per player:** 1 for a mark he takes plus the ground that kick
+gained (per 50 m), -0.5 for a kick meant for him that the other side gets, and a
+hint: the change in how much the carrier wants to kick to him
+(`DqlState.pass_score`), as a potential, so it cannot change which lead is best.
+The network is asked only while a teammate has the ball, within 65 m. Judged on
+marks, kicks found and cut off, ground per mark, territory and score.
+
+**What could sink it:** about 3,000 marks a side is still little data; and the
+rule-based AI's own lead-runner count made no certain difference to a match
+(`COACH_MODE_AUDIT.md` section 4).
+
+**What E5 needs from the game first.** Today's three pregame tactics barely reach
+play: Ball Movement changed how wide a side played but nothing in the box score,
+Defensive Pressure only mattered at its low end (same section), Formation is not
+read at 18 a side (`full_game.gd` `_kickoff_slot`), and the first two are only
+set for the home side.
 
 ## What was asked for
 
@@ -241,12 +282,4 @@ change that only wins by looking broken is a failed run.
 | D6 | DQL tab on the ML page, in-match switch, difficulty levels | Your playtest |
 
 A negative result at D4 is a result: the ladder's other stages were also closed
-on what was measured.
-
-## Decisions for you
-
-Settled: start from today's AI; positioning only.
-
-1. **What next:** leading runs only, or the whole side with VDN (see D4)?
-2. **Reward:** marks and territory only, or with the score, possession and
-   personal terms above?
+on what was measured. From E3 on, the roadmap above is the order of work.
