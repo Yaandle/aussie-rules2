@@ -513,15 +513,20 @@ func _spawn_teams() -> void:
 ## picks the scope: every HOME player, or (false) only the pregame
 ## start-position slot — deliberately fixed to that slot, it does NOT
 ## follow the controlled player across FULL_TEAM carrier switches (see
-## _assign_human_to). AWAY is never touched. Mirrors kick_to_kick.gd's
-## per-field assignment.
+## _assign_human_to). From HARD up every HOME player but that slot is also
+## boosted with the level (RosterGenerator.quick_home_stats). AWAY is never
+## touched.
 func _apply_character_profile(start_idx: int) -> void:
+	var club := Settings.quick_home_name()
+	var boost := Settings.quick_difficulty >= Tuning.QUICK_TEAMMATE_BOOST_FROM
 	for i in _home_players.size():
-		if not CharacterProfile.apply_all and i != start_idx:
+		# Nobody's stats to put on him: leave the body as it spawned.
+		if not (CharacterProfile.apply_all or i == start_idx or boost):
 			continue
-		_apply_stats(_home_players[i], CharacterProfile.speed, CharacterProfile.agility,
-			CharacterProfile.kick_power, CharacterProfile.kick_accuracy, CharacterProfile.height,
-			CharacterProfile.jump)
+		var stats := RosterGenerator.quick_home_stats(club, Settings.quick_difficulty, i, start_idx)
+		_apply_stats(_home_players[i], float(stats["speed"]), float(stats["agility"]),
+			float(stats["kick_power"]), float(stats["kick_accuracy"]), float(stats["height"]),
+			float(stats["jump"]))
 
 
 ## Quick play only: the opposition at the pregame DIFFICULTY

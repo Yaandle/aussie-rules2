@@ -11,10 +11,11 @@ extends VBoxContainer
 ##
 ## show_team(club, home) rebuilds the rows. The stat columns show what a
 ## quick-play match will actually field, not invented numbers:
-##   - HOME: CharacterProfile's stats on every player when apply_all, else
-##     on the start slot (Settings.home_human_slot) only and Tuning
-##     defaults elsewhere — the exact rule FullGame._apply_character_
-##     profile() applies at kickoff. The start slot reads "YOU".
+##   - HOME: RosterGenerator.quick_home_stats(), what FullGame._apply_character_
+##     profile() puts on at kickoff: CharacterProfile's stats on every player
+##     when apply_all, else on the start slot (Settings.home_human_slot) only
+##     and Tuning defaults elsewhere, plus the teammate boost from HARD up.
+##     The start slot reads "YOU".
 ##   - AWAY: RosterGenerator.difficulty_squad() at Settings.quick_difficulty,
 ##     the same random-but-seeded attributes FullGame._apply_quick_opposition()
 ##     gives the opposition at kickoff, so the table is who you'll play.
@@ -182,7 +183,6 @@ func _entries(club: String, home: bool) -> Array[Dictionary]:
 		var roster_idx := TeamFormation.ROSTER_ORDER.find(slot_index)
 		var base: Dictionary = generated[roster_idx]
 		var you := roster_idx == start_idx
-		var profiled := home and (CharacterProfile.apply_all or you)
 		var entry := {
 			"pos": TeamFormation.position_label(slot),
 			"number": int(base["number"]),
@@ -195,15 +195,8 @@ func _entries(club: String, home: bool) -> Array[Dictionary]:
 			for key: String in ["height", "speed", "agility", "kick_power", "kick_accuracy", "jump"]:
 				entry[key] = float(base[key])
 		else:
-			entry["height"] = CharacterProfile.height if profiled else Tuning.CHARACTER_HEIGHT_DEFAULT
-			entry["speed"] = CharacterProfile.speed if profiled else Tuning.CHARACTER_SPEED_DEFAULT
-			entry["agility"] = CharacterProfile.agility if profiled \
-				else Tuning.CHARACTER_AGILITY_DEFAULT
-			entry["kick_power"] = CharacterProfile.kick_power if profiled \
-				else Tuning.CHARACTER_KICK_POWER_DEFAULT
-			entry["kick_accuracy"] = CharacterProfile.kick_accuracy if profiled \
-				else Tuning.CHARACTER_KICK_ACCURACY_DEFAULT
-			entry["jump"] = CharacterProfile.jump if profiled else Tuning.CHARACTER_JUMP_DEFAULT
+			entry.merge(RosterGenerator.quick_home_stats(club, Settings.quick_difficulty,
+				roster_idx, start_idx))
 		entry["overall"] = RosterGenerator.overall(entry)
 		entries.append(entry)
 	return entries
@@ -238,5 +231,8 @@ func _summary(squad: Array[Dictionary]) -> String:
 func _scope_text(home: bool) -> String:
 	if not home:
 		return "%s DIFFICULTY" % Settings.DIFFICULTY_NAMES[Settings.quick_difficulty]
-	return "PROFILE STATS ON ALL 18" if CharacterProfile.apply_all \
+	var text := "PROFILE STATS ON ALL 18" if CharacterProfile.apply_all \
 		else "PROFILE STATS ON YOU, DEFAULTS ELSEWHERE"
+	if Settings.quick_difficulty >= Tuning.QUICK_TEAMMATE_BOOST_FROM:
+		text += "  ·  %s BOOST ON TEAMMATES" % Settings.DIFFICULTY_NAMES[Settings.quick_difficulty]
+	return text

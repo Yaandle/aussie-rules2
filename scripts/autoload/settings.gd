@@ -324,10 +324,11 @@ const QUICK_TEAM_COUNT := 12
 ## Quick-play difficulty (the FULL GAME pregame DIFFICULTY card). It sets how
 ## good the opposition's players are (FullGame gives every AWAY player
 ## RosterGenerator.difficulty_squad()'s random attributes in place of the
-## Tuning defaults, see Tuning.QUICK_DIFFICULTY_OFFSETS) and how keen every
-## CPU player, both sides, is to shoot (AIBrain.shot_level). It is the base the
-## Deep-Q stage builds on, when difficulty will also mean how the AI moves the
-## ball. Career has its own (CareerProfile.difficulty).
+## Tuning defaults, see Tuning.QUICK_DIFFICULTY_OFFSETS), from HARD up lifts
+## your teammates the same way (RosterGenerator.quick_home_stats), and sets how
+## keen every CPU player, both sides, is to shoot (AIBrain.shot_level). It is
+## the base the Deep-Q stage builds on, when difficulty will also mean how the
+## AI moves the ball. Career has its own (CareerProfile.difficulty).
 ## Ordinal order is the save format: append, never reorder.
 enum Difficulty { EASY, NORMAL, HARD, ELITE }
 const DIFFICULTY_NAMES: Array[String] = ["EASY", "NORMAL", "HARD", "ELITE"]

@@ -3249,7 +3249,8 @@ const CAREER_INJURY_SURGERY_GAMES := 4         ## the same injury after surgery
 const CAREER_INJURY_OFFSEASON_GAMES := 4       ## games of an injury the off-season heals
 
 ## Quick-play difficulty (Settings.quick_difficulty, the FULL GAME pregame
-## DIFFICULTY card). For now it only moves the opposition's attributes: every
+## DIFFICULTY card). It moves the opposition's attributes, and from
+## QUICK_TEAMMATE_BOOST_FROM your teammates' too: every
 ## AWAY player gets his own random draw (RosterGenerator.difficulty_squad())
 ## of speed, agility, jump, kick power, kick accuracy and height, each as the
 ## Tuning default plus an offset drawn between the two fractions below of
@@ -3270,6 +3271,11 @@ const QUICK_DIFFICULTY_OFFSETS: Array[Vector2] = [
 ## Height's offset is this share of the others': height also scales the rig,
 ## so a HARD side shouldn't be a team of giants. Unplaytested feel guess.
 const QUICK_DIFFICULTY_HEIGHT_SHARE := 0.5
+## From this level (Settings.Difficulty.HARD) your CPU teammates get the same
+## offsets, added to what they already play on (RosterGenerator.quick_home_stats);
+## your own slot never does. 2027-01-01: "boost teammates too", so HARD and ELITE
+## are a better competition rather than a better opposition.
+const QUICK_TEAMMATE_BOOST_FROM := 2
 
 ## FULL GAME pregame QUARTER LENGTH options (Settings.quarter_length_index),
 ## in seconds, shortest first. 2 MIN is the old fixed QUARTER_LENGTH and stays

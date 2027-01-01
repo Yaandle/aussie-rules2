@@ -332,8 +332,8 @@ func _ready() -> void:
 		Card.new(SettingsScreen.Row.new("FIELD",
 			["PARK", "BUSH", "REGIONAL", "SMALL STADIUM"], Settings.field_style, _set_field_style)),
 		# DIFFICULTY and QUARTER LENGTH were inert placeholders until
-		# 2026-12-20. DIFFICULTY only sets the opposition's attributes for
-		# now (Settings.quick_difficulty, RosterGenerator.difficulty_squad());
+		# 2026-12-20. DIFFICULTY sets the players' attributes and how keen the
+		# CPU is to shoot (Settings.quick_difficulty);
 		# QUARTER LENGTH is Tuning.QUARTER_LENGTH_OPTIONS. Both apply on the
 		# match load.
 		Card.new(SettingsScreen.Row.new("DIFFICULTY",
