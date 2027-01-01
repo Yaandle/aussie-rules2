@@ -21,6 +21,9 @@ var forced := -1
 ## How much better than KEEP the network must rate a choice before it is used.
 ## 0 takes its favourite however slight the lead.
 var margin := 0.0
+## Leading runs only: asked just while a teammate has the ball and the player is
+## near enough to be kicked to. False asks for every off-ball run, defending too.
+var leading := false
 ## Physics frames between one player's decisions.
 var interval_frames := roundi(Tuning.AI_DQL_INTERVAL * Engine.physics_ticks_per_second)
 var rng := RandomNumberGenerator.new()

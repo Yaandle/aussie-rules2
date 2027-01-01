@@ -25,6 +25,11 @@ func _ready() -> void:
 		_expect(int(keep.decisions) > 0, "the policy was asked (%d decisions)" % int(keep.decisions))
 		_expect(int(none.decisions) == 0, "nobody had it in the other match")
 		_expect(none.hash == keep.hash, "KEEP plays the same match (%s, %s)" % [none.hash, keep.hash])
+	var lead := _match(["--learn=both", "--force=0", "--mode=lead"])
+	_expect(not lead.is_empty() and int(lead.decisions) > 0, "leading mode asks (%d decisions)" % int(lead.get("decisions", 0)))
+	if not none.is_empty() and not lead.is_empty():
+		_expect(none.hash == lead.hash, "KEEP plays the same match there too (%s)" % lead.hash)
+		_expect(int(lead.decisions) < int(keep.decisions), "and less often than for every run")
 	print("dql_check: all as expected" if _failures == 0 else "dql_check: %d failed" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 

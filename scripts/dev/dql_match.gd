@@ -13,6 +13,7 @@ extends Node3D
 ## --epsilon   share of choices taken at random
 ## --force     every choice is this number (0 = KEEP, the replay check)
 ## --margin    DqlPolicy.margin: the lead over KEEP a choice needs
+## --mode      team (every off-ball run) | lead (only while a teammate has the ball)
 ## --seconds   match time simulated, breaks included
 ## --out       where the decisions go (float32, WIDTH per row)
 ##
@@ -40,6 +41,10 @@ const TERMS: Array[String] = [
 	"won", "lost",    # possession taken from them, and given up
 	"own_marks",      # legal marks he took himself
 	"crowded", "nearest_opp", "we_hold", "to_carrier",   # as they are now
+	"own_value",      # 1 a mark he took, plus the ground (m/50) the kick gained
+	"cut_off",        # kicks meant for him that the other side got
+	"potential",      # now: DqlState.pass_score, 0 when no teammate has it
+	"chain",          # which of his side's possessions this is
 ]
 ## Row: player, frame, quarter, choice, state, terms.
 const HEAD := 4
@@ -51,6 +56,7 @@ var _weights := ""
 var _epsilon := 0.0
 var _force := -1
 var _margin := 0.0
+var _mode := "team"
 var _out := ""
 
 var _game: Node
@@ -77,6 +83,20 @@ var _lost := [0, 0]
 ## [sum, samples] per team.
 var _openness := [[0.0, 0], [0.0, 0]]
 var _marking := [[0.0, 0], [0.0, 0]]
+## The kick in the air: {team, kicker, target, x, attack, frame}, or empty.
+var _kick := {}
+## Who each carrier has said he will kick to, until the ball leaves his boot.
+var _meant_for := {}
+var _own_value := {}
+var _cut_off := {}
+var _chain := [0, 0]
+var _chain_team := Tuning.Team.NONE
+## Per team: kicks aimed at a teammate, how many of them he or another marked,
+## how many the other side got, and the ground (m/50) the marked ones gained.
+var _targeted := [0, 0]
+var _found := [0, 0]
+var _lost_kicks := [0, 0]
+var _mark_gain := [0.0, 0.0]
 
 
 func _ready() -> void:
@@ -92,6 +112,7 @@ func _ready() -> void:
 			"epsilon": _epsilon = float(kv[1])
 			"force": _force = int(kv[1])
 			"margin": _margin = float(kv[1])
+			"mode": _mode = kv[1]
 			"out": _out = kv[1]
 	_started = Time.get_ticks_msec()
 	if get_tree().node_added.is_connected(Highlights._on_node_added):
@@ -123,6 +144,7 @@ func _ready() -> void:
 	_policy.forced = _force
 	_policy.epsilon = _epsilon
 	_policy.margin = _margin
+	_policy.leading = _mode == "lead"
 	_policy.rng.seed = hash("dql %d" % _seed)
 	if _weights != "":
 		_policy.net = DqlNet.load_file(_weights)
@@ -134,7 +156,9 @@ func _ready() -> void:
 	_policy.decided.connect(_on_decided)
 	for p: PlayerController in _players:
 		_prepare(p)
-	MatchState.score_changed.connect(func(_t: Tuning.Team) -> void: _last_holding = Tuning.Team.NONE)
+	MatchState.score_changed.connect(func(_t: Tuning.Team) -> void:
+		_last_holding = Tuning.Team.NONE
+		_kick = {})
 
 
 func _prepare(p: PlayerController) -> void:
@@ -150,6 +174,8 @@ func _prepare(p: PlayerController) -> void:
 	if _learns(p.team):
 		brain.policy = _policy
 	p.mark_caught.connect(_on_marked.bind(p))
+	brain.pass_released.connect(_on_pass.bind(p))
+	p.ball_disposed.connect(_on_disposed.bind(p))
 
 
 func _learns(team: Tuning.Team) -> bool:
@@ -162,6 +188,59 @@ func _on_marked(_tier: Tuning.Action, legal_mark: bool, player: PlayerController
 		return
 	_marks[player.team] += 1
 	_own_marks[player] = int(_own_marks.get(player, 0)) + 1
+	var gain := 0.0
+	if not _kick.is_empty():
+		if _kick.team == player.team:
+			gain = (_ball.global_position.x - float(_kick.x)) * float(_kick.attack) / 50.0
+			if _kick.target != null:
+				_found[player.team] += 1
+			_mark_gain[player.team] += gain
+			_kick = {}
+		else:
+			_cut_kick()
+	_own_value[player] = float(_own_value.get(player, 0.0)) + 1.0 + gain
+
+
+## An AI carrier has picked who the kick is for; it may still be a moment, or
+## never (a tackle), before the ball leaves him.
+func _on_pass(receiver: PlayerController, use_kick: bool, kicker: PlayerController) -> void:
+	if use_kick and is_instance_valid(receiver):
+		_meant_for[kicker] = receiver
+
+
+## The ball has left a boot or a fist. Only a kick can be marked.
+func _on_disposed(action: Tuning.Action, kicker: PlayerController) -> void:
+	var target := _meant_for.get(kicker) as PlayerController
+	_meant_for.erase(kicker)
+	if action != Tuning.Action.KICK:
+		_kick = {}
+		return
+	if target != null:
+		_targeted[kicker.team] += 1
+	_kick = {"team": kicker.team, "kicker": kicker, "target": target, "x": _ball.global_position.x,
+		"attack": (kicker.brain() as AIBrain).attack_direction, "frame": Engine.get_physics_frames()}
+
+
+## The other side has the kick.
+func _cut_kick() -> void:
+	if _kick.target != null:
+		_cut_off[_kick.target] = int(_cut_off.get(_kick.target, 0)) + 1
+		_lost_kicks[_kick.team] += 1
+	_kick = {}
+
+
+## The kick ends when somebody else has the ball or play stops. A mark is seen
+## first (_on_marked): the players move after this node does.
+func _follow_kick(holder: PlayerController, live: bool) -> void:
+	if _kick.is_empty():
+		return
+	if not live or Engine.get_physics_frames() - int(_kick.frame) > 600:
+		_kick = {}
+	elif holder != null and holder != _kick.kicker:
+		if holder.team != _kick.team:
+			_cut_kick()
+		else:
+			_kick = {}
 
 
 func _on_decided(player: PlayerController, state: PackedFloat32Array, choice: int) -> void:
@@ -189,6 +268,11 @@ func _on_decided(player: PlayerController, state: PackedFloat32Array, choice: in
 		near,
 		1.0 if holder != null and holder.team == player.team else 0.0,
 		pos.distance_to(holder.global_position) if holder != null else -1.0,
+		float(_own_value.get(player, 0.0)),
+		float(_cut_off.get(player, 0)),
+		DqlState.pass_score(holder, player, (player.brain() as AIBrain).attack_direction) \
+			if holder != null and holder != player and holder.team == player.team else 0.0,
+		float(_chain[team]),
 	])
 
 
@@ -208,6 +292,12 @@ func _physics_process(delta: float) -> void:
 			_won[holder.team] += 1
 			_lost[_last_holding] += 1
 		_last_holding = holder.team
+		if holder.team != _chain_team:
+			_chain[holder.team] += 1
+			_chain_team = holder.team
+	if not live:
+		_chain_team = Tuning.Team.NONE
+	_follow_kick(holder, live)
 	_sample_in -= delta
 	if _sample_in <= 0.0:
 		_sample_in = SAMPLE_SECONDS
@@ -258,9 +348,11 @@ func _report() -> void:
 			"won": _won[team], "lost": _lost[team],
 			"openness": null if _openness[team][1] == 0 else snappedf(_openness[team][0] / _openness[team][1], 0.001),
 			"marking": null if _marking[team][1] == 0 else snappedf(_marking[team][0] / _marking[team][1], 0.001),
+			"targeted": _targeted[team], "found": _found[team], "cut_off": _lost_kicks[team],
+			"mark_gain": snappedf(_mark_gain[team], 0.001),
 		})
 	print("DQL_MATCH " + JSON.stringify({
-		"seed": _seed, "seconds": snappedf(_sim, 0.1), "learn": _learn,
+		"seed": _seed, "seconds": snappedf(_sim, 0.1), "learn": _learn, "mode": _mode,
 		"decisions": _decisions, "choices": Array(_choices),
 		"state_size": DqlState.SIZE, "terms": TERMS, "head": HEAD,
 		"wall_s": (Time.get_ticks_msec() - _started) / 1000.0,

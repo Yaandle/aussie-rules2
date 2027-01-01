@@ -27,7 +27,7 @@ enum Choice {
 const CHOICES := 9
 const NEAREST := 4
 ## Numbers in one state. build() asserts it.
-const SIZE := 46
+const SIZE := 51
 
 
 static func build(me: PlayerController, ball: Ball, attack_direction: float,
@@ -104,6 +104,24 @@ static func build(me: PlayerController, ball: Ball, attack_direction: float,
 		var theirs := opponents[0].velocity
 		out.append_array([s * (theirs.x - vel.x) / 8.0, (theirs.z - vel.z) / 8.0])
 
+	# How he looks to the man with the ball, for leading runs. Zeros when no
+	# teammate has it.
+	var score := 0.0
+	var blocked := 0.0
+	var pressure := 0.0
+	var protected := 0.0
+	var better := 0.0   # teammates the carrier would rather kick to, a fifth each
+	if holder != null and holder != me and holder.team == me.team:
+		score = pass_score(holder, me, s)
+		blocked = 1.0 if SpatialQuery.lane_blocked(holder.global_position, pos,
+			Tuning.AI_LANE_BLOCK_RADIUS, me.team) else 0.0
+		pressure = clampf(SpatialQuery.nearest_opponent_distance(holder) / 10.0, 0.0, 1.0)
+		protected = 1.0 if holder.is_protected() else 0.0
+		for mate: PlayerController in mates:
+			if mate != holder and pass_score(holder, mate, s) > score:
+				better += 0.2
+	out.append_array([score, blocked, pressure, protected, minf(better, 2.0)])
+
 	var quarters := float(Tuning.QUARTERS_PER_MATCH)
 	var left := (quarters - MatchState.quarter
 		+ MatchState.seconds_remaining / maxf(1.0, MatchState.quarter_length)) / quarters
@@ -115,6 +133,35 @@ static func build(me: PlayerController, ball: Ball, attack_direction: float,
 	])
 	assert(out.size() == SIZE)
 	return out
+
+
+## The carrier's own reckoning of `mate` as a kick target, 0 when he wouldn't
+## kick there: AIBrain._best_disposal_target's score, for a man in kicking range
+## (a handball can't be marked) with a clear lane, and going forward unless the
+## carrier is pressed. Keep the two in step.
+static func pass_score(holder: PlayerController, mate: PlayerController,
+		attack_direction: float) -> float:
+	var brain := holder.brain() as AIBrain
+	if brain == null:
+		return 0.0
+	var to := mate.global_position - holder.global_position
+	to.y = 0.0
+	var d := to.length()
+	if d <= brain.handball_max or d > brain.kick_max:
+		return 0.0
+	var forwardness := to.x * attack_direction / d
+	if forwardness < Tuning.AI_DISPOSAL_MIN_FORWARD \
+			and SpatialQuery.nearest_opponent_distance(holder) >= Tuning.AI_PRESSURE_RADIUS:
+		return 0.0
+	if SpatialQuery.lane_blocked(holder.global_position, mate.global_position,
+			Tuning.AI_LANE_BLOCK_RADIUS, holder.team):
+		return 0.0
+	var openness := clampf(SpatialQuery.nearest_opponent_distance(mate)
+		/ (Tuning.AI_PRESSURE_RADIUS * 2.0), 0.0, 1.0)
+	var near := clampf(1.0 - (d - Tuning.AI_DISPOSAL_MIN)
+		/ (brain.kick_max - Tuning.AI_DISPOSAL_MIN), 0.0, 1.0)
+	return brain.disposal_w_forward * maxf(forwardness, 0.0) + brain.disposal_w_open * openness \
+		+ Tuning.AI_DISPOSAL_W_DIST * near
 
 
 ## Where `choice` sends him, given that today's AI would send him to `base`.

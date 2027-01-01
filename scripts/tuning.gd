@@ -3442,6 +3442,7 @@ const AI_DQL_INTERVAL := 0.5        # s between one off-ball player's choices
 const AI_DQL_STEP := 12.0           # m a choice moves him from where the AI would send him
 const AI_DQL_GOAL_SIDE_GAP := 2.5   # m goal side of his man for GOAL_SIDE
 const AI_DQL_GAIT := 0.85           # pace of a chosen run (effort runs may make it a sprint)
+const AI_DQL_LEAD_RANGE := 65.0     # m: leading runs only, and only this near the teammate with the ball
 
 ## Off by default, and not to be turned on in real matches without the
 ## user's say-so. On, AIBrain

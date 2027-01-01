@@ -1196,6 +1196,9 @@ func _learned_run(controller: PlayerController, pos: Vector3, base: Vector3) -> 
 	if policy == null or GameState.phase != GameState.Phase.PLAY \
 			or controller.is_ruck_contestant() or controller.ruck_contest_locked():
 		return false
+	if policy.leading and not _can_lead(controller, pos):
+		_dql_next_frame = 0   # he chooses afresh when he next can
+		return false
 	var frame := Engine.get_physics_frames()
 	if frame >= _dql_next_frame:
 		# The first wait is shortened by his number, so 36 players don't all think
@@ -1207,10 +1210,19 @@ func _learned_run(controller: PlayerController, pos: Vector3, base: Vector3) -> 
 	if _dql_choice == DqlState.Choice.KEEP:
 		return false
 	var target := DqlState.target_for(_dql_choice, controller, ball, attack_direction, base)
-	_move_toward(target, pos, _effort(controller, Tuning.AI_DQL_GAIT,
+	# A leading run is run as hard as today's leads are.
+	var gait := Tuning.AI_LEAD_GAIT if policy.leading else Tuning.AI_DQL_GAIT
+	_move_toward(target, pos, _effort(controller, gait,
 		Vector2(target.x - pos.x, target.z - pos.z).length()))
 	_face_ball(controller, pos)
 	return true
+
+
+## A teammate has the ball and this player is near enough to be kicked to.
+func _can_lead(controller: PlayerController, pos: Vector3) -> bool:
+	var holder := ball.holder() as PlayerController
+	return holder != null and holder != controller and holder.team == controller.team \
+		and pos.distance_to(holder.global_position) <= Tuning.AI_DQL_LEAD_RANGE
 
 
 ## Where a player with no man stands: his formation slot pulled `pull` of the

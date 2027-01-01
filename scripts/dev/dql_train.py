@@ -35,13 +35,14 @@ GODOT = r"D:\Downloads\Godot_v4.6-stable_win64.exe\Godot_v4.6-stable_win64_conso
 SCENE = "res://scenes/dev/dql_match.tscn"
 
 # Must match DqlState.SIZE / CHOICES and dql_match.gd's TERMS; checked per match.
-STATE = 46
+STATE = 51
 CHOICES = 9
 HEAD = 4  # player, frame, quarter, choice
 TERMS = [
     "territory", "marks_for", "marks_against", "goals_for", "goals_against",
     "behinds_for", "behinds_against", "won", "lost", "own_marks",
     "crowded", "nearest_opp", "we_hold", "to_carrier",
+    "own_value", "cut_off", "potential", "chain",
 ]
 T = {name: i for i, name in enumerate(TERMS)}
 WIDTH = HEAD + STATE + len(TERMS)
@@ -57,10 +58,15 @@ TARGET_EVERY = 500    # learning steps between copies of the network to the targ
 STEPS_PER_DECISION = 1.0 / 16.0
 REPLAY = 400_000
 WARMUP = 5_000
+# The `lead` task's reward: what a kick cut off on its way to him costs, and the
+# weight of the hint (how much the carrier would like to kick to him).
+CUT_OFF_COST = 0.5
+HINT = 0.5
 
 
-def rewards(task, terms):
-    """Reward for each step terms[i] -> terms[i + 1] of one player."""
+def rewards(task, terms, discount, done):
+    """Reward for each step terms[i] -> terms[i + 1] of one player. `discount` and
+    `done` are each step's, for the hint."""
     now, then = terms[1:], terms[:-1]
     d = now - then
     if task == "free":
@@ -70,6 +76,14 @@ def rewards(task, terms):
             & (now[:, T["to_carrier"]] <= 40.0)
         open_ = np.minimum(now[:, T["nearest_opp"]], 8.0) / 8.0
         return open_ * useful - 0.05 * now[:, T["crowded"]]
+    if task == "lead":
+        # His own marks and the ground they won, less the kicks cut off on the
+        # way to him. The hint is the change in how much the carrier wants to
+        # kick to him: dense, and as a change in a potential it cannot alter
+        # which way of leading is best (Ng, Harada and Russell 1999).
+        potential = terms[:, T["potential"]]
+        hint = discount * potential[1:] * ~done - potential[:-1]
+        return d[:, T["own_value"]] - CUT_OFF_COST * d[:, T["cut_off"]] + HINT * hint
     # The real one (docs/DQL_PLAN.md "Reward"): marks and territory, the
     # scoreboard, winning the ball, and a little for the man who took the mark.
     return (
@@ -93,7 +107,6 @@ def transitions(task, rows):
         frame, quarter = mine[:, 1], mine[:, 2]
         states = mine[:, HEAD:HEAD + STATE]
         terms = mine[:, HEAD + STATE:]
-        r = rewards(task, terms)
         # A step can span more than one interval: he was chasing, pressing or in
         # a stoppage and made no choices. The discount grows with the gap.
         gap = np.maximum(1, np.rint((frame[1:] - frame[:-1]) / INTERVAL_FRAMES))
@@ -101,6 +114,10 @@ def transitions(task, rows):
         # A goal or a quarter break puts everyone back: nothing after it follows.
         goals = terms[:, T["goals_for"]] + terms[:, T["goals_against"]]
         done = (goals[1:] != goals[:-1]) | (quarter[1:] != quarter[:-1])
+        if task == "lead":
+            # So does losing the ball: the next lead is another story.
+            done |= terms[1:, T["chain"]] != terms[:-1, T["chain"]]
+        r = rewards(task, terms, step_discount, done)
         for i in range(len(mine) - 1):
             total, discount, j = 0.0, 1.0, i
             while True:
@@ -264,7 +281,8 @@ def play(args, seed, learn, weights=None, epsilon=0.0, out=None):
     """One match; returns its DQL_MATCH report."""
     command = [args.godot, "--headless", "--path", str(args.project), SCENE, "--fixed-fps", "60",
                "--", f"--seed={seed}", f"--seconds={args.seconds}", f"--learn={learn}",
-               f"--epsilon={epsilon}", f"--margin={args.margin}"]
+               f"--epsilon={epsilon}", f"--margin={args.margin}",
+               f"--mode={'lead' if args.task == 'lead' else 'team'}"]
     if weights:
         command.append(f"--weights={weights.resolve().as_posix()}")
     if out:
@@ -293,7 +311,8 @@ def append_csv(path, row):
         writer.writerow(row)
 
 
-EVAL_KEYS = ["marks", "territory", "openness", "marking", "won", "lost", "score", "kicks", "tackles"]
+EVAL_KEYS = ["marks", "territory", "openness", "marking", "won", "lost", "score", "kicks", "tackles",
+             "targeted", "found", "cut_off", "mark_gain"]
 CHOICE_NAMES = ["keep", "forward", "back", "wider", "corridor", "to_ball", "find_space", "goal_side",
                 "drop"]  # DqlState.Choice, in order
 
@@ -336,7 +355,8 @@ def evaluate(args, run, pool, label, baseline_only=False):
     append_csv(run / "eval.csv", row)
     print("eval %s: kept %.0f%%  " % (label, 100 * row["kept"]) + "  ".join(
         f"{k} {row[k]:g} ({row[k + '_change']:+g} +/-{row[k + '_se']:g})"
-        for k in ("openness", "marks", "marking", "territory", "score")), flush=True)
+        for k in ("openness", "marks", "marking", "territory", "score", "targeted", "found", "cut_off",
+                  "mark_gain")), flush=True)
     print("  chose " + "  ".join(f"{name} {share:.0%}" for name, share in
           zip(CHOICE_NAMES, picks / max(1.0, picks.sum()))), flush=True)
 
@@ -461,7 +481,8 @@ def main():
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--godot", default=GODOT)
-    parser.add_argument("--task", choices=["free", "full"], default="free")
+    parser.add_argument("--task", choices=["free", "full", "lead"], default="free",
+                        help="eval takes it from the run's run.json")
     parser.add_argument("--learn", choices=["home", "away", "both", "alternate"], default="alternate",
                         help="which side plays the network while training")
     parser.add_argument("--matches", type=int, default=200, help="total, counting any already played")
@@ -481,6 +502,8 @@ def main():
     args = parser.parse_args()
     args.run = args.run.resolve()
     args.project = args.project.resolve()
+    if args.mode == "eval":
+        args.task = json.loads((args.run / "run.json").read_text(encoding="utf-8"))["task"]
     if args.mode == "train":
         train(args)
     elif args.mode == "check":
