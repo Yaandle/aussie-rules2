@@ -340,3 +340,8 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] HEIGHT is its own row when creating a player (165 to 205 cm, ← →); changing POSITION later (Edit Player) leaves your height alone. An old career keeps the height its position had.
 - [ ] Career full time: WATCH HIGHLIGHTS is a button above RETURN TO MENU after a match that has moments; A on a controller presses RETURN TO MENU (the cursor starts there), and Y / H still opens highlights.
 - [ ] Simming a round (F8) or the season (F9) earns a quarter of a played game's upgrades (1.25 a round on Easy: 1, 1, 1, 2 over four; one every other round on Hard). An injured round you sit out earns nothing.
+
+## CPU shots at goal (2027-01-01; `Tuning` "AI_SHOT_*", "AI_CENTRE_*", `AIBrain._centre_option`)
+- [ ] On HARD and ELITE the CPU has a shot from further out (up to 52 m on ELITE) and from tighter on the boundary than on NORMAL. Do those look like sensible choices, and do enough of them score rather than fall short or miss everything?
+- [ ] It still centres it when a free teammate is clearly better placed, and no longer passes off straight after a mark because the man beside him counts as pressure.
+- [ ] After a mark in range it walks back and then shoots, and the shot no longer drops well short. Does the wait look right, and are marks from about 40 m out (which it now often passes off on NORMAL) what you'd expect?

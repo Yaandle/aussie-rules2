@@ -53,6 +53,11 @@ var press_intensity := 1.0
 ## ai_reaction_scale()); 1.0 everywhere else, this file's original timing.
 var reaction_scale := 1.0
 
+## How keen this brain is to have a shot, a Settings.Difficulty (it indexes
+## Tuning's AI_SHOT_* arrays). FullGame._configure_ai_brain sets it; NORMAL for
+## a brain nobody configures.
+var shot_level: int = Settings.Difficulty.NORMAL
+
 ## Drill-only dial: multiplies the gait a carrying brain runs for goal at
 ## in _think_carrying (1.0 is this file's original un-tuned behaviour).
 ## Added for the old chase-from-behind tackling drill — a straight foot
@@ -595,19 +600,50 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	var pressure_radius := Tuning.AI_PRESSURE_RADIUS
 	if offball_flow:
 		pressure_radius = minf(pressure_radius, flow_pressure_radius)
-	var pressured := _nearest_opponent_distance(controller, pos) < pressure_radius
-	var shot_charge := _shot_charge(controller, pos) if dist <= shot_range * 1.4 else 1.5
+	# A man with a mark or a free can't be tackled, so nobody is pressuring him
+	# however close they stand (he was passing off set shots for the man beside him).
+	var nearest := _nearest_opponent_distance(controller, pos)
+	if controller.is_protected():
+		nearest = INF
+	var pressured := nearest < pressure_radius
+	var range_now := shot_range + Tuning.AI_SHOT_RANGE_EXTRA[shot_level]
+	# A set shot is judged from the mark and kicked from the end of the walk-back.
+	if controller.holds_set_shot_mark(Tuning.FIELD_LENGTH):
+		range_now += Tuning.MARK_RETREAT_DISTANCE
+	var shot_charge := _shot_charge(controller, pos) if dist <= range_now * 1.4 else 1.5
+	var mouth := _shot_mouth_deg(pos)
+	var angle_ok := mouth >= Tuning.AI_SHOT_MIN_MOUTH_DEG[shot_level]
 
-	# A runnable, unpressured shot still beats going looking for a pass, if
-	# it's one this player can reach (past full charge it falls short).
-	# Square up to the goal first (_shot_frames), then charge at a jog.
-	var angle_ok := _shot_mouth_deg(pos) >= Tuning.AI_SHOT_MIN_MOUTH_DEG
-	if dist <= shot_range and not pressured and shot_charge <= 1.0 and angle_ok:
-		_shot_frames = Tuning.AI_SHOT_TURN_FRAMES
-		_shot_charge_planned = shot_charge
-		_shot_aim_planned = _shot_aim(controller, pos, false)
-		_move_toward(_shot_point(), pos, Tuning.AI_SHOT_HOLD_GAIT)
-		return
+	# A shot in range that this player can reach (past full charge it falls
+	# short) beats going looking for a pass. A hard one (tight, long or closed
+	# down) is centred to someone clearly better placed if there is one.
+	# Otherwise square up to the goal (_shot_frames) and charge at a jog, or,
+	# closed down, snap it. Past shot_range only a leg with something to spare
+	# tries (charge under full).
+	var long_shot := dist > shot_range
+	if dist <= range_now and shot_charge <= 1.0 and angle_ok \
+			and not (long_shot and shot_charge >= 0.999):
+		# Walk back off the mark first: kicked on the way, the ball carries the
+		# backward walk and drops well short (19 of 24 staged ELITE shots did).
+		if controller.is_retreating_from_mark():
+			_move_toward(goal_point, pos, 0.0)
+			return
+		var closed := nearest < minf(pressure_radius, Tuning.AI_SHOT_CLOSED_RADIUS[shot_level])
+		var centre: PlayerController = null
+		if closed or long_shot or mouth < Tuning.AI_SHOT_TIGHT_MOUTH_DEG:
+			centre = _centre_option(controller, pos)
+		if centre != null:
+			_pass_to(centre, pos.distance_to(centre.global_position) >= Tuning.AI_KICK_MIN)
+			return
+		if not closed:
+			_shot_frames = Tuning.AI_SHOT_TURN_FRAMES
+			_shot_charge_planned = shot_charge
+			_shot_aim_planned = _shot_aim(controller, pos, false)
+			_move_toward(_shot_point(), pos, Tuning.AI_SHOT_HOLD_GAIT)
+			return
+		if pos.distance_to(_shot_point()) <= Tuning.AI_SNAP_RANGE[shot_level]:
+			_commit_kick(shot_charge, _shot_aim(controller, pos, true), carry_gait_scale)
+			return
 
 	# Otherwise look for the best teammate to give it to (see
 	# _best_disposal_target). Handball inside AI_HANDBALL_MAX, kick past it.
@@ -634,7 +670,7 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	# the charge for the distance (it was a 0.4 charge down the carry line,
 	# which dribbled out short from anywhere past ~25 m).
 	if pressured:
-		if dist <= shot_range * 1.4 and angle_ok:
+		if dist <= range_now * 1.4 and angle_ok:
 			_commit_kick(minf(shot_charge, 1.0), _shot_aim(controller, pos, true), carry_gait_scale)
 		else:
 			_handball_pressed = true
@@ -915,7 +951,7 @@ func _shot_point() -> Vector3:
 
 ## The angle the goal mouth (between the two goal posts) fills from `pos`,
 ## degrees: ~10 from 35 m straight in front, under 4 from deep in a pocket.
-## A shot needs Tuning.AI_SHOT_MIN_MOUTH_DEG of it. The range check alone
+## A shot needs Tuning.AI_SHOT_MIN_MOUTH_DEG of it (by shot_level). The range check alone
 ## measures down the ground, so the AI shot from anywhere near the line,
 ## the boundary included.
 func _shot_mouth_deg(pos: Vector3) -> float:
@@ -927,6 +963,30 @@ func _shot_mouth_deg(pos: Vector3) -> float:
 	if a.length_squared() < 0.01 or b.length_squared() < 0.01:
 		return 180.0
 	return rad_to_deg(a.angle_to(b))
+
+
+## The teammate to centre it to instead of having a hard shot: clearly better
+## placed (a wider view of the goal, Tuning's AI_CENTRE_*), free, with a clear
+## lane. The widest view wins. null when nobody is, and then he has the shot.
+func _centre_option(controller: PlayerController, pos: Vector3) -> PlayerController:
+	var best: PlayerController = null
+	var best_mouth := maxf(_shot_mouth_deg(pos) * Tuning.AI_CENTRE_BETTER,
+		Tuning.AI_CENTRE_MIN_MOUTH_DEG)
+	for mate in PlayerRegistry.all():
+		if mate == controller or mate.team != controller.team:
+			continue
+		var at := mate.global_position
+		var d := Vector2(at.x - pos.x, at.z - pos.z).length()
+		if d < Tuning.AI_DISPOSAL_MIN or d > kick_max:
+			continue
+		var mouth := _shot_mouth_deg(at)
+		if mouth <= best_mouth \
+				or _nearest_opponent_distance_to(controller, at) < Tuning.AI_CENTRE_FREE \
+				or _lane_blocked(controller, pos, at):
+			continue
+		best = mate
+		best_mouth = mouth
+	return best
 
 
 ## Where this shot really goes: the goal's centre moved along the line by

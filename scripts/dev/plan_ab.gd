@@ -95,6 +95,7 @@ func _prepare(p: PlayerController) -> void:
 	brain.lateral_bias = Settings.BALL_MOVEMENT_BIAS[Settings.BallMovementPreference.MUTUAL]
 	brain.press_intensity = Settings.DEFENSIVE_PRESSURE_INTENSITY[Settings.DefensivePressure.BALANCED]
 	brain.reaction_scale = 1.0
+	brain.shot_level = Settings.Difficulty.NORMAL   # not the saved pregame card
 	var knobs := _plans[p.team].team_knobs()
 	if _specs[p.team] != "none":
 		CoachGamePlan.apply_knobs(brain, knobs)

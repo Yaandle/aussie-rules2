@@ -142,6 +142,7 @@ func _prepare(p: PlayerController) -> void:
 	brain.lateral_bias = Settings.BALL_MOVEMENT_BIAS[Settings.BallMovementPreference.MUTUAL]
 	brain.press_intensity = Settings.DEFENSIVE_PRESSURE_INTENSITY[Settings.DefensivePressure.BALANCED]
 	brain.reaction_scale = 1.0
+	brain.shot_level = Settings.Difficulty.NORMAL   # not the saved pregame card
 	if _learns(p.team):
 		brain.policy = _policy
 	p.mark_caught.connect(_on_marked.bind(p))

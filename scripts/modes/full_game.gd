@@ -528,9 +528,9 @@ func _apply_character_profile(start_idx: int) -> void:
 ## (Settings.quick_difficulty). Every AWAY player gets his own random draw of
 ## the attributes (RosterGenerator.difficulty_squad(), seeded off the club and
 ## the difficulty, so it's the side the SIDE SELECT squad table showed).
-## Before this AWAY always played on the Tuning defaults. Only the attributes
-## change: the AI's decisions and tactics are the same at every difficulty
-## (that's the Deep-Q stage to come).
+## Before this AWAY always played on the Tuning defaults. The one decision that
+## changes with it is shooting (_configure_ai_brain's shot_level); the rest of
+## the AI's tactics are the same at every difficulty (the Deep-Q stage to come).
 func _apply_quick_opposition() -> void:
 	var squad := RosterGenerator.difficulty_squad(Settings.quick_away_name(),
 		Settings.quick_difficulty)
@@ -662,6 +662,13 @@ func _configure_ai_brain(brain: AIBrain, team: Tuning.Team, attack_direction: fl
 	brain.ball = _ball
 	brain.home_position = home_position
 	brain.attack_direction = attack_direction
+	# How keen to shoot, both sides: it's the level of the whole competition.
+	# Career has only EASY and HARD; EASY shoots as quick play's NORMAL.
+	if GameState.career_active:
+		brain.shot_level = Settings.Difficulty.HARD \
+			if CareerProfile.difficulty == CareerProfile.DIFFICULTY_HARD else Settings.Difficulty.NORMAL
+	else:
+		brain.shot_level = Settings.quick_difficulty
 	if team == Tuning.Team.HOME:
 		brain.lateral_bias = Settings.home_lateral_bias()
 		brain.press_intensity = Settings.home_press_intensity()

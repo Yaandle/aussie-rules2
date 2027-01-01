@@ -3258,9 +3258,9 @@ const CAREER_INJURY_OFFSEASON_GAMES := 4       ## games of an injury the off-sea
 ## EASY sits below, HARD above. Offsets from the default rather than Career's
 ## level bands because the defaults sit at different points of their ranges
 ## (KICK_ACCURACY 0.8 is near the top, JUMP 1.0 near the bottom): a band of
-## levels would make a NORMAL side kick worse than yours. The AI's decisions
-## and tactics don't change; that's the later Deep-Q stage. Unplaytested
-## feel guess.
+## levels would make a NORMAL side kick worse than yours. The only decision a
+## level changes is how keen the AI is to shoot (AI_SHOT_*, below); the rest of
+## the AI's tactics are the later Deep-Q stage. Unplaytested feel guess.
 const QUICK_DIFFICULTY_OFFSETS: Array[Vector2] = [
 	Vector2(-0.30, -0.05),   # EASY
 	Vector2(-0.10, 0.10),    # NORMAL
@@ -3544,7 +3544,32 @@ const AI_SHOT_AIM_SD_PER_10M_DEG := 2.0
 const AI_SHOT_AIM_SD_FROM := 15.0      # m from goal where the extra spread starts
 const AI_SHOT_AIM_SKILL_SCALE := Vector2(1.6, 0.6)
 const AI_SHOT_AIM_PRESSURE_SCALE := 1.5
-const AI_SHOT_MIN_MOUTH_DEG := 5.0
+
+# How keen a CPU carrier is to have a shot, by level (AIBrain.shot_level, in
+# Settings.Difficulty order: EASY, NORMAL, HARD, ELITE). 2027-01-01 playtest:
+# "sometimes it is within range but won't kick for goal ... go for goal
+# slightly more on higher difficulty". Before this every level shot from 45 m
+# at most, never with the mouth under 5 deg (the boundary side) and never with
+# a man inside AI_FLOW_PRESSURE_RADIUS if any teammate was on, so an ELITE
+# kicker with a 60 m leg centred it from 50. The longer range is only a limit:
+# AIBrain._shot_charge still refuses a kick this leg can't make (a full kick
+# is about 34-43 m on EASY, 42-49 NORMAL, 48-59 HARD, 55-64 ELITE), and past
+# shot_range wants one that carries it well past the line.
+# Unplaytested feel guesses.
+const AI_SHOT_RANGE_EXTRA: Array[float] = [0.0, 0.0, 3.0, 7.0]       # m past shot_range (AI_KICK_RANGE)
+const AI_SHOT_MIN_MOUTH_DEG: Array[float] = [5.0, 4.5, 3.8, 3.4]     # goal mouth a shot needs
+const AI_SHOT_CLOSED_RADIUS: Array[float] = [3.0, 3.0, 2.8, 2.5]     # m: a man this close stops a set-up shot
+const AI_SNAP_RANGE: Array[float] = [0.0, 22.0, 27.0, 32.0]          # m: closed down this near goal, snap it rather than give it off
+# Centre it or have the shot. A hard one (a mouth under AI_SHOT_TIGHT_MOUTH_DEG,
+# further out than shot_range, or closed down) goes to a teammate clearly better
+# placed if there is one (AIBrain._centre_option): AI_CENTRE_BETTER times his
+# view of the goal and at least AI_CENTRE_MIN_MOUTH_DEG (about 45 m straight in
+# front), with nobody inside AI_CENTRE_FREE. None: he shoots. Unplaytested feel
+# guesses.
+const AI_SHOT_TIGHT_MOUTH_DEG := 5.0
+const AI_CENTRE_BETTER := 1.5
+const AI_CENTRE_MIN_MOUTH_DEG := 8.0
+const AI_CENTRE_FREE := 5.0
 
 # A carrying AI bounces at this fraction of BOUNCE_INTERVAL, so it disposes
 # or bounces before ever conceding the 15 m free kick

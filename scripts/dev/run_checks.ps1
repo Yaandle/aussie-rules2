@@ -52,6 +52,7 @@ $checks = @(
 	@{ Name = "getup_b9";      Scene = "getup_check";         Engine = @("--fixed-fps", "60", "--quit-after", "3000"); User = @("--model=9thbuild"); Must = "0 failures" },
 	@{ Name = "ragdoll_joints_b9"; Scene = "ragdoll_joint_check"; Engine = @("--fixed-fps", "60", "--quit-after", "3000"); User = @("--model=9thbuild"); Must = "worst hinge reverse" },
 	@{ Name = "centre_square"; Scene = "centre_square_check"; Engine = @("--fixed-fps", "60");                      User = @("--seed=1");  Must = "closed to all but the on-ballers" },
+	@{ Name = "shot_choice";   Scene = "shot_choice_check";   Engine = @("--fixed-fps", "60");                      User = @("--cases");   Must = "all as expected" },
 	@{ Name = "siren_kick";    Scene = "siren_kick_check";    Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "mark_stoppage"; Scene = "mark_stoppage_check"; Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "mark_dive";      Scene = "mark_dive_check";      Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
