@@ -63,6 +63,10 @@ func _ready() -> void:
 	var random := RandomNumberGenerator.new()
 	for side in 2:
 		_plans[side] = _plan_from(_specs[side], side, presets, random)
+	# No highlight recorder. Only one process at a time gets its full-match file,
+	# so runs side by side would not be the same match (docs/LESSONS.md).
+	if get_tree().node_added.is_connected(Highlights._on_node_added):
+		get_tree().node_added.disconnect(Highlights._on_node_added)
 	seed(_seed)
 	HighlightPrefs.transient = true
 	GameState.career_active = false

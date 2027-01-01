@@ -9,6 +9,47 @@ The way in already exists: Career's retirement screen has a locked "Want to
 start coaching?" button (`docs/CAREER_AUDIT.md`), described as a team-management
 and tactics dashboard like the user's AFL analysis dashboard.
 
+## Where it stands (review, 2027-01-02)
+
+Checked on committed code, on a scratch copy.
+
+**Done and still works**
+- Training sim, week budget, drills, game plan data and presets (`coach_check`).
+- The plan's knobs on each `AIBrain`, and the A/B harness (`plan_ab`). The
+  harness now turns the highlight recorder off; one seed run twice side by side
+  gave the same line.
+- Endurance, marking and the stamina bar (`stamina_check`).
+- `MatchRecorder` exports positions, ball, events and score (section 7).
+
+**Planned and not done**
+- No match reads a game plan. The menu's three tactics are the only ones:
+
+| Menu tactic | What it changes in an 18-a-side match |
+|---|---|
+| Formation | **Nothing.** All three presets gave both sides the same 18 home positions: `_kickoff_slot` reads the preset only with fewer than 18 players |
+| Ball Movement | HOME `lateral_bias` 0.05 / 0.40 / 0.85. AWAY stays 0 |
+| Defensive Pressure | HOME `press_intensity` 0.65 / 1.0 / 1.3. AWAY stays 1.0 (Career sets it from difficulty) |
+
+- The section 4 numbers are from 2026-12-25, before effort runs, the new CPU
+  shooting and the contact changes, and those runs were not repeatable. Tight
+  pressure (the top half of `press`) did little even then.
+- Presets never tested against each other. `handball_max` not removed.
+- No Coach save, screens, season loop, ageing or training in place of upgrade
+  points. Acceleration, tackling and strength not hooked.
+
+**Next, in order** (phases in section 9)
+1. A plan per team reaches the match: menu tactics for HOME, and AWAY can have
+   one. A side with no plan plays exactly as today, so the DQL comparisons don't
+   move.
+2. Formation: a tenth value appended to `PARAM_NAMES` (`formation`, nothing
+   renamed or reordered) that changes home positions at 18 a side.
+3. Play styles: a named set of tactic values (today's presets plus formation),
+   one a club.
+4. Match numbers for each tactic at each value, both ends of the ground.
+5. Match JSON: add each side's tactics and the quarter length; then check it
+   against the dashboard once it is in the project.
+6. Coach save, simulated matches and the training week.
+
 ## 1. Research
 
 Confidence: **official** = the publisher's own page, **guide** = a third-party
@@ -48,10 +89,9 @@ that shows whether it worked.**
 | height | rig scale (so hand height in marks) | 165-205 cm |
 | weight (Career) | `body_mass`: tackles and mark contests | |
 
-**There is no strength, marking, tackling, endurance or acceleration stat.** Five of
-the things the user wants drilled have nowhere to go yet. The sim trains them and
-stores them; nothing reads them until the hooks in section 3 are built. Any screen
-must say so or those drills are fake.
+Endurance and marking have been hooked since (section 3). **Acceleration,
+strength and tackling still have nowhere to go.** The sim trains and stores them;
+nothing reads them. Any screen must say so or those drills are fake.
 
 ## 3. Training design
 
@@ -302,6 +342,21 @@ INSIGHTS pages are empty, and are the natural place for a coach report:
 Note its players are ids by guernsey (`home_14`), not Career roster ids; a season
 view needs the mapping.
 
+**Playback** (an export checked 2027-01-02). In the file: field size, team names,
+41 bodies (36 players, 5 umpires) with guernsey, name and role, their x and y and
+the ball's x, y and height at 10 Hz per quarter, which way HOME kicks, and
+possession (with mark and contested), disposal, tackle (only ones that stuck),
+score and stoppage events, and the final score. Not in it: the quarter length or
+scoreboard clock (`t` is seconds of play from 0 each quarter), either side's
+tactics, kit colours, and which way a body faces or what it is doing (jumping,
+down, tackling). Whether the dashboard needs the last two for playback is not
+known until it is in the project. Short quarters of 25 s made a 0.7 MB file.
+
+**Simulating takes real time.** A headless match runs at about the speed of play
+on this PC (`DQL_PLAN.md`: 32 processor seconds for 30 s), so four 3-minute
+quarters is roughly a quarter of an hour. Measured with DQL training running, it
+was slower still.
+
 **DQL** (`docs/ML_AI_AUDIT.md` section 10). `CoachGamePlan.to_vector()` is nine
 floats in 0-1 in a fixed order (`PARAM_NAMES`); `from_vector()` reads it back.
 
@@ -314,6 +369,17 @@ floats in 0-1 in a fixed order (`PARAM_NAMES`); `from_vector()` reads it back.
   succeeds.
 
 ## 8. Decisions
+
+Open, asked 2027-01-02:
+
+- **A.** Its own Coach save, or a Career squad after retiring (item 1 below)?
+- **B.** How is a simulated match made: the real engine for yours and a quick
+  score for the rest, the engine for every match, or a quick score only (nothing
+  to watch)?
+- **C.** What should Attacking and Defensive formation do: move players between
+  lines (an extra number behind or ahead of the ball), or slide the whole side?
+- **D.** Opposition tactics: each club has its own play style, or you set them
+  before the match?
 
 Answered by the user 2026-12-27:
 
@@ -336,15 +402,17 @@ Answered by the user 2026-12-27:
 | Phase | What | Needs |
 |---|---|---|
 | 0 (done) | Data, budget, plan, training sim, headless check | |
-| 1 (done) | Per-brain AI fields for the plan sliders; the A/B harness; sliders measured | open: remove `handball_max`, test `shot_range` and the presets |
-| 2 (part) | Endurance and marking hooked, with the stamina bar. Left: acceleration, tackling, strength | a playtest each |
-| 3 | Coach save and season loop: week plan screen, apply results, training instead of upgrade points, ageing, recovery and injury joined with Career | Q1 |
-| 4 | Tactics screen with the formation board, player instructions, tag | phase 1 |
-| 5 | Dashboard coach report and plan import | phase 3 |
-| 6 | Learned coach (bandit, then DQL if it earns it) | phases 1 and 3 |
-| 7 | Staff, bench, chemistry; salary cap and player costs, trading, releasing, free agency, the draft | |
+| 1 (done) | Per-brain AI fields for the plan sliders; the A/B harness; sliders measured | |
+| 2 (next) | A plan per team in the match, formation, club play styles, fresh match numbers | C, D |
+| 3 | Match JSON for the dashboard: tactics and clock, then whatever playback needs | the dashboard |
+| 4 | Coach save and season loop: week plan screen, simulated matches, training instead of upgrade points, ageing, recovery and injury joined with Career | A, B |
+| 5 | Tactics screen with the formation board, player instructions, tag | phase 2 |
+| 6 | Dashboard coach report and plan import | phases 3 and 4 |
+| 7 (part) | Endurance and marking hooked, with the stamina bar. Left: acceleration, tackling, strength | a playtest each |
+| 8 | Learned coach (`DQL_PLAN.md` E7; the DQL work's, fed by these plans) | phase 2 |
+| 9 | Staff, bench, chemistry; salary cap and player costs, trading, releasing, free agency, the draft | |
 
-Phase 1 came first because it is the proof that tactics change a match: four of
-the nine sliders move the box score (section 4). **Next is not phase 2:** by the
-user's choice, deep Q-learning for team positioning comes before the rest of
-this mode (`docs/DQL_PLAN.md`).
+Deep Q-learning for positioning is being built alongside (`docs/DQL_PLAN.md`).
+How players decide things on the field, difficulty included, belongs to it; this
+plan is what the coach chooses and what happens around the match. `PARAM_NAMES`
+is the contract between the two: append only.

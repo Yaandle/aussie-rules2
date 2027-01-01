@@ -163,8 +163,8 @@ change should fit them.
   and `PlayerAnimation` use them for small choices, so a before/after pair
   differs with no logic change: pin those uses in both copies to compare. And
   `Highlights` attaches to every Full Game, but only one process at a time gets
-  the full-match file, so parallel runs of one seed differ. `dql_match` turns it
-  off; `plan_ab` doesn't.
+  the full-match file, so parallel runs of one seed differ. `dql_match` and `plan_ab`
+  turn it off.
 
 - **Same-frame construction race (Jolt).** The first two or three
   `PlayerController`s a fresh scene builds can read garbled transforms if
