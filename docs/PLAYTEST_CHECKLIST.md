@@ -354,3 +354,4 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] It still centres it when a free teammate is clearly better placed, and no longer passes off straight after a mark because the man beside him counts as pressure.
 - [ ] On HARD and ELITE your CPU teammates are lifted like the opposition (`QUICK_TEAMMATE_BOOST_FROM`, 2027-01-01): they keep up, mark and kick goals from range, and your own player (never boosted) still feels worth controlling.
 - [ ] After a mark in range it walks back and then shoots, and the shot no longer drops well short. Does the wait look right, and are marks from about 40 m out (which it now often passes off on NORMAL) what you'd expect?
+- [ ] After a mark or free up the ground the CPU walks back and then kicks to the man: the pass should reach him instead of dribbling out short (2027-01-01). Does the pause before it kicks feel right?

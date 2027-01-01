@@ -228,8 +228,13 @@ const CASES := [
 	["closed at 30 m, mate better placed", 30.0, 10.0, 2.0, [12.0, 0.0], false, "PPPP"],
 	["just marked, man beside him", 35.0, 0.0, 1.5, [40.0, 20.0], true, "SSSS"],
 ]
-## The same 30 m shot while still walking back off the mark: he waits.
-const WALKING_CASE := "walking back off a mark"
+## Still walking back off the mark: no kick can start yet, so he decides nothing.
+## [name, m down from the goal line, mate (empty = none)]: a shot, and a pass up
+## the ground.
+const WALKING_CASES := [
+	["walking back off a mark, to shoot", 30.0, []],
+	["walking back off a mark, to pass", 70.0, [40.0, 0.0]],
+]
 
 
 func _run_cases() -> int:
@@ -271,21 +276,29 @@ func _run_cases() -> int:
 		var ok: bool = got == c[6]
 		failures += 0 if ok else 1
 		print("SHOT_CHOICE case %-34s EASY..ELITE %s  %s" % [c[0], got, "ok" if ok else "EXPECTED " + c[6]])
-	var waits := ""
-	for level in Settings.Difficulty.size():
-		kicker.global_position = Vector3(line - 30.0, 0.0, 0.0)
-		kicker.kick_power_scale = CASE_POWER[level]
-		kicker.set("_protected_timer", 5.0)
-		kicker._begin_mark_retreat()
-		var brain := AIBrain.new()
-		brain.ball = _game.get("_ball") as Ball
-		brain.shot_level = level
-		brain._think_carrying(kicker, 1.0 / 60.0, kicker.global_position)
-		waits += "-" if brain._shot_frames == 0 and brain._call_frames == 0 \
-			and not brain._kick_committed and not brain._handball_pressed else "K"
-		kicker._end_mark_retreat()
-	failures += 0 if waits == "----" else 1
-	print("SHOT_CHOICE case %-34s EASY..ELITE %s  %s" % [WALKING_CASE, waits,
-		"ok" if waits == "----" else "EXPECTED ----"])
+	for w: Array in WALKING_CASES:
+		var waits := ""
+		for level in Settings.Difficulty.size():
+			for i in home.size():
+				(home[i] as PlayerController).global_position = Vector3(-70.0, 0.0, i * 4.0 - 36.0)
+				(away[i] as PlayerController).global_position = Vector3(-62.0, 0.0, i * 4.0 - 36.0)
+			kicker.global_position = Vector3(line - float(w[1]), 0.0, 0.0)
+			kicker.velocity = Vector3.ZERO
+			kicker.kick_power_scale = CASE_POWER[level]
+			kicker.set("_protected_timer", 5.0)
+			if not (w[2] as Array).is_empty():
+				mate.global_position = Vector3(line - float(w[2][0]), 0.0, float(w[2][1]))
+			kicker._begin_mark_retreat()
+			var brain := AIBrain.new()
+			brain.ball = _game.get("_ball") as Ball
+			brain.attack_direction = 1.0
+			brain.shot_level = level
+			brain._think_carrying(kicker, 1.0 / 60.0, kicker.global_position)
+			waits += "-" if brain._shot_frames == 0 and brain._call_frames == 0 \
+				and not brain._kick_committed and not brain._handball_pressed else "K"
+			kicker._end_mark_retreat()
+		failures += 0 if waits == "----" else 1
+		print("SHOT_CHOICE case %-34s EASY..ELITE %s  %s" % [w[0], waits,
+			"ok" if waits == "----" else "EXPECTED ----"])
 	print("SHOT_CHOICE cases: %s" % ("all as expected" if failures == 0 else "%d failed" % failures))
 	return 1 if failures > 0 else 0

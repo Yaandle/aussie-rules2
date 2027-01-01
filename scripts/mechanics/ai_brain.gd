@@ -583,6 +583,14 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 		return
 
 	var goal_point := _goal_point(pos)
+	# Walking back off a mark or a free, PlayerController starts no kick and no
+	# handball until he gets there, so nothing is decided until then. A kick
+	# committed on the way still ran its hold timer: the stance began whenever the
+	# walk ended and left only what remained of the hold to charge it, so passes
+	# and shots dribbled out short (mark_pass_check, and goal_kick_check --marked).
+	if controller.is_retreating_from_mark():
+		_move_toward(goal_point, pos, 0.0)
+		return
 	_move_toward(goal_point, pos, carry_gait_scale)
 
 	# Straight-line distance to the goal LINE, not to the (possibly
@@ -623,11 +631,6 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	var long_shot := dist > shot_range
 	if dist <= range_now and shot_charge <= 1.0 and angle_ok \
 			and not (long_shot and shot_charge >= 0.999):
-		# Walk back off the mark first: kicked on the way, the ball carries the
-		# backward walk and drops well short (19 of 24 staged ELITE shots did).
-		if controller.is_retreating_from_mark():
-			_move_toward(goal_point, pos, 0.0)
-			return
 		var closed := nearest < minf(pressure_radius, Tuning.AI_SHOT_CLOSED_RADIUS[shot_level])
 		var centre: PlayerController = null
 		if closed or long_shot or mouth < Tuning.AI_SHOT_TIGHT_MOUTH_DEG:
