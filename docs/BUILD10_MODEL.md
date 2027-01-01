@@ -135,3 +135,25 @@ are flat from three quarters; small notches behind the temples.
 * The mark clips still cross the forearms overhead (shared with Build 9).
 * The replay recorder stores every bone, so Build 10's 47 cost more than the
   older builds' when recording highlights. Not measured.
+
+## Photographic pass (started 2027-01-01, not in the game yet)
+
+The game still uses the model above. This pass rebuilds its body from CC0
+MakeHuman data on the same skeleton and clips; it exists only as Blender
+tooling so far.
+
+- `tools/blender/mh_human.py` loads and fits the data,
+  `build_10thbuild_human.py` builds body, kit, eyes and hair, and
+  `build_10thbuild_textures.py` (system Python, Pillow) writes the textures to
+  `assets/characters/10thbuild/` (not committed; run it first).
+- Source files live outside the repo, in `F:\blender\human_assets` (or
+  `AR2_HUMAN_ASSETS`): the MPFB add-on zip from extensions.blender.org (its
+  CC0 mesh data read only, unpacked to `mpfb/files`; the add-on is not
+  installed or run), `makehuman_system_assets_cc0.zip` (to `system/files`) and
+  `skins02_cc0.zip` (to `skins02/files`) from files.makehumancommunity.org.
+- Do not run the build with `--save` yet: the exporter and the game have no
+  shader for its materials.
+- Left: soften the hard hair edge at the temples; `player_photo` and hair
+  shaders and `HumanoidRig` hookup; exporter material merge; export; check
+  Godot's automatic LODs and frame cost; re-measure arm clearance and ragdoll
+  fit; rerun the checks and look at it in motion and under other lighting.
