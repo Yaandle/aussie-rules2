@@ -22,6 +22,13 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 // UV2.y, offset by 2.0 (SASH_UV_BASE in the generator), so the band is a
 // straight, crisp edge whatever the faces under it. Build 7's UV2.y is a
 // flat 0.5, below the offset, so it never shows a sash.
+//
+// Build 10 (tools/blender/build_10thbuild_mesh.py) bends that sash into a
+// chevron (the same distance, measured from a V), adds white strapping tape
+// and a "fade" slot (skin mixed toward the hair colour by the vertex
+// colour's green: stubble and faded sides, right for any hair colour), and
+// with kit_detail on uses the vertex colour as detail: rgb tints the slot's
+// colour (iris, lids, mouth line), alpha is baked occlusion.
 
 const int SLOT_SKIN = 0;
 const int SLOT_JERSEY = 1;
@@ -37,6 +44,8 @@ const int SLOT_EYES = 10;
 const int SLOT_MOUTH = 11;
 const int SLOT_ACCENT = 12;
 const int SLOT_EYE_WHITE = 13;
+const int SLOT_TAPE = 14;
+const int SLOT_FADE = 15;
 
 /// SASH_UV_BASE and SASH_HALF_WIDTH (m) in build_8thbuild_mesh.py.
 const float SASH_UV_BASE = 2.0;
@@ -60,6 +69,8 @@ instance uniform int kit_sash = 1;
 /// Boot roughness. 0.45 (Builds 6-7) gave dark boots a blue-white sky sheen;
 /// HumanoidRig sets a matte value for Builds 8 and 9 (BOOT_ROUGHNESS_MATTE).
 instance uniform float kit_boot_rough = 0.45;
+/// 1 reads the vertex colour as Build 10's detail (see the header).
+instance uniform int kit_detail = 0;
 
 /// The number box's width over its height: NUMBER_SIZE in the generator.
 const float NUMBER_BOX_ASPECT = 1.3846;
@@ -217,7 +228,23 @@ void fragment() {
 	} else if (v_slot == SLOT_MOUTH) {
 		c = kit_skin.rgb * vec3(0.62, 0.52, 0.5);
 		rough = 0.6;
+	} else if (v_slot == SLOT_TAPE) {
+		c = vec3(0.76, 0.74, 0.68);
+		rough = 0.9;
+	} else if (v_slot == SLOT_FADE) {
+		c = mix(kit_skin.rgb, kit_hair.rgb, kit_detail == 1 ? COLOR.g : 0.0);
+		rough = 0.66;
 	}
+	float open = 1.0;
+	if (kit_detail == 1) {
+		if (v_slot != SLOT_FADE) {
+			c *= COLOR.rgb;
+		}
+		open = COLOR.a;
+		c *= mix(1.0, open, 0.35);
+	}
+	AO = open;
+	AO_LIGHT_AFFECT = 0.4;
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	METALLIC = 0.0;

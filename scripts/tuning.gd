@@ -1072,7 +1072,7 @@ const TACKLE_LUNGE_SURE_RANGE := 1.4         # m (= TACKLE_RADIUS), unplaytested
 # (was 0.02, 52 and down). Unplaytested feel guesses; false = the old
 # cooldown only.
 const LUNGE_COMMIT := true
-const LUNGE_COMMIT_MODELS: Array[String] = ["9thbuild"]
+const LUNGE_COMMIT_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const TACKLE_LUNGE_WHIFF_CARRY := 0.6
 const TACKLE_LUNGE_WHIFF_STUN := 1.0         # s
 const TACKLE_LUNGE_BROKEN_STUN := 0.7        # s
@@ -1172,7 +1172,7 @@ const CONTEST_BUMP_COOLDOWN := 0.8           # s, unplaytested feel guess
 # control, B 0.47 (the Slide was 1.3). Every B arm spin <= 44 rad/s.
 # Unplaytested feel guesses; B_BUTTON_BUMP false = B is the Slide again.
 const B_BUTTON_BUMP := true
-const B_BUTTON_BUMP_MODELS: Array[String] = ["9thbuild"]
+const B_BUTTON_BUMP_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const SHOULDER_BUMP_RANGE := 3.5         # m
 const SHOULDER_BUMP_MIN_DOT := -0.2
 const SHOULDER_BUMP_ACCEL := 14.0        # m/s^2
@@ -1597,7 +1597,7 @@ const BODY_CONTACT_HANDS_DOT := 0.6
 # brace every shove went in full and packs came apart: 35 tackles (0.24).
 # Unplaytested feel guesses; false = the old dead stop.
 const CONTACT_MOMENTUM := true
-const CONTACT_MOMENTUM_MODELS: Array[String] = ["9thbuild"]
+const CONTACT_MOMENTUM_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const CONTACT_MOMENTUM_MIN_CLOSING := 1.0  # m/s
 const CONTACT_MOMENTUM_BRACE := 1.0        # m/s
 ## How far to look for the player a square-on wall stop met (centre to
@@ -2082,7 +2082,7 @@ const FEND_SHOVE_STUN := 0.4          # s
 # All unplaytested feel guesses.
 const FEND_SIDE_HAND := true
 const FEND_STRIKE := true
-const FEND_STRIKE_MODELS: Array[String] = ["8thbuild", "9thbuild"]
+const FEND_STRIKE_MODELS: Array[String] = ["8thbuild", "9thbuild", "10thbuild"]
 const FEND_SIDE_LOOK := 4.0           # m: who the hand is chosen by, before the arm's own range reaches him
 const FEND_STRIKE_TIME := 0.12        # s, cocked to locked out
 const FEND_COCK_BACK := 0.42          # m: where the palm starts from the shoulder
@@ -2286,7 +2286,7 @@ const JUKE_SIDESTEP_SHIFT := 0.18      # m the hips move toward the planted foot
 const JUKE_SIDESTEP_BANK_DEG := 5.0    # the trunk dips toward the plant (never into the cut)
 const JUKE_SIDESTEP_LEAN_DEG := 6.0
 const JUKE_SIDESTEP_LET_GO := Vector2(0.90, 1.30)  # m the hips have gone from the plant: the foot starts / finishes letting go
-const JUKE_STEP_MODELS: Array[String] = ["8thbuild", "9thbuild"]
+const JUKE_STEP_MODELS: Array[String] = ["8thbuild", "9thbuild", "10thbuild"]
 const JUKE_STEP_OUT := 0.55            # m out from the hips, across the run
 const JUKE_STEP_AHEAD := 0.10          # m of the plant ahead of the hips
 const JUKE_STEP_LIFT := 0.14           # m the foot rises on its way out
@@ -3955,7 +3955,7 @@ const ANIM_LOD_OFFSCREEN_MIN_DISTANCE := 8.0
 const FOOT_PLANT_ENABLED := true
 ## Models it runs on. Build 6 stays off so the tackle sweep's baseline holds
 ## (its clips and the ragdoll hand-off were tuned without it).
-const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
+const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild", "10thbuild"]
 ## Most a planted ankle is pulled back to its spot, in metres (xz). A stance
 ## foot at a sprint wants ~0.25 m.
 const FOOT_PLANT_REACH := 0.32
@@ -3996,7 +3996,21 @@ const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 # (scenes/dev/arm_clearance.tscn); how the eased turn looks is an
 # unplaytested feel guess (ArmGuard.FOLLOW_RATE).
 const ARM_GUARD := true
-const ARM_GUARD_MODELS: Array[String] = ["9thbuild"]
+const ARM_GUARD_MODELS: Array[String] = ["9thbuild", "10thbuild"]
+# The same against other players (LimbClearance, Build 10, docs/
+# BUILD10_MODEL.md): a hand, forearm or elbow inside another player's trunk,
+# head or thigh is moved out to the surface, the arm bending to it. Cosmetic:
+# no body moves and no contest reads it. Unplaytested feel guess.
+const LIMB_CLEARANCE := true
+const LIMB_CLEARANCE_MODELS: Array[String] = ["10thbuild"]
+# Hands on the football, not in it (Build 10). The carry clip holds the hand
+# bones 13 cm apart and the ball is 17.5 cm across, so both palms sank 4 cm
+# into it (scenes/dev/build10_check.tscn). With this on, each hand's grip puts
+# the ball's centre BALL_GRIP_OFF from the hand bone (the ball's half width
+# and the palm's thickness), and a two-handed hold spreads the wrists to match.
+const BALL_GRIP_FIT := true
+const BALL_GRIP_FIT_MODELS: Array[String] = ["10thbuild"]
+const BALL_GRIP_OFF := BALL_SEMI_MINOR + 0.019
 
 # ── Catch reach (2026-12-22, the Build 9 brief: "the ball must actually meet
 # the player's hands") ───────────────────────────────────────────────────
@@ -4017,7 +4031,7 @@ const ARM_GUARD_MODELS: Array[String] = ["9thbuild"]
 # is still decided by the reach tests and MarkContest, so catch rates don't
 # move. Unplaytested feel guesses; false is the old hands.
 const CATCH_REACH := true
-const CATCH_REACH_MODELS: Array[String] = ["9thbuild"]
+const CATCH_REACH_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const CATCH_REACH_LEAD := 0.5        # s before the ball meets the hands
 const CATCH_REACH_FULL := 0.12       # s before: all the way
 ## The hands wait where the ball first comes inside this share of the arms'
@@ -4048,7 +4062,7 @@ const CATCH_REACH_SECURE_FOLLOW := 9.0
 # taken at the chest does none of it. Visual only; Build 9. Unplaytested feel
 # guesses; false is the old snap.
 const GATHER_SCOOP := true
-const GATHER_SCOOP_MODELS: Array[String] = ["9thbuild"]
+const GATHER_SCOOP_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const GATHER_SCOOP_TIME := 0.38      # s, down, hands on it, up
 const GATHER_SCOOP_DOWN := 0.35      # share of the time spent going down
 const GATHER_SCOOP_DROP := 0.30      # m the hips drop at full depth
@@ -4078,7 +4092,7 @@ const GATHER_SCOOP_MIN_SPEED := 6.0
 # was (the user's call, 2026-12-15) and Build 6 is the tackle baseline.
 # Unplaytested feel guesses; the switch turns it off.
 const BRAKE_POSE := true
-const BRAKE_POSE_MODELS: Array[String] = ["8thbuild", "9thbuild"]
+const BRAKE_POSE_MODELS: Array[String] = ["8thbuild", "9thbuild", "10thbuild"]
 ## Deceleration (m/s^2) along the facing under which nothing is shown.
 const BRAKE_DECEL_MIN := 4.0
 ## At full posture (a full BRAKING stop begun at SPRINT_SPEED): trunk tipped
@@ -4124,7 +4138,7 @@ const BRAKE_CONTACT_HOLD := 0.5
 # Builds 7 and 8 only: Build 6's clips are the tackle sweep's baseline.
 # Unplaytested feel guesses; the switch turns it all off.
 const LOCO_SIDE_GAITS := true
-const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
+const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild", "10thbuild"]
 ## Most the back and side clips are played faster than authored (cadence of
 ## 3 steps/s x this): 1.5 is 4.5 steps/s, a quick backpedal or side shuffle.
 const LOCO_SIDE_MAX_RATE := 1.5
@@ -4153,7 +4167,7 @@ const LOCO_SIDE_SHEPHERD_DROP := 0.28
 ## authored on the hinge; its baseline must not move). Margin is degrees kept
 ## off the stop. Unplaytested feel guesses; the switch turns it off.
 const RAGDOLL_HINGE_FIT := true
-const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
+const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild", "10thbuild"]
 const RAGDOLL_HINGE_FIT_MARGIN := 4.0
 ## Limb velocity at the hand-off: a ragdoll's bodies start with the velocity
 ## and spin their animated limbs had (relative to the hips), not all at the
@@ -4162,7 +4176,7 @@ const RAGDOLL_HINGE_FIT_MARGIN := 4.0
 ## MOTOR_CONTROL_AUDIT 7b), capped in spin and in speed against the hips.
 ## Builds 7 and 8 only; unplaytested feel guesses.
 const RAGDOLL_LIMB_HANDOFF := true
-const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
+const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild", "10thbuild"]
 const RAGDOLL_LIMB_HANDOFF_RANGE := 7.0      ## m to the nearest opponent to sample at all
 const RAGDOLL_LIMB_HANDOFF_SHARE := 1.0
 const RAGDOLL_LIMB_HANDOFF_MAX_SPIN := 20.0   ## rad/s
@@ -4174,7 +4188,7 @@ const RAGDOLL_LIMB_HANDOFF_MAX_SPEED := 4.0  ## m/s relative to the hips
 ## Build 9 takes Build 8's foot planter, braking posture, side gaits and
 ## ragdoll hand-off (the *_MODELS lists above): same clips, refitted.
 const RAGDOLL_BODY_FIT := true
-const RAGDOLL_BODY_FIT_MODELS: Array[String] = ["9thbuild"]
+const RAGDOLL_BODY_FIT_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 
 # ── Muscles and honest balance (2026-12-17, MOTOR_CONTROL_AUDIT Phase 2) ──
 # MuscleModel behind the ragdoll's joint motors, a balance bounded by what the
@@ -4185,7 +4199,7 @@ const RAGDOLL_BODY_FIT_MODELS: Array[String] = ["9thbuild"]
 # a knock's trunk, the stagger and the stagger's fall. docs/MOTOR_CONTROL_AUDIT.md
 # section 13. False on MUSCLE_MODEL is the old behaviour on all of it.
 const MUSCLE_MODEL := true
-const MUSCLE_MODEL_MODELS: Array[String] = ["9thbuild"]
+const MUSCLE_MODEL_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 ## Peak joint torque per muscle group (N·m, one joint's worth, an 86 kg body;
 ## scaled by mass). Rough adult figures for a strong athlete: neck extensors
 ## 40-60, trunk extension 250-350, hip extension 250-350, knee extension

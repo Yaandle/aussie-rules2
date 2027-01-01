@@ -36,10 +36,39 @@ const SPANS := {
 		"LeftLowerLeg": Vector2(0.0, 0.549),
 		"RightLowerLeg": Vector2(0.0, 0.549),
 	},
+	## Build 10 (tools/blender/measure_10thbuild.py): shoulder->elbow 0.355,
+	## elbow->wrist 0.285 (+0.17, as above), hip->knee 0.470, knee->ankle
+	## 0.521; the head from the neck's root to just under the hair.
+	"10thbuild": {
+		"head": Vector2(-0.11, 0.255),
+		"LeftUpperArm": Vector2(0.0, 0.355),
+		"RightUpperArm": Vector2(0.0, 0.355),
+		"LeftLowerArm": Vector2(0.0, 0.455),
+		"RightLowerArm": Vector2(0.0, 0.455),
+		"LeftUpperLeg": Vector2(0.0, 0.470),
+		"RightUpperLeg": Vector2(0.0, 0.470),
+		"LeftLowerLeg": Vector2(0.0, 0.521),
+		"RightLowerLeg": Vector2(0.0, 0.521),
+	},
+}
+
+## Other BODIES keys a model replaces. Build 10's forearm is 2.7 cm longer than
+## Build 9's and its elbows were thrown further back by a lunge: 3 of the 34
+## tackle scenarios past 45 degrees and 7 past 35 (Build 9: 0 and 1). A lighter
+## forearm and hand with a closer stop gave 0 and 5 (ragdoll_joint_check
+## --verbose). Impact results here swing with any small change, so this is the
+## best of those tried, not a derived value; what is drawn is clamped whatever
+## the bodies do (BodyCorrectives).
+const OVERRIDES := {
+	"10thbuild": {
+		"LeftLowerArm": {"mass": 1.6, "limits": Vector2(-15.0, 120.0)},
+		"RightLowerArm": {"mass": 1.6, "limits": Vector2(-15.0, 120.0)},
+	},
 }
 
 var model_id := ""
 var spans := {}
+var overrides := {}
 ## Whether this model's ragdoll runs on MuscleModel and the bounded balance.
 var muscles := false
 
@@ -56,15 +85,18 @@ static func for_model(id: String) -> BodyProfile:
 	p.model_id = id
 	if Tuning.RAGDOLL_BODY_FIT and Tuning.RAGDOLL_BODY_FIT_MODELS.has(id):
 		p.spans = SPANS.get(id, {})
+		p.overrides = OVERRIDES.get(id, {})
 	p.muscles = Tuning.MUSCLE_MODEL and Tuning.MUSCLE_MODEL_MODELS.has(id)
 	return p
 
 
 ## `spec` (a BODIES row) as this model wants it: the same dictionary when
-## nothing changes, else a copy with the fitted span.
+## nothing changes, else a copy with the fitted span and overrides.
 func fit(spec: Dictionary) -> Dictionary:
-	if not spans.has(spec.bone):
+	if not spans.has(spec.bone) and not overrides.has(spec.bone):
 		return spec
 	var out := spec.duplicate()
-	out.span = spans[spec.bone]
+	if spans.has(spec.bone):
+		out.span = spans[spec.bone]
+	out.merge(overrides.get(spec.bone, {}), true)
 	return out

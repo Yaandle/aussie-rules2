@@ -980,6 +980,90 @@ func _apply_arm_guard(controller: PlayerController, delta: float) -> void:
 	arm_guard_left = _arm_guard.left
 
 
+## Both wrists spread so a two-handed hold has the football between the palms
+## (Tuning.BALL_GRIP_FIT). The clip's own hands, and anything layered on them
+## since, are only ever moved apart, each by half of what is missing.
+var _grip_fit_w := 0.0
+## How far each wrist was moved on the last frame (m), for checks.
+var grip_fit_spread := 0.0
+
+
+func _apply_grip_fit(controller: PlayerController, delta: float) -> void:
+	grip_fit_spread = 0.0
+	if not Tuning.BALL_GRIP_FIT or _rig == null or controller == null or _grip.is_empty() \
+			or ragdoll_active or not Tuning.BALL_GRIP_FIT_MODELS.has(_model_key()):
+		_grip_fit_w = 0.0
+		return
+	# Two hands on it: carried, not a one-handed clip or the fend, and not yet
+	# dropped to the boot.
+	var both := controller.is_carrying() and not ONE_HAND_STATES.has(current_state()) and _fend <= 0.01 \
+		and not (controller.current_action() == Tuning.Action.KICK and controller.action_elapsed() >= KICK_RELEASE_TIME)
+	# In fast: until the wrists are apart the two grips disagree, and the ball
+	# leans toward one hand (GRIP_SPLIT). Out gently, for a hand-off.
+	_grip_fit_w = lerpf(_grip_fit_w, 1.0 if both else 0.0, 1.0 - exp(-(60.0 if both else 14.0) * delta))
+	if _grip_fit_w < 0.01:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		return
+	var chains: Array = []
+	var palms: Array[Vector3] = []
+	var along := Vector3.ZERO
+	for side: String in ["Left", "Right"]:
+		var chain := [skeleton.find_bone(side + "UpperArm"), skeleton.find_bone(side + "LowerArm"),
+			skeleton.find_bone(side + "Hand")]
+		if chain.has(-1):
+			return
+		var pose := skeleton.get_bone_global_pose(chain[2])
+		chains.append(chain)
+		palms.append(pose.origin + pose.basis.y.normalized() * PALM_REACH)
+		along += pose.basis.y.normalized()
+	var gap := palms[0] - palms[1]
+	# Across the ball only: one hand further down the fingers than the other
+	# isn't room between them.
+	along = along.normalized()
+	gap -= along * gap.dot(along)
+	var missing := 2.0 * Tuning.BALL_GRIP_OFF - gap.length()
+	if missing <= 0.002 or gap.length() < 0.02 or palms[0].distance_to(palms[1]) > 0.34:
+		return
+	grip_fit_spread = missing * 0.5 * _grip_fit_w
+	for i in 2:
+		var chain: Array = chains[i]
+		var root := skeleton.get_bone_global_pose(chain[0]).origin
+		var wrist := skeleton.get_bone_global_pose(chain[2])
+		var pole := skeleton.get_bone_global_pose(chain[1]).origin - root
+		var keep := wrist.basis.get_rotation_quaternion()
+		ArmIK.solve(skeleton, chain[0], chain[1], chain[2],
+			wrist.origin + gap.normalized() * (grip_fit_spread if i == 0 else -grip_fit_spread), pole.normalized())
+		ArmIK.set_global_rotation(skeleton, chain[2], keep)
+
+
+## Arms out of other players (LimbClearance; Tuning's "Arm guard"). After the
+## catch reach, which aims both hands at the ball without knowing whose chest
+## is in the way, and before BallHold reads the hands.
+var _limb_clearance: LimbClearance
+var _limb_clearance_skeleton: Skeleton3D
+## How far inside another player an arm was on the last frame (m), for checks.
+var limb_clearance_depth := 0.0
+
+
+func _apply_limb_clearance(controller: PlayerController, delta: float) -> void:
+	limb_clearance_depth = 0.0
+	if not Tuning.LIMB_CLEARANCE or _rig == null or controller == null or ragdoll_active \
+			or not Tuning.LIMB_CLEARANCE_MODELS.has(_model_key()):
+		if _limb_clearance != null:
+			_limb_clearance.reset()
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		return
+	if _limb_clearance == null or _limb_clearance_skeleton != skeleton:
+		_limb_clearance = LimbClearance.new(skeleton)
+		_limb_clearance_skeleton = skeleton
+	_limb_clearance.apply(skeleton, LimbClearance.capsules_near(controller), delta)
+	limb_clearance_depth = _limb_clearance.depth
+
+
 ## ── Catch reach ─────────────────────────────────────────────────────
 ## Both arms aimed at the ball while this player is going for it, and then
 ## held on it while the take is secured (CatchReach; Tuning's "Catch reach").
@@ -1229,6 +1313,8 @@ func _process(delta: float) -> void:
 	_apply_arm_guard(controller, delta)
 	_clamp_feet_to_ground()
 	_apply_catch_reach(controller, delta)
+	_apply_limb_clearance(controller, delta)
+	_apply_grip_fit(controller, delta)
 	if controller != null:
 		controller.apply_ragdoll_handback()
 	_update_ball_hold()
@@ -3161,8 +3247,17 @@ func _measure_grip() -> Dictionary:
 			poses[hand] = pose
 			centre += (pose.origin + pose.basis.y.normalized() * PALM_REACH) * 0.5
 		var grip := {}
+		var fit := Tuning.BALL_GRIP_FIT and Tuning.BALL_GRIP_FIT_MODELS.has(key)
 		for hand: StringName in hands:
 			grip[hand] = (poses[hand] as Transform3D).affine_inverse() * centre
+			if fit:
+				# Out from the bone to the ball's half width (Tuning's BALL_GRIP_OFF),
+				# the same direction: the ball beside the palm, not through it.
+				var c: Vector3 = grip[hand]
+				var side := Vector3(c.x, 0.0, c.z)
+				if side.length() > 0.001 and side.length() < Tuning.BALL_GRIP_OFF:
+					side = side.normalized() * Tuning.BALL_GRIP_OFF
+					grip[hand] = Vector3(side.x, c.y, side.z)
 		# Where the carry holds the ball, on the chest (see "Catch reach").
 		var chest := skeleton.find_bone(&"Chest")
 		if chest >= 0:

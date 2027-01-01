@@ -566,7 +566,29 @@ class MarkPreviewBrain extends HumanBrain:
 		return false
 
 
+## The MODEL button's choice, and the profile's own model to put back on
+## leaving. Static, so it holds across the scene reload that applies it.
+static var _session_model := ""
+var _profile_model := ""
+
+
+func _exit_tree() -> void:
+	if _profile_model != "":
+		CharacterProfile.model_id = _profile_model
+
+
+## Shows every figure in the viewer (single, contests, free move) as the next
+## character, for as long as the viewer is open. Never saved to the profile.
+func _next_model() -> void:
+	var ids: Array = HumanoidRig.CHARACTER_MODELS.keys()
+	_session_model = String(ids[(ids.find(CharacterProfile.model_id) + 1) % ids.size()])
+	SceneWipe.change_scene("res://scenes/dev/animation_viewer.tscn")
+
+
 func _ready() -> void:
+	_profile_model = CharacterProfile.model_id
+	if _session_model != "":
+		CharacterProfile.model_id = _session_model
 	add_child(_build_ground_plane())
 	add_child(_build_fill_light())
 	_studio_floor = _build_studio_floor()
@@ -797,7 +819,7 @@ func _build_subject() -> void:
 func _update_model_label() -> void:
 	if _model_label == null or _rig == null:
 		return
-	_model_label.text = "IMPORTED" if _rig.is_imported() else "PROCEDURAL"
+	_model_label.text = _rig.selected_model().to_upper() if _rig.is_imported() else "PROCEDURAL"
 
 
 # ── UI ───────────────────────────────────────────────────────────────
@@ -959,7 +981,11 @@ func _build_control_group() -> HBoxContainer:
 			_subject.queue_free()
 			_build_subject())
 
-	for b: Button in [toggle, experiment_button, body_lab_button, ragdoll_button, reset_button, rebuild_button]:
+	var model_button := UIStyle.dev_button("MODEL")
+	model_button.tooltip_text = "Show the next character model (this viewer only)"
+	model_button.pressed.connect(_next_model)
+
+	for b: Button in [toggle, experiment_button, body_lab_button, ragdoll_button, reset_button, rebuild_button, model_button]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		group.add_child(b)
 	return group

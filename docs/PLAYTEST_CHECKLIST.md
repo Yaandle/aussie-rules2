@@ -341,6 +341,14 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] Career full time: WATCH HIGHLIGHTS is a button above RETURN TO MENU after a match that has moments; A on a controller presses RETURN TO MENU (the cursor starts there), and Y / H still opens highlights.
 - [ ] Simming a round (F8) or the season (F9) earns a quarter of a played game's upgrades (1.25 a round on Easy: 1, 1, 1, 2 over four; one every other round on Hard). An injured round you sit out earns nothing.
 
+## Build 10 (2027-01-01; not the default: pick 10THBUILD on the CHARACTER screen. docs/BUILD10_MODEL.md)
+- [ ] Look: in a Full Game on Field 1 the new player reads as an athletic AFL player at broadcast, side-on and 3rd-person distance; chevron guernsey, shorts stripe and sock hoops in your team colours and the opposition's; number readable; face and hair hold up in the CHARACTER screen and a goal replay. Anything flickering, see-through or poking through?
+- [ ] Bending: running, kicking, marking and getting up, elbows and knees keep a shape (no pinched hose) and never bend the wrong way.
+- [ ] Hands on the ball: marking (chest, overhead, on the run), carrying and gathering, the fingers sit on the football, not through it or floating off it.
+- [ ] Bodies: in a pack, a tackle and a fend, hands and forearms rest on the other player instead of passing through him. Any arm that jerks or bends oddly near another player? (`Tuning.LIMB_CLEARANCE` false turns it off.)
+- [ ] Frame rate with 36 Build 10 players is no worse than with Build 8 or 9 (side camera and 3rd person).
+
+
 ## CPU shots at goal (2027-01-01; `Tuning` "AI_SHOT_*", "AI_CENTRE_*", `AIBrain._centre_option`)
 - [ ] On HARD and ELITE the CPU has a shot from further out (up to 52 m on ELITE) and from tighter on the boundary than on NORMAL. Do those look like sensible choices, and do enough of them score rather than fall short or miss everything?
 - [ ] It still centres it when a free teammate is clearly better placed, and no longer passes off straight after a mark because the man beside him counts as pressure.

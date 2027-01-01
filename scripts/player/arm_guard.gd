@@ -43,6 +43,20 @@ const TRUNKS := {
 		[1.555, 0.214, 0.162, 0.150, 0.006, 2.8],
 		[1.640, 0.212, 0.154, 0.148, 0.004, 2.9],
 	],
+	## Build 10, measured off its mesh (tools/blender/measure_10thbuild.py):
+	## a narrower waist under a broader chest. The top ring is drawn in to the
+	## trapezius: above it the width is the shoulder joints themselves.
+	"10thbuild": [
+		[1.000, 0.215, 0.116, 0.116, -0.010, 2.6],
+		[1.045, 0.194, 0.117, 0.117, -0.023, 2.6],
+		[1.085, 0.179, 0.120, 0.120, -0.022, 2.6],
+		[1.150, 0.184, 0.120, 0.120, -0.013, 2.6],
+		[1.250, 0.162, 0.112, 0.112, 0.000, 2.6],
+		[1.360, 0.154, 0.112, 0.112, -0.003, 2.6],
+		[1.460, 0.185, 0.115, 0.115, -0.008, 2.6],
+		[1.555, 0.199, 0.122, 0.122, -0.007, 2.6],
+		[1.640, 0.205, 0.126, 0.126, 0.001, 2.6],
+	],
 }
 ## Each band's bone, and the height (rest) at which the next one takes over.
 const BANDS := [[&"Hips", 1.36], [&"Spine", 1.615], [&"Chest", 99.0]]
@@ -60,6 +74,16 @@ const HAND_POINTS := [[Vector3(0.0, 0.05, 0.0), 0.036], [Vector3(0.0, 0.10, 0.01
 	[Vector3(0.04, 0.12, 0.03), 0.024], [Vector3(0.06, 0.16, 0.04), 0.018],
 	[Vector3(0.0, 0.16, 0.03), 0.020], [Vector3(-0.035, 0.14, 0.02), 0.018],
 	[Vector3(0.075, 0.12, -0.015), 0.020], [Vector3(0.065, 0.10, -0.04), 0.018]]
+## Extra hand spheres a model needs: Build 10's fingers are modelled apart and
+## reach 22 cm from the wrist, and its thumb stands 11 cm out to the palm's side
+## (a hand swinging across in a sprint had the thumb 5 cm into the chest while
+## the other spheres were clear). The thumb's three, then the four fingertips,
+## at its bones (same offsets frame as HAND_POINTS).
+const HAND_POINTS_MORE := {"10thbuild": [
+	[Vector3(0.021, 0.057, 0.066), 0.020], [Vector3(0.040, 0.080, 0.086), 0.017],
+	[Vector3(0.058, 0.102, 0.104), 0.015],
+	[Vector3(0.029, 0.200, 0.040), 0.012], [Vector3(0.038, 0.213, 0.011), 0.012],
+	[Vector3(0.041, 0.200, -0.016), 0.012], [Vector3(0.039, 0.172, -0.042), 0.012]]}
 ## Per frame and arm: at most this many turns, each at most TURN_CAP.
 const MAX_TURNS := 4
 const TURN_CAP := deg_to_rad(15.0)
@@ -75,12 +99,15 @@ var ok := false
 ## The deepest point still inside after the last apply() (m), for checks.
 var left := 0.0
 var _eased: Array = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _hand_points: Array = HAND_POINTS
 
 
 func _init(skeleton: Skeleton3D, model: String) -> void:
 	if skeleton == null or not TRUNKS.has(model):
 		return
 	_rings = TRUNKS[model]
+	if HAND_POINTS_MORE.has(model):
+		_hand_points = HAND_POINTS + HAND_POINTS_MORE[model]
 	for band: Array in BANDS:
 		var idx := skeleton.find_bone(band[0])
 		if idx < 0:
@@ -155,7 +182,7 @@ func _deepest(skeleton: Skeleton3D, chain: Array) -> Dictionary:
 	var spheres: Array = []
 	for spec: Array in FOREARM_POINTS:
 		spheres.append([lower.origin.lerp(hand.origin, float(spec[0])), float(spec[1])])
-	for spec: Array in HAND_POINTS:
+	for spec: Array in _hand_points:
 		var o: Vector3 = spec[0]
 		spheres.append([hand * Vector3(o.x * mirror, o.y, o.z), float(spec[1])])
 	var best := {}

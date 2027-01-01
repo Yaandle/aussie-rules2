@@ -154,6 +154,10 @@ const CHARACTER_MODELS := {
 	## proportions with a Neck bone, and Build 8's clips carried over. Its
 	## ragdoll segments are refitted (BodyProfile); not the default.
 	"9thbuild": "res://assets/characters/9thbuild.glb",
+	## Build 10 (2027-01-01, docs/BUILD10_MODEL.md): a new character, not a
+	## revision of Build 9: anatomy lofted in Blender, its own proportions,
+	## five-fingered hands and corrective bones. Not the default.
+	"10thbuild": "res://assets/characters/10thbuild.glb",
 }
 
 ## Set false by callers whose kit_* colour overrides only work on the
@@ -390,6 +394,7 @@ func _try_build_from_import() -> bool:
 		_skeleton.name = "Skeleton3D"
 		_skeleton.set_meta(&"model_id", selected_model())
 		_fix_imported_forward_axis([imported])
+		_add_correctives()
 		return true
 
 	# Move every child of the skeleton's own parent up to be a direct child
@@ -412,7 +417,18 @@ func _try_build_from_import() -> bool:
 	_skeleton.set_meta(&"model_id", selected_model())
 	imported.queue_free()
 	_fix_imported_forward_axis(hoisted)
+	_add_correctives()
 	return true
+
+
+## A model with corrective bones (Build 10's elbows, knees and fingers) gets
+## the modifier that poses them; the others have none to pose.
+func _add_correctives() -> void:
+	if _skeleton.find_bone("LeftElbowFix") < 0:
+		return
+	var correctives := BodyCorrectives.new()
+	correctives.name = "BodyCorrectives"
+	_skeleton.add_child(correctives)
 
 
 ## slot -> Color for this body: each kit_* override that's set (alpha > 0),
@@ -456,7 +472,11 @@ const TRIM_LUMINANCE_SPLIT := 0.55
 ## Builds 8 and 9 only: dark boots at the shader's 0.45 roughness caught the sky
 ## as a blue-white sheen (2026-12-22 review); the reference's boots are matte.
 ## Unplaytested feel guess. Builds 6-7 keep the shader default.
-const BOOT_MATTE_MODELS := ["8thbuild", "9thbuild"]
+const BOOT_MATTE_MODELS := ["8thbuild", "9thbuild", "10thbuild"]
+## Models whose vertex colour is detail for the kit shader (rgb tints the
+## slot colour, alpha is baked occlusion). Builds 7-9 carry preview colours
+## there instead, which would darken them twice.
+const KIT_DETAIL_MODELS := ["10thbuild"]
 const BOOT_ROUGHNESS_MATTE := 0.8
 const COLOUR_TRIM_ON_LIGHT := Color("#1b1c20")
 
@@ -513,6 +533,7 @@ func _apply_kit_shader(mi: MeshInstance3D, surface: int, kit: Dictionary) -> voi
 	mi.set_instance_shader_parameter(&"kit_sash", 1 if kit_sash else 0)
 	if selected_model() in BOOT_MATTE_MODELS:
 		mi.set_instance_shader_parameter(&"kit_boot_rough", BOOT_ROUGHNESS_MATTE)
+	mi.set_instance_shader_parameter(&"kit_detail", 1 if selected_model() in KIT_DETAIL_MODELS else 0)
 	# Unset skin keeps the model's own authored tone (the shader's default).
 	if kit_skin.a > 0.0:
 		mi.set_instance_shader_parameter(&"kit_skin", kit["skin"])
