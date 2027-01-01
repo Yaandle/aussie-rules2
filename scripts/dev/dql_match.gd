@@ -12,6 +12,7 @@ extends Node3D
 ## --weights   a network (DqlNet's JSON); without it every choice is KEEP
 ## --epsilon   share of choices taken at random
 ## --force     every choice is this number (0 = KEEP, the replay check)
+## --margin    DqlPolicy.margin: the lead over KEEP a choice needs
 ## --seconds   match time simulated, breaks included
 ## --out       where the decisions go (float32, WIDTH per row)
 ##
@@ -49,6 +50,7 @@ var _learn := "none"
 var _weights := ""
 var _epsilon := 0.0
 var _force := -1
+var _margin := 0.0
 var _out := ""
 
 var _game: Node
@@ -89,6 +91,7 @@ func _ready() -> void:
 			"weights": _weights = kv[1]
 			"epsilon": _epsilon = float(kv[1])
 			"force": _force = int(kv[1])
+			"margin": _margin = float(kv[1])
 			"out": _out = kv[1]
 	_started = Time.get_ticks_msec()
 	if get_tree().node_added.is_connected(Highlights._on_node_added):
@@ -119,6 +122,7 @@ func _ready() -> void:
 	# Made after the match, so no player's object ID depends on the arguments.
 	_policy.forced = _force
 	_policy.epsilon = _epsilon
+	_policy.margin = _margin
 	_policy.rng.seed = hash("dql %d" % _seed)
 	if _weights != "":
 		_policy.net = DqlNet.load_file(_weights)

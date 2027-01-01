@@ -264,7 +264,7 @@ def play(args, seed, learn, weights=None, epsilon=0.0, out=None):
     """One match; returns its DQL_MATCH report."""
     command = [args.godot, "--headless", "--path", str(args.project), SCENE, "--fixed-fps", "60",
                "--", f"--seed={seed}", f"--seconds={args.seconds}", f"--learn={learn}",
-               f"--epsilon={epsilon}"]
+               f"--epsilon={epsilon}", f"--margin={args.margin}"]
     if weights:
         command.append(f"--weights={weights.resolve().as_posix()}")
     if out:
@@ -476,6 +476,8 @@ def main():
     parser.add_argument("--eval-every", type=int, default=100)
     parser.add_argument("--eval-seeds", "--seeds", type=int, default=12)
     parser.add_argument("--timeout", type=float, default=1800.0)
+    parser.add_argument("--margin", type=float, default=0.0,
+                        help="eval: use a choice only if the network rates it this far above keep")
     args = parser.parse_args()
     args.run = args.run.resolve()
     args.project = args.project.resolve()
@@ -485,7 +487,7 @@ def main():
         return check(args, args.run)
     else:
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-            evaluate(args, args.run, pool, f"eval {args.eval_seeds}")
+            evaluate(args, args.run, pool, f"eval {args.eval_seeds}" + (f" margin {args.margin:g}" if args.margin else ""))
 
 
 if __name__ == "__main__":

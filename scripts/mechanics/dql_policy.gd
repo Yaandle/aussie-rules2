@@ -18,6 +18,9 @@ var net: DqlNet = null
 var epsilon := 0.0
 ## Every decision is this choice, or -1 for none (dev checks).
 var forced := -1
+## How much better than KEEP the network must rate a choice before it is used.
+## 0 takes its favourite however slight the lead.
+var margin := 0.0
 ## Physics frames between one player's decisions.
 var interval_frames := roundi(Tuning.AI_DQL_INTERVAL * Engine.physics_ticks_per_second)
 var rng := RandomNumberGenerator.new()
@@ -36,5 +39,7 @@ func choose(controller: PlayerController, state: PackedFloat32Array) -> int:
 		for i in values.size():
 			if values[i] > values[choice]:
 				choice = i
+		if values[choice] - values[DqlState.Choice.KEEP] <= margin:
+			choice = DqlState.Choice.KEEP
 	decided.emit(controller, state, choice)
 	return choice
