@@ -20,6 +20,10 @@ extends Node3D
 ## --weights, --epsilon, --force, --margin, --out   as dql_match
 ## --hold     s a forward keeps a choice (0: HOLD_DEFAULT)
 ## --reps     kicks to run
+## --run-on   1 (default): the man the kick is meant for runs on to it, as the
+##            kick-to-kick drill's leader does (LeadBrain). 0: as the match AI,
+##            where he only goes if he is the closest to where it comes down,
+##            so a man who led usually pulls up and the kick sails past.
 ## --verbose  1: a line a rep (the kick, where it came down, who was there)
 ##
 ## Each rep's start (where everyone stands, when the kicker looks) comes from the
@@ -32,6 +36,13 @@ const BALL_SCENE := preload("res://scenes/ball/ball.tscn")
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
 
 const FORWARDS := 6
+## Roster places (TeamFormation.roster_slot), so each reads as his own line to
+## the network and the AI: the centre kicks, the six forward-line men lead and
+## the six back-line men mind them.
+const KICKER_SLOT := 1
+const FORWARD_SLOT := 12
+const DEFENDER_SLOT := 4
+const START_SPEED := 5.0   # m/s, the most a forward is already moving at
 ## Choices 1..8: the way from the forward to the kicker, turned this far
 ## (degrees, positive to his left). Choice 0 is today's AI.
 const LEAD_ANGLES: Array[float] = [0.0, 40.0, -40.0, 90.0, -90.0, 140.0, -140.0, 180.0]
@@ -107,7 +118,20 @@ class KickerBrain extends AIBrain:
 ## A forward: today's support and leading runs, with the network's lead in their
 ## place while the kicker has the ball.
 class ForwardBrain extends AIBrain:
+	var expected := false   ## the kick in the air is for him (--run-on)
 	var _lead := Vector3.ZERO
+
+	## He was calling for it, so there is no kick to notice: go at once, with no
+	## reaction delay to pull up in.
+	func expect_kick() -> void:
+		expected = true
+		_ball_was_held = false
+		_reaction_timer = 0.0
+
+	## The one test _think_loose_ball asks before sending a man for the ball.
+	func _is_closest_teammate_to(controller: PlayerController, team: Tuning.Team,
+			point: Vector3) -> bool:
+		return expected or super._is_closest_teammate_to(controller, team, point)
 
 	func _learned_run(controller: PlayerController, pos: Vector3, base: Vector3) -> bool:
 		if policy == null:
@@ -126,7 +150,9 @@ class ForwardBrain extends AIBrain:
 				# is a straight run and not a circle round the kicker.
 				var back := holder.global_position - pos
 				back.y = 0.0
-				_lead = back.normalized().rotated(Vector3.UP, deg_to_rad(LEAD_ANGLES[_dql_choice - 1]))
+				# Mirrored for a side attacking -x, as DqlState mirrors what he sees.
+				_lead = back.normalized().rotated(Vector3.UP,
+					deg_to_rad(LEAD_ANGLES[_dql_choice - 1]) * attack_direction)
 		if _dql_choice == 0:
 			return false
 		_move_toward(_inside_ground(pos + _lead * LEAD_STEP), pos,
@@ -172,6 +198,7 @@ var _hold := 0.0
 var _cue := "shipped"
 var _out := ""
 var _verbose := false
+var _run_on := true
 
 var _ball: Ball
 var _policy := DqlPolicy.new()
@@ -224,6 +251,7 @@ func _ready() -> void:
 			"cue": _cue = kv[1]
 			"out": _out = kv[1]
 			"verbose": _verbose = int(kv[1]) != 0
+			"run-on": _run_on = int(kv[1]) != 0
 	_started = Time.get_ticks_msec()
 	if get_tree().node_added.is_connected(Highlights._on_node_added):
 		get_tree().node_added.disconnect(Highlights._on_node_added)
@@ -241,11 +269,11 @@ func _ready() -> void:
 	_ball.landed.connect(func(_speed: float) -> void:
 		if _stage == Stage.FLIGHT:
 			_finish("ground", null))
-	_kicker = _spawn(Tuning.Team.HOME, 0)
+	_kicker = _spawn(Tuning.Team.HOME, KICKER_SLOT)
 	for i in FORWARDS:
-		_forwards.append(_spawn(Tuning.Team.HOME, i + 1))
+		_forwards.append(_spawn(Tuning.Team.HOME, FORWARD_SLOT + i))
 	for i in FORWARDS:
-		_defenders.append(_spawn(Tuning.Team.AWAY, i + 1))
+		_defenders.append(_spawn(Tuning.Team.AWAY, DEFENDER_SLOT + i))
 	_kicker.ball_disposed.connect(_on_disposed)
 	_choices.resize(DqlState.CHOICES)
 
@@ -332,6 +360,12 @@ func _start_rep() -> void:
 		var behind := AIBrain._inside_ground(spots[i] + Vector3(Tuning.AI_FLOW_MARK_GAP, 0.0, rng.randf_range(-1.5, 1.5)))
 		_place(_defenders[i], behind, from)
 		(_brain(DefenderBrain.new(), _defenders[i], behind) as DefenderBrain).man = _forwards[i]
+		# Players are on the move when the kicker takes it, as in a match: he
+		# and the man minding him, the same way.
+		var going := Vector3.FORWARD.rotated(Vector3.UP, rng.randf_range(0.0, TAU)) \
+			* rng.randf_range(0.0, START_SPEED)
+		_forwards[i].velocity = going
+		_defenders[i].velocity = going
 	_ball.reset_at(from + Vector3(0.7, 1.0, 0.0))
 	_kicker.give_possession(_ball)
 	_kicker.grant_protection(DEADLINE + 2.0)
@@ -357,6 +391,8 @@ func _on_disposed(action: Tuning.Action) -> void:
 	_target = (_kicker.brain() as KickerBrain).chosen
 	if _target != null:
 		_picked[_target] = int(_picked.get(_target, 0)) + 1
+		if _run_on:
+			(_target.brain() as ForwardBrain).expect_kick()
 		var near := INF
 		for d in _defenders:
 			near = minf(near, d.global_position.distance_to(_target.global_position))
@@ -455,7 +491,9 @@ func _on_decided(player: PlayerController, state: PackedFloat32Array, choice: in
 	var near := SpatialQuery.nearest_opponent_distance(player)
 	var holder := _ball.holder() as PlayerController
 	var terms := {
+		"territory": _gain,   # ground the drill's marks have won, /50
 		"marks_for": _team_marks,
+		"marks_against": _outcomes["intercept"],
 		"own_marks": float(_own_marks.get(player, 0)),
 		"crowded": 1.0 if mate != null and pos.distance_to(mate.global_position) < DqlMatch.CROWDED else 0.0,
 		"nearest_opp": near,

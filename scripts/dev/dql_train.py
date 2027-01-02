@@ -62,6 +62,8 @@ LEARNING_RATE = 5e-4
 TARGET_EVERY = 500    # learning steps between copies of the network to the target
 # Learning steps per new decision. With BATCH this replays each about 8 times.
 STEPS_PER_DECISION = 1.0 / 16.0
+# The drill makes one choice a rep, so its decisions are few and worth replaying.
+DRILL_STEPS = 1.0 / 8.0
 REPLAY = 400_000
 WARMUP = 5_000
 # Times a match that overran --timeout is started again before it counts as failed.
@@ -70,8 +72,15 @@ TRIES = 4
 # weight of the hint (how much the carrier would like to kick to him).
 CUT_OFF_COST = 0.5
 HINT = 0.5
-# The `drill` task: what being kicked to is worth beside a mark's 1.
-PICKED = 0.25
+# The `drill` task: his own mark on top of the side's.
+OWN_SHARE = 0.5
+# DqlState entries the drill holds still (or nearly): where his home is from him,
+# the kicker's pressure and protection, time left, the score, his stamina. The
+# drill can't teach them, so the learner fills them with noise and the network
+# learns to leave them be; untouched, their weights would be anyone's guess the
+# first time a match moved them.
+DRILL_NOISE = {17: (-1.0, 1.0), 18: (-1.0, 1.0), 45: (0.0, 1.0), 46: (0.0, 1.0),
+               48: (0.0, 1.0), 49: (-1.0, 1.0), 50: (0.3, 1.0)}
 
 
 def rewards(task, terms, discount, done):
@@ -87,9 +96,11 @@ def rewards(task, terms, discount, done):
         open_ = np.minimum(now[:, T["nearest_opp"]], 8.0) / 8.0
         return open_ * useful - 0.05 * now[:, T["crowded"]]
     if task == "drill":
-        # A mark is the point. Being kicked to is a small part of it, and a
-        # kick to him that a defender takes costs.
-        return d[:, T["own_value"]] - CUT_OFF_COST * d[:, T["cut_off"]] + PICKED * d[:, T["picked"]]
+        # The side's marks and the ground they win, less the kicks cut off, so
+        # getting out of another forward's way pays; and some for taking it
+        # himself, so a choice of six can tell which of them did it.
+        return (d[:, T["marks_for"]] + d[:, T["territory"]] - CUT_OFF_COST * d[:, T["marks_against"]]
+                + OWN_SHARE * d[:, T["own_value"]])
     if task == "lead":
         # His own marks and the ground they won, less the kicks cut off on the
         # way to him. The hint is the change in how much the carrier wants to
@@ -147,8 +158,13 @@ def transitions(task, rows):
             out[4].append(discount)
     if not out[0]:
         return None
-    return (np.array(out[0], np.float32), np.array(out[1], np.int64),
-            np.array(out[2], np.float32), np.array(out[3], np.float32),
+    states, following = np.array(out[0], np.float32), np.array(out[3], np.float32)
+    if task == "drill":
+        noise = np.random.default_rng()
+        for column, (low, high) in DRILL_NOISE.items():
+            states[:, column] = noise.uniform(low, high, len(states))
+            following[:, column] = noise.uniform(low, high, len(following))
+    return (states, np.array(out[1], np.int64), np.array(out[2], np.float32), following,
             np.array(out[4], np.float32))
 
 
@@ -210,6 +226,7 @@ class Learner:
         self.s2 = np.zeros((REPLAY, STATE), np.float32)
         self.d = np.zeros(REPLAY, np.float32)
         self.owed = 0.0
+        self.per_decision = STEPS_PER_DECISION
 
     def add(self, batch):
         n = len(batch[1])
@@ -219,7 +236,7 @@ class Learner:
         self.next = int((self.next + n) % REPLAY)
         self.size = min(REPLAY, self.size + n)
         self.decisions += n
-        self.owed += n * STEPS_PER_DECISION
+        self.owed += n * self.per_decision
 
     def learn(self):
         """The steps owed for the decisions added. Returns (loss, mean value)."""
@@ -469,6 +486,8 @@ def train(args):
     scratch = run / "matches"
     scratch.mkdir(exist_ok=True)
     learner = Learner(args.seed)
+    if args.task == "drill":
+        learner.per_decision = DRILL_STEPS
     if (run / "state.npz").exists():
         learner.load(run)
         print(f"resuming at match {learner.matches}, {learner.decisions} decisions", flush=True)
