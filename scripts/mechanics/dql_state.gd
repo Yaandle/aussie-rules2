@@ -150,7 +150,7 @@ static func pass_score(holder: PlayerController, mate: PlayerController,
 	if d <= brain.handball_max or d > brain.kick_max:
 		return 0.0
 	var forwardness := to.x * attack_direction / d
-	if forwardness < Tuning.AI_DISPOSAL_MIN_FORWARD \
+	if forwardness < brain.min_forward \
 			and SpatialQuery.nearest_opponent_distance(holder) >= Tuning.AI_PRESSURE_RADIUS:
 		return 0.0
 	if SpatialQuery.lane_blocked(holder.global_position, mate.global_position,
@@ -160,8 +160,9 @@ static func pass_score(holder: PlayerController, mate: PlayerController,
 		/ (Tuning.AI_PRESSURE_RADIUS * 2.0), 0.0, 1.0)
 	var near := clampf(1.0 - (d - Tuning.AI_DISPOSAL_MIN)
 		/ (brain.kick_max - Tuning.AI_DISPOSAL_MIN), 0.0, 1.0)
-	return brain.disposal_w_forward * maxf(forwardness, 0.0) + brain.disposal_w_open * openness \
-		+ Tuning.AI_DISPOSAL_W_DIST * near
+	var lean := Tuning.COACH_ATTACK_FORWARD_WEIGHT * maxf(brain.formation_lean, 0.0)
+	return (brain.disposal_w_forward + lean) * maxf(forwardness, 0.0) \
+		+ (brain.disposal_w_open - lean) * openness + Tuning.AI_DISPOSAL_W_DIST * near
 
 
 ## Where `choice` sends him, given that today's AI would send him to `base`.

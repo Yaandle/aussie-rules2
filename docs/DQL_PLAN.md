@@ -131,11 +131,11 @@ marks, kicks found and cut off, ground per mark, territory and score.
 rule-based AI's own lead-runner count made no certain difference to a match
 (`COACH_MODE_AUDIT.md` section 4).
 
-**What E5 needs from the game first.** Today's three pregame tactics barely reach
-play: Ball Movement changed how wide a side played but nothing in the box score,
-Defensive Pressure only mattered at its low end (same section), Formation is not
-read at 18 a side (`full_game.gd` `_kickoff_slot`), and the first two are only
-set for the home side.
+**What E5 needs from the game.** At first the three pregame tactics barely reached
+play. Since `543ebf7` (2027-01-02, Coach mode) both sides carry a plan, Formation
+works at 18 a side, and `CoachGamePlan.PARAM_NAMES` is 13 numbers: E5's inputs.
+Whether each changes the box score is Coach mode's to show
+(`COACH_MODE_AUDIT.md`). Training matches still give neither side a plan.
 
 ## What was asked for
 
