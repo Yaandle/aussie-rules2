@@ -309,8 +309,12 @@ func _run(c: Dictionary) -> Dictionary:
 			if flicked >= 0:
 				out.into = float(f - flicked) / 60.0
 		# Stop a little after the first attempt (or at the end of the budget).
-		if attempt_frame >= 0 and f >= attempt_frame + TAIL_FRAMES:
+		# A contest (TackleContest) says held or broken when it ends, not on contact.
+		if attempt_frame >= 0 and f >= attempt_frame + TAIL_FRAMES \
+				and tackler.last_tackle.get("resolved", true):
 			break
+	if out.attempt.get("contest", false):
+		out.attempt = tackler.last_tackle.duplicate()
 	out.carrying = carrier.is_carrying()
 	out.ragdolled = carrier.is_ragdolled()
 	out.end_speed = carrier.speed()

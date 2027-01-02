@@ -87,6 +87,12 @@ About 110 minutes in the order below.
 - [ ] After a kick, handball, miss or hit-out the arms come back down beside the body with no swing out to the sides; elbows never bend backwards or twist in handballs, kicks, hit-outs and tackles; there is no hop as the player steps into a kick.
 - [ ] Get up, then walk (2027-01-02, `PlayerController.is_on_own_feet`, `Tuning` "MARK_STAND_WALK_*", "RESTART_*"): after a tackle and a free kick, nobody should slide to the mark while lying down or getting up; they stand, then walk onto it. The free kick now waits (up to 5 s extra) for a taker who is still down. Does any stoppage feel too long?
 
+- [ ] X wraps them up (2027-01-02, `TackleContest`, Tuning "TACKLE_CONTEST_*"; set `9THBUILD` or `10THBUILD`): pressing X reads as reaching out and hugging them, high round the chest, round the waist, or down at the thighs from full stretch. Do the arms look like they are round the player, not through them or short of them, from the front, side and behind?
+- [ ] Every tackle different: run at carriers from different angles, at a jog and a sprint, fresh and tired. Some should go straight to ground, some after a wrestle, some stumble a few steps with both still up (then the call), some slip free. Do you get all of those, and does it feel like your speed, angle and stamina decided it?
+- [ ] Broken free: a fresh, quick carrier meeting a tired, slow tackler at an angle from in front should burst out, and the tackler stumbles or goes down. Does a break look like arms sliding off, not a bounce or a teleport? Does it happen too often when you are the tackler?
+- [ ] Dragged low: caught at full stretch from behind, the tackler lays out, holds the thighs and is dragged; as the carrier you can still get a handball away with X (tap or hold). Does the laid-out tackler look like a dive, or like a stiff pose sliding along the grass?
+- [ ] Holding X after the arms go on adds a little strength and the left stick picks which way you spin them; as the carrier the left stick steers where your legs drive. Can you feel either, and should holding X matter more?
+- [ ] The call now comes when the tackle is over (up to about 2 s after contact), not on the hit. Does the wait feel right, or does the whistle seem late?
 
 ## Switching (about 12 min)
 

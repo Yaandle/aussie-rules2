@@ -167,10 +167,11 @@ func _case(r: Array) -> void:
 			_press(true)
 		if pressed_at >= 0 and f == pressed_at + 5:
 			_press(false)
-		if pressed_at >= 0 and f > pressed_at + 40:
+		# Long enough for a contest (TackleContest) to be fought out.
+		if pressed_at >= 0 and f > pressed_at + 160:
 			break
 		closest = minf(closest, (tackler.global_position - carrier.global_position).length())
-		if not tackler.last_tackle.is_empty():
+		if not tackler.last_tackle.is_empty() and tackler.last_tackle.get("resolved", true):
 			var t: Dictionary = tackler.last_tackle
 			outcome = "missed" if t.get("missed", false) else ("held" if t.get("held", false) else "broke")
 			break

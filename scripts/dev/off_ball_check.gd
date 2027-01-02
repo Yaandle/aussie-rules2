@@ -39,8 +39,9 @@ extends Node3D
 ## AIBrain.offball_flow, the off-ball movement of section 4), matchups (0/1:
 ## AIBrain.flow_matchups, man-on-man shadowing), gap / range / zpull / cpull / delay /
 ## hbfree / pressr (the flow's own numbers, AIBrain.flow_*), model (the player
-## model, CharacterProfile.model_id, e.g. 9thbuild), tag (a label
-## echoed in the line). One line out, `OFF_BALL ...`.
+## model, CharacterProfile.model_id, e.g. 9thbuild), contest (0/1:
+## Tuning.TACKLE_CONTEST_ENABLED), tag (a label echoed in the line). One line
+## out, `OFF_BALL ...`. It does not record the match for highlights.
 ##
 ##   Godot_console.exe --headless --path . res://scenes/dev/off_ball_check.tscn --fixed-fps 60 -- --seconds=300 --seed=1
 
@@ -95,6 +96,7 @@ func _ready() -> void:
 			"hbfree": AIBrain.flow_handball_free = float(kv[1])
 			"pressr": AIBrain.flow_pressure_radius = float(kv[1])
 			"tag": _tag = kv[1]
+			"contest": Tuning.TACKLE_CONTEST_ENABLED = kv[1] != "0"
 			# Which player model every player gets (CharacterProfile;
 			# not saved): the per-model switches only act on their own.
 			"model": CharacterProfile.model_id = kv[1]
@@ -102,6 +104,9 @@ func _ready() -> void:
 	for s: StringName in STATES:
 		_acc[s] = _blank()
 	HighlightPrefs.transient = true
+	# Loaded first, then off: a measurement must not write over the saved match.
+	HighlightPrefs.full_match()
+	HighlightPrefs._full_match = false
 	GameState.career_active = false
 	Settings.player_control_mode = Settings.PlayerControlMode.SINGLE_PLAYER
 	_game = (load(FULL_GAME) as PackedScene).instantiate()

@@ -382,6 +382,26 @@ var _jostle_applied := Vector3.ZERO
 ## every brain that doesn't charge).
 var _handball_hold := -1.0
 var _handball_power := -1.0
+## The tackle contest this body is in (see "The tackle contest"). The tackler
+## owns the TackleContest; both know their part and the other player.
+enum ContestRole { NONE, TACKLER, CARRIER }
+var _contest_role := ContestRole.NONE
+var _contest_other: PlayerController = null
+var _contest: TackleContest = null
+var _contest_info := {}
+var _contest_grip := &""
+var _contest_release := 0.0
+## Who this body still passes through after they slipped its arms, or it theirs.
+var _contest_ghost: PlayerController = null
+var _contest_ghost_timer := 0.0
+## The ball in the carrier's hands, which this tackler's capsule would otherwise
+## stop against a metre short of getting their arms round them.
+var _contest_ball: Ball = null
+var _contest_ball_timer := 0.0
+## The gap and the run a Lunge was pressed at: a dive from full stretch is not
+## the same tackle as a wrap at arm's length.
+var _lunge_press_gap := 1.0
+var _lunge_press_velocity := Vector3.ZERO
 
 ## Slide tackle's dive-in (see _update_slide_dive): while _slide_dive_timer
 ## is positive, _update_locomotion overrides normal input-driven movement
@@ -812,6 +832,18 @@ func _physics_process(delta: float) -> void:
 		_tackle_wrap.step(delta)
 		if _tackle_wrap.is_done():
 			_tackle_wrap = null
+	if _contest_ghost_timer > 0.0:
+		_contest_ghost_timer -= delta
+		if _contest_ghost_timer <= 0.0:
+			if is_instance_valid(_contest_ghost) and _contest_ghost != _ragdoll_partner:
+				remove_collision_exception_with(_contest_ghost)
+			_contest_ghost = null
+	if _contest_ball_timer > 0.0:
+		_contest_ball_timer -= delta
+		if _contest_ball_timer <= 0.0:
+			if is_instance_valid(_contest_ball):
+				remove_collision_exception_with(_contest_ball)
+			_contest_ball = null
 	if _ragdoll_partner != null and not is_ragdolled():
 		if is_instance_valid(_ragdoll_partner):
 			remove_collision_exception_with(_ragdoll_partner)
@@ -927,6 +959,15 @@ func _update_locomotion(delta: float) -> void:
 			velocity.x = follow.x
 			velocity.z = follow.z
 		return
+
+	# A tackle being fought out owns both bodies (see "The tackle contest").
+	match _contest_role:
+		ContestRole.TACKLER:
+			_step_contest(delta)
+			return
+		ContestRole.CARRIER:
+			_follow_contest()
+			return
 
 	# A fend's palm on his chest owns the body the same way: stopped, then walked back.
 	if _fend_held_age >= 0.0:
@@ -1490,6 +1531,18 @@ func charge_for_distance(distance: float) -> float:
 
 
 func _update_facing(delta: float) -> void:
+	# In a contest the tackler faces who they hold; the carrier is not turned
+	# round to face them.
+	if _contest_role == ContestRole.CARRIER:
+		return
+	if _contest_role == ContestRole.TACKLER and is_instance_valid(_contest_other):
+		var held := _contest_other.global_position - global_position
+		held.y = 0.0
+		if held.length_squared() > 0.01:
+			_facing_yaw = rotate_toward(_facing_yaw, atan2(-held.x, -held.z),
+				deg_to_rad(Tuning.FACING_TURN_RATE) * delta)
+			rotation.y = _facing_yaw
+		return
 	# A jostle faces the ball it is being fought over: the back to him when
 	# backed in, the chest into his back when behind.
 	if is_jostling() and not is_ragdolled() and _action == Tuning.Action.NONE:
@@ -2688,6 +2741,9 @@ func _try_tackle() -> void:
 			target.global_position, target.velocity, target.body_mass, 0.0,
 			-target.global_transform.basis.z)
 		impact = target.fend_impact(self, impact)
+		if _contest_applies(target):
+			_start_contest(target, impact, hit_velocity, true)
+			return
 		# A fended Slide (6Y) can't get its arms round: judged as a strip,
 		# on the Lunge's threshold (Tuning's "Fend-off").
 		# A spun one (the roll-off) the same: a body turning through it gives
@@ -2968,6 +3024,8 @@ func _try_lunge_tackle() -> void:
 		if fouled != null:
 			_commit_foul(fouled, &"lunge")
 		return
+	_lunge_press_gap = _flat_distance_to(target)
+	_lunge_press_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	if _flat_distance_to(target) <= Tuning.TACKLE_RADIUS:
 		_land_lunge(target)
 		return
@@ -3060,6 +3118,17 @@ func _step_lunge_dash() -> void:
 		last_tackle = {"slide": false, "held": false, "missed": true}
 		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
 		_lunge_whiff()
+	else:
+		_reach_for(target)
+
+
+## The arms coming out on the dash, so the press reads as reaching to hug them.
+func _reach_for(target: PlayerController) -> void:
+	if not _contest_applies(target):
+		return
+	var read := TackleContest.read_contact(_contest_params(target,
+		_tackle_velocity(target, Tuning.TACKLE_LUNGE_SPEED), _lunge_press_velocity, _lunge_press_gap, 1.0))
+	_animation.set_wrap(target, read.grip, false)
 
 
 ## A Lunge reaching its carrier: the gate, then hold or break, then the fall.
@@ -3086,6 +3155,10 @@ func _land_lunge(target: PlayerController) -> void:
 		target.global_position, target.velocity, target.body_mass,
 		Tuning.TACKLE_RAGDOLL_MIN_BALANCE_LOSS, -target.global_transform.basis.z)
 	impact = target.fend_impact(self, impact)
+	if _contest_applies(target):
+		_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+		_start_contest(target, impact, hit_velocity, false)
+		return
 	last_tackle = impact.merged({"slide": false, "held": _wrap_p_break(impact, target) < Tuning.TACKLE_LUNGE_BREAK_P})
 	if not last_tackle.held:
 		target._break_tackle(self, impact)
@@ -3152,17 +3225,22 @@ func _lunge_whiff() -> void:
 ## won the collision holds them up too (_lunge_connect's "stand"), and a
 ## held-up carrier given an `impact` absorbs the hit on the ragdoll on their
 ## feet (_stand_ragdoll) instead of playing TACKLE_HELD.
-func _get_tackled(by: PlayerController, is_slide: bool, impact := {}, ruling := true) -> void:
+func _get_tackled(by: PlayerController, is_slide: bool, impact := {}, ruling := true,
+		prior := -1, stay_up := false) -> void:
 	var ball := _carried_ball if ruling else null
 	# Captured before drop_ball() resets anything, though drop_ball() itself
 	# doesn't touch this timer — is_carrying() going false next frame is what
 	# actually zeroes it (see _physics_process) — read now regardless, so
 	# there's no dependency on exactly when that reset happens to land.
-	var holding_the_ball := _possession_held_seconds >= Tuning.PRIOR_OPPORTUNITY_GRACE
+	# A contest judged prior opportunity as the arms went on (`prior` 0 or 1).
+	var holding_the_ball := _possession_held_seconds >= Tuning.PRIOR_OPPORTUNITY_GRACE \
+		if prior < 0 else prior == 1
 	var scatter := _scatter_from(by, 0.0)
 	if ruling:
 		drop_ball()
-	if is_slide:
+	if stay_up:
+		_stun_timer = maxf(_stun_timer, Tuning.TACKLE_HELD_STUN_DURATION)
+	elif is_slide:
 		_stun_timer = maxf(_stun_timer, Tuning.TACKLE_HELD_STUN_DURATION)
 		_action = Tuning.Action.NONE
 		if impact.is_empty() or not _stand_ragdoll(by, impact):
@@ -3295,6 +3373,9 @@ func _begin_tackle_hold(partner: PlayerController, is_tackler: bool, impact := {
 ## still pulling toward an old partner would drag them straight back off
 ## the spot they were just placed on).
 func _end_tackle_hold() -> void:
+	if _contest_role != ContestRole.NONE:
+		_leave_contest()
+		return
 	if is_instance_valid(_tackle_hold_partner):
 		remove_collision_exception_with(_tackle_hold_partner)
 	if not _wrestle.is_empty():
@@ -3408,6 +3489,428 @@ func _update_tackle_hold(delta: float) -> void:
 	_tackle_hold_timer -= delta
 	if _tackle_hold_timer <= 0.0 or not is_instance_valid(_tackle_hold_partner):
 		_end_tackle_hold()
+
+
+# ── The tackle contest (Tuning's "The tackle contest") ────────────────
+# On a model in TACKLE_CONTEST_MODELS a connected tackle is not decided on the
+# tick of contact: the arms go on and TackleContest runs the fight. The tackler
+# owns it and steps it; the carrier only knows who has them. Both read as held
+# (_tackle_hold_timer, TACKLE_GRAB / TACKLE_HELD, set without playing either
+# clip) so everything that already keeps a held pair out of other things still
+# does, and neither is on their own feet as far as a restart is concerned.
+
+
+## Whether this tackle on `target` is a contest rather than the old one-tick
+## hold-or-break.
+func _contest_applies(target: PlayerController) -> bool:
+	if not Tuning.TACKLE_CONTEST_ENABLED or _animation == null or target._animation == null:
+		return false
+	if not Tuning.TACKLE_CONTEST_MODELS.has(_animation.model_key()) \
+			or not Tuning.TACKLE_CONTEST_MODELS.has(target._animation.model_key()):
+		return false
+	return not is_ragdolled() and not target.is_ragdolled() \
+		and PlayerRagdoll.supported(get_node_or_null(^"Rig") as HumanoidRig) \
+		and PlayerRagdoll.supported(target.get_node_or_null(^"Rig") as HumanoidRig)
+
+
+## What TackleContest reads at contact, for this tackler on `target`.
+func _contest_params(target: PlayerController, hit_velocity: Vector3, run_velocity: Vector3,
+		gap: float, fend: float) -> Dictionary:
+	return {
+		"tackler_position": global_position,
+		"tackler_velocity": hit_velocity,
+		"tackler_run_velocity": run_velocity,
+		"tackler_mass": body_mass,
+		"tackler_stamina": stamina,
+		"carrier_position": target.global_position,
+		"carrier_velocity": Vector3(target.velocity.x, 0.0, target.velocity.z),
+		"carrier_facing": -target.global_transform.basis.z,
+		"carrier_mass": target.body_mass,
+		"carrier_stamina": target.stamina,
+		"carrier_speed_scale": target.speed_scale,
+		"carrier_agility": target.agility_scale,
+		"gap": gap,
+		"assist": _wrap_assist(target),
+		"fend": fend,
+	}
+
+
+## The arms go on. `impact` is the contact's own numbers (fend and spin marked
+## on it), `hit_velocity` what it hit with, `slide` B's tackle (the AI's) rather
+## than X's.
+func _start_contest(target: PlayerController, impact: Dictionary, hit_velocity: Vector3,
+		slide: bool) -> void:
+	last_tackle = impact.merged({"slide": slide, "contest": true, "resolved": false})
+	_lunge_dash_timer = 0.0
+	_slide_dive_timer = 0.0
+	if target._contest_role == ContestRole.CARRIER:
+		_pile_in(target, impact)
+		return
+	var gap := _flat_distance_to(target) if slide else _lunge_press_gap
+	var run_velocity := Vector3(velocity.x, 0.0, velocity.z) if slide else _lunge_press_velocity
+	var fend := 1.0
+	if impact.get("fended", false):
+		fend *= Tuning.TACKLE_CONTEST_FEND_GRIP
+	if impact.get("spun", false):
+		fend *= Tuning.TACKLE_CONTEST_SPIN_GRIP
+	var contest := TackleContest.new(_contest_params(target, hit_velocity, run_velocity, gap, fend))
+	# Holding the ball is judged on what they had when the arms went on, however
+	# long the fight then runs (RULES_REFERENCE.md §4).
+	_contest_info = {"slide": slide, "impact": impact,
+		"holding_the_ball": target._possession_held_seconds >= Tuning.PRIOR_OPPORTUNITY_GRACE}
+
+	_contest = contest
+	_contest_role = ContestRole.TACKLER
+	_contest_other = target
+	target._contest_role = ContestRole.CARRIER
+	target._contest_other = self
+	for pair: Array in [[self, target], [target, self]]:
+		var p: PlayerController = pair[0]
+		var other: PlayerController = pair[1]
+		p._drop_jostle()
+		p._knockback = Vector3.ZERO
+		p._tackle_hold_timer = Tuning.TACKLE_CONTEST_HOLD_TIME + 2.0   # ended by the contest
+		p._tackle_hold_partner = other
+		p._tackle_hold_is_tackler = p == self
+		p._wrestle = {}
+		p.add_collision_exception_with(other)
+	_contest_ball_timer = 0.0
+	if is_instance_valid(_contest_ball):
+		remove_collision_exception_with(_contest_ball)
+	_contest_ball = target.carried_ball()
+	if is_instance_valid(_contest_ball):
+		add_collision_exception_with(_contest_ball)
+	_action = Tuning.Action.TACKLE_GRAB
+	_action_elapsed = 0.0
+	_action_fired = true
+	# Arms pinned: whatever they were winding up is lost. Arms free (a grip at
+	# the thighs): a kick or handball already going still goes.
+	target._end_fend_hold()
+	target._fend_timer = 0.0
+	var winding := target._action == Tuning.Action.KICK or target._action == Tuning.Action.HANDBALL
+	if not (contest.grip == &"low" and Tuning.TACKLE_CONTEST_LOW_GRIP_FREE_ARMS and winding):
+		target._charging = false
+		target._handball_hold = -1.0
+		target._cancel_goal_set_shot()
+		target._action = Tuning.Action.TACKLE_HELD
+		target._action_elapsed = 0.0
+		target._action_fired = true
+
+	var line: Vector3 = impact.direction
+	target.take_knock(line * maxf(float(impact.closing_speed), 0.0) * 0.5,
+		minf(float(impact.b), Tuning.TACKLE_CONTEST_CONTACT_B), false, Vector3.INF, -line, self, false)
+	body_hit.emit(&"contact", float(impact.b) * 0.5)
+	_pose_contest(target)
+
+
+## One tick of the fight, on the tackler (from _update_locomotion).
+func _step_contest(delta: float) -> void:
+	var other := _contest_other
+	if not is_instance_valid(other) or other._contest_other != self or is_ragdolled() \
+			or other.is_ragdolled() or _flat_distance_to(other) > Tuning.TACKLE_CONTEST_LOST_RANGE:
+		_leave_contest()
+		return
+	if _contest == null:
+		# Held up and the whistle gone: they stand there wrapped a moment.
+		_contest_release -= delta
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_speed = 0.0
+		_pose_contest(other)
+		if _contest_release <= 0.0:
+			_leave_contest()
+		return
+	if GameState.phase in [GameState.Phase.STOPPAGE, GameState.Phase.SCORE,
+			GameState.Phase.FINISHED, GameState.Phase.CENTRE_BOUNCE]:
+		# Play stopped for something else: nothing here to rule on.
+		_leave_contest()
+		return
+	var effort := 1.0
+	var spin := 0
+	if _brain.tackle_held():
+		effort = Tuning.TACKLE_CONTEST_HOLD_X_EFFORT
+	if _brain is HumanBrain:
+		var across := _brain.wish_direction(self).dot(
+			_contest.run_direction.rotated(Vector3.UP, -PI * 0.5))
+		if absf(across) > Tuning.TACKLE_CONTEST_SPIN_STICK:
+			spin = 1 if across > 0.0 else -1
+	var drive := other._brain.wish_direction(other) if other._brain is HumanBrain else Vector3.ZERO
+	if not other.is_carrying():
+		_contest.released = true
+	_contest.step(delta, effort, spin, drive)
+	var step_taken := _contest.take_step_event()
+	if not step_taken.is_empty() and other._animation != null:
+		other._animation.catch_step(step_taken.direction, step_taken.length, step_taken.duration)
+	if not _contest.is_running():
+		_resolve_contest(other)
+		return
+	# Drawn in to where the grip holds them, and carried along with the pair.
+	var at := other.global_position \
+		+ _contest.bearing * float(Tuning.TACKLE_CONTEST_HOLD_DIST[_contest.grip]) \
+		+ _contest.bearing.cross(Vector3.UP) * _contest.side * Tuning.TACKLE_CONTEST_HEAD_SIDE
+	var gap := at - global_position
+	gap.y = 0.0
+	var go := _contest.pair_velocity \
+		+ (gap / Tuning.TACKLE_CONTEST_SNAP_TIME).limit_length(Tuning.TACKLE_CONTEST_SNAP_SPEED)
+	velocity.x = go.x
+	velocity.z = go.z
+	_speed = _contest.pair_velocity.length()
+	var toward := other.global_position - global_position
+	toward.y = 0.0
+	if toward.length_squared() > 0.000001:
+		_heading = toward.normalized()
+	_pose_contest(other)
+
+
+## The carrier's tick: carried along with the pair, still facing and running
+## their own way.
+func _follow_contest() -> void:
+	var tackler := _contest_other
+	if not is_instance_valid(tackler) or tackler._contest_other != self:
+		_leave_contest()
+		return
+	var go := tackler._contest.pair_velocity if tackler._contest != null else Vector3.ZERO
+	velocity.x = go.x
+	velocity.z = go.z
+	_speed = go.length()
+	# A handball got away while held: they are still in the arms.
+	if _action == Tuning.Action.NONE:
+		_action = Tuning.Action.TACKLE_HELD
+		_action_elapsed = 0.0
+		_action_fired = true
+
+
+## The two poses off the fight as it stands: the carrier's trunk where the
+## model's balance has it, the tackler's arms round them and body low.
+func _pose_contest(other: PlayerController) -> void:
+	var grip := _contest.grip if _contest != null else _contest_grip
+	_contest_grip = grip
+	if other._animation != null:
+		if _contest != null:
+			other._animation.set_press(_contest.lean, minf(_contest.lean_degrees()
+				* Tuning.TACKLE_CONTEST_LEAN_SHOW, Tuning.TACKLE_CONTEST_LEAN_MAX_DEG))
+		else:
+			other._animation.set_press(Vector3.ZERO, 0.0)
+	if _animation != null:
+		var drag := grip == &"low" and Tuning.TACKLE_CONTEST_LOW_DRAG
+		_animation.set_press(other.global_position - global_position,
+			0.0 if drag else float(Tuning.TACKLE_CONTEST_TACKLER_LEAN_DEG[grip]))
+		_animation.set_wrap(other, grip, drag, _contest.side if _contest != null else 0.0)
+
+
+func _resolve_contest(other: PlayerController) -> void:
+	var contest := _contest
+	var info := _contest_info
+	stamina = maxf(0.0, stamina - contest.tackler_stamina_cost)
+	other.stamina = maxf(0.0, other.stamina - contest.carrier_stamina_cost)
+	# Nothing to rule on once the ball has gone.
+	var ruling := not contest.released and other.is_carrying()
+	last_tackle.merge({"resolved": true, "held": contest.result != &"broke",
+		"outcome": contest.result, "ending": contest.ending(), "released": contest.released,
+		"zone": contest.zone, "grip": contest.grip, "technique": contest.technique,
+		"time": contest.time, "steps": contest.steps, "travel": contest.travel,
+		"fate": contest.tackler_fate, "fall_bearing": contest.fall_bearing_deg(),
+		"signature": contest.signature()}, true)
+	_lunge_tap_cooldown = Tuning.TACKLE_LUNGE_TAP_COOLDOWN
+	match contest.result:
+		&"down":
+			_contest_down(other, contest, info, ruling)
+		&"held_up":
+			_contest_held(other, info, ruling)
+		_:
+			_contest_broke(other, contest, info)
+
+
+## Their balance or knees gave: both go to ground from the pose they were in,
+## the way the trunk was going, the tackler's arms still round them.
+func _contest_down(other: PlayerController, contest: TackleContest, info: Dictionary,
+		ruling: bool) -> void:
+	var line := other.global_position - global_position
+	line.y = 0.0
+	line = line.normalized() if line.length_squared() > 0.000001 else -contest.bearing
+	var roll := contest.run_direction.rotated(Vector3.UP, -PI * 0.5) * contest.roll_side
+	var knees := contest.down_reason == &"knees"
+	var over := (contest.tip_direction + roll * Tuning.TACKLE_CONTEST_ROLL_SHARE).normalized()
+	var push := (over + Vector3.DOWN * Tuning.TACKLE_RAGDOLL_DRAG_DOWN * (3.0 if knees else 1.0)) \
+		.normalized() * other.body_mass * Tuning.TACKLE_CONTEST_FALL_PUSH
+	# Legs caught, the trunk carries on over them.
+	if contest.grip == &"low":
+		push *= Tuning.TACKLE_CONTEST_LOW_FALL_PUSH
+	var carry := contest.carrier_exit_velocity
+	var grip := contest.grip
+	var side := contest.side
+	var slide: bool = info.slide
+	_leave_contest()
+	velocity.x = carry.x
+	velocity.z = carry.z
+	other.velocity.x = carry.x
+	other.velocity.z = carry.z
+	other._get_tackled(self, false, {
+		# _get_tackled's ragdoll strength is 1 - b.
+		"b": 1.0 - (Tuning.TACKLE_CONTEST_KNEES_STRENGTH if knees
+			else Tuning.TACKLE_CONTEST_FALL_STRENGTH),
+		"impulse": push,
+		"bone": &"Hips" if knees else &"Chest",
+		"contact_offset": -line * Tuning.TACKLE_RAGDOLL_CONTACT_SIDE_OFFSET,
+		"body_share": Tuning.TACKLE_RAGDOLL_BODY_SHARE,
+		"start_velocity": carry,
+	}, ruling, 1 if info.holding_the_ball else 0)
+	if not other.is_ragdolled() or not _begin_ragdoll({
+			"strength": Tuning.TACKLE_WRAP_TACKLER_MAX_STRENGTH,
+			"impulse": (line + Vector3.DOWN * Tuning.TACKLE_RAGDOLL_DRAG_DOWN).normalized()
+				* body_mass * Tuning.TACKLE_CONTEST_RIDE_PUSH,
+			"bone": &"Chest",
+			"contact_offset": Vector3.ZERO,
+			"body_share": 0.0,
+			"partner": other,
+			"velocity": carry,
+			"mass_kg": body_mass,
+		}):
+		_begin(Tuning.Action.TACKLE_TAKEDOWN)
+	else:
+		_tackle_wrap = TackleWrap.new(_ragdoll, other.ragdoll_controller(), grip)
+		# The body is built a couple of ticks before physics takes it, from
+		# whatever pose it is in then: keep the wrap on, or a dragged tackler
+		# stands up first and falls from there.
+		_animation.set_wrap(other, grip,
+			grip == &"low" and Tuning.TACKLE_CONTEST_LOW_DRAG, side, true)
+	if ruling:
+		tackle_committed.emit(slide)
+
+
+## Both still up when the umpire has seen enough: the call, and they stay
+## wrapped on their feet a moment.
+func _contest_held(other: PlayerController, info: Dictionary, ruling: bool) -> void:
+	if not ruling:
+		_leave_contest()
+		return
+	_contest = null
+	_contest_release = Tuning.TACKLE_CONTEST_HELD_RELEASE
+	_stun_timer = maxf(_stun_timer, Tuning.TACKLE_CONTEST_HELD_RELEASE)
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_speed = 0.0
+	other._get_tackled(self, true, {}, true, 1 if info.holding_the_ball else 0, true)
+	tackle_committed.emit(info.slide)
+
+
+## The arms lost them: they slip out and carry on with what the fight left of
+## their run, and the tackler is left however badly the two paces say.
+func _contest_broke(other: PlayerController, contest: TackleContest, info: Dictionary) -> void:
+	var impact: Dictionary = info.impact
+	var slide: bool = info.slide
+	var out := contest.carrier_exit_velocity
+	var left := contest.tackler_exit_velocity
+	var bearing := contest.bearing
+	var fate := contest.tackler_fate
+	_leave_contest(true)
+	# Their own heading is kept where the run they are left with still goes
+	# that way; walked backwards by a drive, they go with it.
+	other.velocity.x = out.x
+	other.velocity.z = out.z
+	var along := out.dot(other._heading)
+	if along > 0.0:
+		other._speed = out.length()
+		other._heading = out.normalized()
+	else:
+		other._speed = 0.0
+	other.take_knock(bearing * Tuning.TACKLE_CONTEST_BREAK_TUG, Tuning.TACKLE_CONTEST_BREAK_TONE,
+		false, Vector3.INF, bearing, self, false)
+
+	velocity.x = left.x
+	velocity.z = left.z
+	_speed = left.length()
+	var way := left.normalized() if left.length() > Tuning.PIVOT_SPEED_THRESHOLD else -bearing
+	var commit := 0.0
+	if slide:
+		commit = Tuning.TACKLE_SLIDE_MISS_STUN_DURATION
+	elif _lunge_commits():
+		commit = Tuning.TACKLE_LUNGE_BROKEN_STUN
+	var stun := Tuning.TACKLE_CONTEST_RECOIL_STUN
+	if fate == &"stumble" and _standing_stumble(way, left):
+		stun = Tuning.TACKLE_CONTEST_STUMBLE_STUN
+	elif fate == &"fall" and _begin_ragdoll({
+			"strength": Tuning.TACKLE_CONTEST_FALL_STRENGTH,
+			"impulse": (way + Vector3.DOWN * 0.6).normalized() * body_mass
+				* Tuning.TACKLE_CONTEST_FALL_PUSH,
+			"bone": &"Chest",
+			"contact_offset": Vector3.ZERO,
+			"body_share": 0.3,
+			"velocity": left,
+			"mass_kg": body_mass,
+		}):
+		stun = Tuning.TACKLE_CONTEST_FALL_STUN
+	else:
+		_fended_off(impact)
+	_stun_timer = maxf(_stun_timer, maxf(stun, commit))
+	_stun_brake = Tuning.COMMITTED_STUN_BRAKE
+
+
+## A second tackler on a carrier who is already wrapped: their momentum goes
+## into the fight that is on, and they are not free for a moment.
+func _pile_in(target: PlayerController, impact: Dictionary) -> void:
+	var tackler := target._contest_other
+	if is_instance_valid(tackler) and tackler._contest != null:
+		tackler._contest.add_hit(Vector3(velocity.x, 0.0, velocity.z)
+			* Tuning.TACKLE_CONTEST_PILE_IN_SHARE)
+	last_tackle.merge({"resolved": true, "held": true, "outcome": &"pile_in"}, true)
+	var line: Vector3 = impact.direction
+	take_knock(-line, 0.3, false, Vector3.INF, line, target, false)
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_speed = 0.0
+	_stun_timer = maxf(_stun_timer, Tuning.TACKLE_CONTEST_PILE_IN_STUN)
+
+
+## Out of the contest, both of them: whoever ends it, and however (an ending, a
+## reset, a knock from somebody else). `part` leaves them passing through each
+## other for a moment, so a carrier slipping the arms is not thrown off by two
+## capsules that were inside each other.
+func _leave_contest(part := false) -> void:
+	if _contest_role == ContestRole.NONE:
+		return
+	var other := _contest_other
+	_contest_role = ContestRole.NONE
+	_contest_other = null
+	_contest = null
+	_contest_release = 0.0
+	_contest_info = {}
+	# Given back a moment later, once the bodies and the ball are apart.
+	if is_instance_valid(_contest_ball):
+		_contest_ball_timer = Tuning.TACKLE_CONTEST_PART_TIME
+	_tackle_hold_timer = 0.0
+	_tackle_hold_partner = null
+	_tackle_hold_is_tackler = false
+	_tackle_hold_velocity = Vector3.ZERO
+	if _action == Tuning.Action.TACKLE_GRAB or _action == Tuning.Action.TACKLE_HELD:
+		_action = Tuning.Action.NONE
+		_action_elapsed = 0.0
+	if _animation != null:
+		_animation.set_press(Vector3.ZERO, 0.0)
+		_animation.clear_wrap()
+	if not is_instance_valid(other):
+		return
+	if part:
+		_contest_ghost = other
+		_contest_ghost_timer = Tuning.TACKLE_CONTEST_PART_TIME
+	else:
+		remove_collision_exception_with(other)
+	if other._contest_other == self:
+		other._leave_contest(part)
+
+
+## Whether this carrier is held low enough to get a handball away.
+func _contest_free_arms() -> bool:
+	return _contest_role == ContestRole.CARRIER and is_instance_valid(_contest_other) \
+		and _contest_other._contest != null and _contest_other._contest.can_dispose()
+
+
+## A hold of any kind ends a jostle.
+func _drop_jostle() -> void:
+	_jostle_spot = Jostle.Spot.NONE
+	_jostle_partner = null
+	_jostled_timer = 0.0
+	_jostle_walk = Vector3.ZERO
 
 
 ## Shared "play the fall/recover clip" beat behind every hard knockdown in
@@ -6288,6 +6791,9 @@ func _live_ball() -> Ball:
 ## set shot in. _update_charge does nothing through it, so a scripted kicker
 ## (AIBrain) must not count its hold down through it either.
 func is_disposal_held_up() -> bool:
+	# Held at the thighs, the arms are free: a handball can still go.
+	if _action == Tuning.Action.TACKLE_HELD and _stun_timer <= 0.0 and _contest_free_arms():
+		return false
 	return _action != Tuning.Action.NONE or _stun_timer > 0.0 \
 		or _mark_retreat_remaining > 0.0 or _set_shot_run_up_remaining > 0.0
 
@@ -6301,6 +6807,16 @@ func _update_charge(delta: float) -> void:
 	if is_disposal_held_up():
 		_handball_hold = -1.0
 		_kick_trajectory.update_preview(false, Vector3.ZERO, Vector3.ZERO)
+		return
+
+	# In a contest with the arms free, the handball and nothing else.
+	if _contest_role == ContestRole.CARRIER:
+		_charging = false
+		_kick_trajectory.update_preview(false, Vector3.ZERO, Vector3.ZERO)
+		if _handball_hold < 0.0 and _brain.wants_handball() and is_carrying():
+			_handball_hold = 0.0
+		if _handball_hold >= 0.0:
+			_step_handball_charge(delta)
 		return
 
 	# Set shot for goal: a tap of goal_set_shot, not a hold, so it needs its
@@ -6407,6 +6923,8 @@ func _step_handball_charge(delta: float) -> void:
 		return
 	_handball_power = handball_charge() if charges else -1.0
 	_handball_hold = -1.0
+	if _contest_role == ContestRole.CARRIER and _action == Tuning.Action.TACKLE_HELD:
+		_action = Tuning.Action.NONE
 	_begin(Tuning.Action.HANDBALL)
 
 
@@ -6805,6 +7323,10 @@ func _begin(action: Tuning.Action) -> void:
 func _update_action(delta: float) -> void:
 	if _action == Tuning.Action.NONE:
 		return
+	# A contest's TACKLE_GRAB / TACKLE_HELD lasts as long as the fight does.
+	if _contest_role != ContestRole.NONE and (_action == Tuning.Action.TACKLE_GRAB
+			or _action == Tuning.Action.TACKLE_HELD):
+		return
 	_action_elapsed += delta
 
 	var contact := Tuning.action_contact_time(_action)
@@ -7014,7 +7536,7 @@ func _dispose() -> void:
 ## only changes how a tackle landing in that window resolves (fend_impact);
 ## the arm itself is PlayerAnimation's (set_fend_target).
 func _update_fend() -> void:
-	if not is_carrying() or _stun_timer > 0.0 or is_ragdolled():
+	if not is_carrying() or _stun_timer > 0.0 or is_ragdolled() or _contest_role != ContestRole.NONE:
 		_fend_timer = 0.0
 		_end_fend_hold()
 		return

@@ -1317,11 +1317,14 @@ func _process(delta: float) -> void:
 	_apply_idle_life(delta)
 	_apply_stance_pose(delta)
 	_apply_jostle_pose(delta)
+	_apply_wrap_body(delta)
 	_plant_feet(controller, delta)
+	_apply_catch_step(delta)
 	_apply_brake_pose()
 	_apply_juke_step(controller, delta)
 	_apply_gather_scoop(controller, delta)
 	_apply_arm_guard(controller, delta)
+	_apply_wrap_arms()
 	_clamp_feet_to_ground()
 	_apply_catch_reach(controller, delta)
 	_apply_limb_clearance(controller, delta)
@@ -2277,6 +2280,212 @@ func _aim_arm(skeleton: Skeleton3D, side: String, upper_aim: Vector3, lower_aim:
 		_turn_bone(skeleton, chain[link], Quaternion.IDENTITY.slerp(Quaternion(now.normalized(), aims[link]), weight))
 
 
+## ── The tackle contest's pose (Tuning's "The tackle contest") ─────────
+## While PlayerController has this body in a contest (or reaching into one on a
+## Lunge's dash): the tackler's knees bent and trunk into the carrier, both
+## arms round them at the height of the grip, or laid out and dragged by a grip
+## at the thighs; the carrier's catch steps. The trunk leans of both are
+## set_press, from the controller. Post-mix, off in a ragdoll or an action clip,
+## and only on bones every locomotion clip writes (no stacking).
+var _wrap := 0.0
+var _wrap_time := 0.0
+var _wrap_other: Node3D = null
+var _wrap_grip := &""
+var _wrap_drag := 0.0
+var _wrap_drag_on := false
+var _wrap_side := 0.0
+## Physics takes the body in a tick or two: the arms come inside its limits.
+var _wrap_to_physics := false
+var _catch_step := {}
+
+
+## Call every physics tick while the arms should be going round `other`; it
+## lapses on its own. `grip` is TackleContest's (&"high", &"waist", &"low"),
+## `drag` lays this body out behind them, `side` (-1, 0, 1) tips the head away.
+func set_wrap(other: Node3D, grip: StringName, drag := false, side := 0.0,
+		to_physics := false) -> void:
+	_wrap_side = side
+	_wrap_to_physics = to_physics
+	_wrap_other = other
+	_wrap_grip = grip
+	_wrap_drag_on = drag
+	_wrap_time = 0.1
+
+
+func clear_wrap() -> void:
+	_wrap_time = 0.0
+	_catch_step = {}
+
+
+## The wrap's weight and the drag's, 0-1 (for checks).
+func wrap_amount() -> float:
+	return _wrap
+
+
+func drag_amount() -> float:
+	return _wrap_drag
+
+
+## A carrier's catch step, as TackleContest takes it: `direction` (world) and
+## `length` (m) from where the foot is, over `duration` seconds.
+func catch_step(direction: Vector3, length: float, duration: float) -> void:
+	_catch_step = {"direction": direction, "length": length, "duration": maxf(duration, 0.05), "t": 0.0}
+
+
+func _apply_wrap_body(delta: float) -> void:
+	var live := not ragdoll_active and current_state() == LOCOMOTION_STATE
+	_wrap_time = maxf(0.0, _wrap_time - delta)
+	var on := _wrap_time > 0.0 and is_instance_valid(_wrap_other)
+	var ease := 1.0 - exp(-Tuning.TACKLE_CONTEST_WRAP_RATE * delta)
+	_wrap = lerpf(_wrap, 1.0 if on else 0.0, ease) if live else 0.0
+	_wrap_drag = lerpf(_wrap_drag, 1.0 if on and _wrap_drag_on else 0.0, ease) if live else 0.0
+	if _wrap < 0.01 or _rig == null:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or body == null:
+		return
+	_fill_stance_bones()
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	var right := (to_skeleton * body.global_basis.x).normalized()
+	var up := (to_skeleton * body.global_basis.y).normalized()
+	var crouch := float(Tuning.TACKLE_CONTEST_CROUCH_DEG.get(_wrap_grip, 0.0))
+	_sink_hips(skeleton, up, right, crouch * _wrap * (1.0 - _wrap_drag))
+	var head := skeleton.find_bone(&"head")
+	if head < 0:
+		head = skeleton.find_bone(&"Head")
+	if head >= 0 and _wrap_side != 0.0:
+		var forward := (to_skeleton * -body.global_basis.z).normalized()
+		_turn_bone(skeleton, head,
+			Quaternion(forward, deg_to_rad(Tuning.TACKLE_CONTEST_HEAD_TILT_DEG * _wrap_side * _wrap)))
+	var hips := int(_stance_bones[&"Hips"])
+	if _wrap_drag < 0.01 or hips < 0:
+		return
+	if _hips_position_animated < 0:
+		_hips_position_animated = 1 if _position_animated(&"Hips") else 0
+	if _hips_position_animated != 1:
+		return
+	# Laid out: the whole body tips forward at the hips, which come down, so
+	# the legs trail behind it; the head is lifted back to look.
+	var pitch := deg_to_rad(Tuning.TACKLE_CONTEST_DRAG_PITCH_DEG * _wrap_drag)
+	_turn_bone(skeleton, hips, Quaternion(right, -pitch))
+	var scale := maxf(skeleton.global_basis.get_scale().y, 0.001)
+	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips)
+		- up * Tuning.TACKLE_CONTEST_DRAG_HIPS_DROP * _wrap_drag / scale)
+	if head >= 0:
+		_turn_bone(skeleton, head, Quaternion(right, pitch * 0.55))
+
+
+## Both wrists round the far side of the carrier, at the chest, the waist or
+## the thighs, read off their bones.
+func _apply_wrap_arms() -> void:
+	if _wrap < 0.01 or _rig == null or ragdoll_active or not is_instance_valid(_wrap_other):
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var other_rig := _wrap_other.get_node_or_null(^"Rig/Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or other_rig == null or body == null:
+		return
+	var bones: Array[StringName] = [&"Chest"]
+	if _wrap_grip == &"waist":
+		bones = [&"Spine"]
+	elif _wrap_grip == &"low":
+		bones = [&"LeftUpperLeg", &"LeftLowerLeg", &"RightUpperLeg", &"RightLowerLeg"]
+	var centre := Vector3.ZERO
+	for bone_name: StringName in bones:
+		var idx := other_rig.find_bone(bone_name)
+		if idx < 0:
+			return
+		centre += other_rig.global_transform * other_rig.get_bone_global_pose(idx).origin
+	centre /= float(bones.size())
+	var toward := centre - body.global_position
+	toward.y = 0.0
+	if toward.length_squared() < 1e-4:
+		return
+	toward = toward.normalized()
+	var across := toward.cross(Vector3.UP).normalized()
+	var to_skeleton := skeleton.global_transform.affine_inverse()
+	var to_basis := skeleton.global_basis.orthonormalized().inverse()
+	_fill_stance_bones()
+	for side: Array in [["Left", -1.0], ["Right", 1.0]]:
+		var upper := int(_stance_bones[StringName(String(side[0]) + "UpperArm")])
+		var lower := int(_stance_bones[StringName(String(side[0]) + "LowerArm")])
+		var hand := int(_stance_bones[StringName(String(side[0]) + "Hand")])
+		if upper < 0 or lower < 0 or hand < 0:
+			continue
+		var s := float(side[1])
+		var at := centre + toward * Tuning.TACKLE_CONTEST_WRAP_BEHIND \
+			+ across * s * Tuning.TACKLE_CONTEST_WRAP_HAND_SPREAD
+		var pole := to_basis * (across * s * 0.4 + Vector3.DOWN)
+		ArmIK.solve(skeleton, upper, lower, hand, to_skeleton * at, pole.normalized(), _wrap)
+		# Dragged, the arms reach past the head for the thighs, beyond the
+		# ragdoll's shoulder; that is only brought in as physics takes them.
+		if _wrap_drag < 0.5 or _wrap_to_physics:
+			_keep_arm_in_limit(skeleton, upper, lower)
+
+
+## Swings an upper arm back to inside the ragdoll's shoulder limit (against
+## the chest). An arm posed past it is flung out sideways on the tick physics
+## takes the body, which is what a hug going to ground did.
+func _keep_arm_in_limit(skeleton: Skeleton3D, upper: int, lower: int) -> void:
+	var chest := skeleton.find_bone(&"Chest")
+	if chest < 0:
+		return
+	var turned := skeleton.get_bone_global_pose(chest).basis.get_rotation_quaternion() \
+		* skeleton.get_bone_global_rest(chest).basis.get_rotation_quaternion().inverse()
+	var rest := (turned * (skeleton.get_bone_global_rest(lower).origin
+		- skeleton.get_bone_global_rest(upper).origin)).normalized()
+	var now := (skeleton.get_bone_global_pose(lower).origin
+		- skeleton.get_bone_global_pose(upper).origin).normalized()
+	var excess := now.angle_to(rest) - deg_to_rad(Tuning.TACKLE_CONTEST_ARM_MAX_DEG)
+	var axis := now.cross(rest)
+	if excess <= 0.0 or axis.length_squared() < 1e-6:
+		return
+	ArmIK.set_global_rotation(skeleton, upper, Quaternion(axis.normalized(), excess)
+		* skeleton.get_bone_global_pose(upper).basis.get_rotation_quaternion())
+
+
+## The catch step's foot: from where it was, `length` along `direction`, up and
+## down, then handed back to the gait.
+func _apply_catch_step(delta: float) -> void:
+	if _catch_step.is_empty():
+		return
+	if ragdoll_active or _rig == null or current_state() != LOCOMOTION_STATE:
+		_catch_step = {}
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or body == null:
+		return
+	_catch_step.t = float(_catch_step.t) + delta
+	var k := float(_catch_step.t) / float(_catch_step.duration)
+	if k > 1.6:
+		_catch_step = {}
+		return
+	var direction: Vector3 = _catch_step.direction
+	var ankles: Array[Vector3] = []
+	for foot: StringName in [&"LeftFoot", &"RightFoot"]:
+		var idx := skeleton.find_bone(foot)
+		if idx < 0:
+			_catch_step = {}
+			return
+		ankles.append(skeleton.global_transform * skeleton.get_bone_global_pose(idx).origin)
+	if not _catch_step.has("leg"):
+		# The foot left behind is the one that comes through.
+		var leg := 0 if ankles[0].dot(direction) <= ankles[1].dot(direction) else 1
+		_catch_step.leg = leg
+		_catch_step.from = ankles[leg] - body.global_position
+	var leg_index: int = _catch_step.leg
+	var s := smoothstep(0.0, 1.0, clampf(k, 0.0, 1.0))
+	var at: Vector3 = body.global_position + (_catch_step.from as Vector3) \
+		+ direction * float(_catch_step.length) * s \
+		+ Vector3.UP * sin(PI * clampf(k, 0.0, 1.0)) * Tuning.TACKLE_CONTEST_STEP_LIFT
+	var weight := 1.0 if k <= 1.0 else 1.0 - (k - 1.0) / 0.6
+	if _planter == null:
+		_planter = FootPlanter.new()
+	_planter.place_ankle(skeleton, leg_index, ankles[leg_index].lerp(at, weight))
+
+
 ## A palm laid on `at` (world) facing `into` (world), fingers up, the arm solved
 ## to it (ArmIK) and blended in by `weight`.
 func _palm_on(skeleton: Skeleton3D, body: Node3D, side: String, at: Vector3, into: Vector3, weight: float) -> void:
@@ -2555,7 +2764,7 @@ func limb_motion() -> Dictionary:
 func _plant_feet(controller: PlayerController, delta: float) -> void:
 	var live := plant_feet and Tuning.FOOT_PLANT_ENABLED and controller != null and _rig != null \
 		and not ragdoll_active and not _lod_manual and current_state() == LOCOMOTION_STATE \
-		and not controller.is_ragdolled() and not _spin_yaw_set \
+		and not controller.is_ragdolled() and not _spin_yaw_set and _wrap_drag < 0.5 \
 		and (_side_gaits or (not _blend.y < -absf(_blend.x) and not controller.is_backpedaling() and not _going_back(controller))) \
 		and Tuning.FOOT_PLANT_MODELS.has(_model_key())
 	if not live:

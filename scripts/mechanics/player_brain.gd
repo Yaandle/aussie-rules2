@@ -84,6 +84,12 @@ func tackle_button_bumps() -> bool:
 	return false
 
 
+## Held: the tackle button is still down, for a little more effort once the
+## arms are on (Tuning's "The tackle contest"). AI never holds it.
+func tackle_held() -> bool:
+	return false
+
+
 ## Edge-triggered: true for the one frame a Lunge tackle should be attempted
 ## (Q/X tap, not carrying) — see PlayerController._try_lunge_tackle. Shares
 ## its physical binding with wants_handball()/wants_mark_running()/

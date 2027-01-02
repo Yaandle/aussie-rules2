@@ -273,7 +273,10 @@ func _tackle_summary(t: Dictionary) -> String:
 		bits.append("missed")
 	else:
 		bits.append("slide" if t.get("slide", false) else "lunge")
-		bits.append("held" if t.get("held", false) else "broke")
+		if t.get("contest", false) and not t.get("resolved", false):
+			bits.append("wrapped")
+		else:
+			bits.append("held" if t.get("held", false) else "broke")
 	if t.has("outcome"):
 		bits.append(String(t.outcome))
 	if t.has("b"):

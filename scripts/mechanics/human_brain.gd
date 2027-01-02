@@ -95,6 +95,11 @@ func tackle_button_bumps() -> bool:
 	return Tuning.B_BUTTON_BUMP
 
 
+func tackle_held() -> bool:
+	return InputManager.gameplay_input_enabled \
+		and (Input.is_action_pressed(&"lunge_tackle") or Input.is_action_pressed(&"tackle"))
+
+
 func wants_lunge_tackle() -> bool:
 	return InputManager.consume_buffered_press(&"lunge_tackle")
 

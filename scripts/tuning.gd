@@ -2538,6 +2538,193 @@ const JOSTLE_CROUCH_DEG := 20.0
 const JOSTLE_BLEND_RATE := 9.0             # 1/s, the pose easing in and out
 const JOSTLE_POSE_REACH := 1.3             # m apart inside which the arms and crouch are on
 
+
+# ── The tackle contest (TackleContest; playtest 2027-01-02) ──────────────
+# "every tackle is different ... when using x tackle I should try hugging the
+# player ... players should try and maintain balance being tackled so some
+# tackles don't always go to ground ... some tackles could be broken free".
+# A connected tackle is a short fight, not a verdict on the tick of contact:
+# the arms go on (the grip), the feet try to stay under the trunk (the
+# balance), and it ends taken down, held up, broken free or with the ball got
+# away. Nothing is rolled. Every number here is an unplaytested feel guess.
+# Off TACKLE_CONTEST_MODELS, or with TACKLE_CONTEST_ENABLED false, the old
+# one-tick hold-or-break above runs unchanged.
+static var TACKLE_CONTEST_ENABLED := true   # a static var so a check can read the "before"
+const TACKLE_CONTEST_MODELS: Array[String] = ["9thbuild", "10thbuild"]
+
+# ── The three choices that go past the playtest note, each on its own switch ──
+
+## A low grip (thighs) leaves the carrier's arms free to handball while dragged.
+const TACKLE_CONTEST_LOW_GRIP_FREE_ARMS := true
+## Holding X after contact adds a little tackler effort, and the stick picks
+## which side they are spun down.
+const TACKLE_CONTEST_HOLD_X_EFFORT_ENABLED := true
+## A carrier's stick bends the way their legs drive while they fight.
+const TACKLE_CONTEST_CARRIER_STICK_ENABLED := true
+
+const TACKLE_CONTEST_HOLD_X_EFFORT := 1.15             # × tackler strength at most
+const TACKLE_CONTEST_CARRIER_STICK_MAX_DEG := 45.0     # how far the stick bends the drive
+
+# ── Reading the contact ──
+
+const TACKLE_CONTEST_FRONT_MAX_DEG := 50.0             # tackler's bearing off the carrier's run
+const TACKLE_CONTEST_SIDE_MAX_DEG := 130.0             # past this it is from behind
+const TACKLE_CONTEST_RUN_MIN_SPEED := 1.0              # m/s; under it the facing stands in for the run
+const TACKLE_CONTEST_LOW_GAP := 1.7                    # m at the press: only the legs are in reach
+const TACKLE_CONTEST_LOW_CLOSING := 1.0                # m/s; under it they are pulling away
+const TACKLE_CONTEST_HIGH_BEHIND_GAP := 1.2            # m: close enough behind to get over the arms
+const TACKLE_CONTEST_HIGH_BEHIND_EDGE := 1.0           # m/s faster than the carrier, to do it
+## m/s; a faster front hit drives rather than wrestles. The hit includes the
+## Lunge's own 7 m/s, so two joggers meet at 11.8.
+const TACKLE_CONTEST_DRIVE_CLOSING := 12.5
+
+# ── The grip ──
+
+const TACKLE_CONTEST_GRIP_BASE := 0.45                 # arms on at all
+const TACKLE_CONTEST_GRIP_CLOSING := 0.35              # more for arriving with pace
+const TACKLE_CONTEST_GRIP_CLOSING_FULL := 6.0          # m/s
+const TACKLE_CONTEST_GRIP_SQUARE := 0.2                # more for arriving centred
+const TACKLE_CONTEST_GRIP_SQUARE_LATERAL := 0.4        # m off centre that loses all of it
+const TACKLE_CONTEST_GRIP_TIRED := 0.55                # × on an empty tackler
+const TACKLE_CONTEST_GRIP_REACH_FROM := 1.2            # m at the press; beyond it the arms are stretched
+const TACKLE_CONTEST_GRIP_REACH_CUT := 0.3             # share lost a metre beyond that
+const TACKLE_CONTEST_GRIP_ASSIST := 0.3                # × the wrap assist (PlayerController._wrap_assist)
+const TACKLE_CONTEST_GRIP_BREAK := 0.2                 # under this they are out
+const TACKLE_CONTEST_MIN_ARMS_ON := 0.12               # s: every connected tackle visibly wraps first
+const TACKLE_CONTEST_IMPACT_DRAIN := 0.03              # grip per m/s the arms have to absorb
+const TACKLE_CONTEST_IMPACT_TIME := 0.12               # s over which that lands
+const TACKLE_CONTEST_ESCAPE_DRAIN := 0.06              # grip per m/s of carrier momentum left over
+const TACKLE_CONTEST_ESCAPE_TIME := 0.3                # s: the burst through
+const TACKLE_CONTEST_ESCAPE_SIDE_SHARE := 0.6          # a hook lets some of that momentum carry them round
+const TACKLE_CONTEST_FIGHT_DRAIN := 0.12               # grip per s of a fresh carrier writhing
+const TACKLE_CONTEST_ARMS_TIRED := 0.5                 # × how well an empty tackler holds against it
+
+# ── Effort and fatigue ──
+
+const TACKLE_CONTEST_CARRIER_TIRED_EFFORT := 0.35      # × on an empty carrier
+const TACKLE_CONTEST_TACKLER_TIRED_STRENGTH := 0.55    # × on an empty tackler
+const TACKLE_CONTEST_SPEED_STAT_RANGE := Vector2(0.8, 1.25)
+const TACKLE_CONTEST_STAMINA_COST_CARRIER := 0.10      # per s under a full grip
+const TACKLE_CONTEST_STAMINA_COST_TACKLER := 0.08      # per s of holding on
+
+# ── Balance ──
+
+const TACKLE_CONTEST_LEG_HEIGHT := 1.0                 # m, the pendulum
+const TACKLE_CONTEST_FOOT_RADIUS := 0.12               # m the ankles can push back within
+const TACKLE_CONTEST_IMPACT_ABSORB := 1.5              # m/s of the hit's change of pace the body soaks up
+const TACKLE_CONTEST_IMPACT_TIP := 0.4                 # share of the rest that tips the trunk
+## Hit high the trunk goes with the hit; hit at the legs it goes the other way,
+## over the feet that were stopped.
+const TACKLE_CONTEST_TIP_BY_GRIP := {&"high": 0.7, &"waist": 0.6, &"low": -0.8}
+const TACKLE_CONTEST_PULL_ACCEL := 4.5                 # m/s² of a fresh, firm tackler dragging
+const TACKLE_CONTEST_PULL_RAMP := 0.25                 # s to get their weight into it
+## Then they drop their weight ("drop your weight and spin them to ground"):
+## the extra pull it gives, once they have had time to set.
+const TACKLE_CONTEST_SINK := {&"drop": 0.7, &"hook": 0.65, &"twist": 0.45, &"drive": 0.1, &"drag": 0.9}
+const TACKLE_CONTEST_SINK_AFTER := 0.35                # s
+const TACKLE_CONTEST_SINK_TIME := 0.4                  # s to get all of it down
+## The longer the arms are on, the less the feet can move: the share of the
+## legs a full grip takes away. Held at the thighs, all of it in the end, which
+## is the stumble a few steps and over.
+const TACKLE_CONTEST_TIE := {&"drop": 0.4, &"hook": 0.35, &"twist": 0.35, &"drive": 0.15, &"drag": 0.85}
+const TACKLE_CONTEST_TIE_TIME := 1.2                   # s
+const TACKLE_CONTEST_LEVER := {&"high": 1.25, &"waist": 1.0, &"low": 0.9}
+const TACKLE_CONTEST_LEGS := {&"high": 1.0, &"waist": 0.85, &"low": 0.5}   # how freely the feet move
+const TACKLE_CONTEST_STEP_REACH := 0.55                # m, as Tuning.MUSCLE_STEP_REACH
+const TACKLE_CONTEST_STEP_TIME := 0.22                 # s a catch step takes, fresh
+const TACKLE_CONTEST_STEP_TIRED_REACH := 0.6           # × reach on empty
+const TACKLE_CONTEST_STEP_TIRED_TIME := 1.45           # × step time on empty
+const TACKLE_CONTEST_REACT_TIME := Vector2(0.06, 0.14) # s before the first step: fresh, empty
+const TACKLE_CONTEST_FALL_CAPTURE := 0.62              # m the capture point may get from the feet
+const TACKLE_CONTEST_FALL_TIRED := 0.8                 # × that on empty
+const TACKLE_CONTEST_MIN_FALL_TIME := 0.1              # s: the arms are on before anyone goes
+
+# ── Knees ──
+
+## The share of the tackler's weight each technique hangs on the carrier.
+const TACKLE_CONTEST_LOAD := {&"drop": 1.0, &"hook": 0.7, &"twist": 0.45, &"drive": 0.35, &"drag": 0.4}
+const TACKLE_CONTEST_LOAD_RAMP := 0.35                 # s
+const TACKLE_CONTEST_LEG_CAPACITY := Vector2(0.3, 0.8) # share the legs carry: empty, fresh
+const TACKLE_CONTEST_BUCKLE_RATE := 6.0                # how fast an overload folds them
+
+# ── The pair's travel (PlayerController._step_wrestle's model) ──
+
+const TACKLE_CONTEST_PAIR_SETTLE := {&"drop": 0.35, &"hook": 0.55, &"twist": 0.3, &"drive": 0.3, &"drag": 0.4}
+const TACKLE_CONTEST_TACKLER_DRIVE := {&"drop": 0.1, &"hook": 0.3, &"twist": 0.7, &"drive": 1.0, &"drag": 0.0}
+## rad/s the tackler works round the carrier toward where their technique wants them.
+const TACKLE_CONTEST_BEARING_RATE := {&"drop": 1.8, &"hook": 3.0, &"twist": 1.5, &"drive": 0.0, &"drag": 4.0}
+const TACKLE_CONTEST_TURN_AFTER := 0.5                 # s a front wrestle pushes before the twist
+
+# ── Endings ──
+
+const TACKLE_CONTEST_HOLD_TIME := 1.8                  # s on their feet before the whistle
+const TACKLE_CONTEST_EARLY_CALL_TIME := 1.0            # s; or sooner, once the pair has stopped
+const TACKLE_CONTEST_EARLY_CALL_SPEED := 0.5           # m/s
+const TACKLE_CONTEST_EARLY_CALL_STILL := 0.5           # s stopped and not stepping
+const TACKLE_CONTEST_DISPOSE_AFTER := 0.25             # s to get a handball away
+const TACKLE_CONTEST_BREAK_BURST_TIME := 1.2           # s after which a break has no burst left in it
+const TACKLE_CONTEST_TACKLER_SHED_TIME := 0.25         # s the tackler takes to shed their own pace
+## m/s between the two paces as they part that a fresh tackler has to stumble to
+## stay under, and that puts them over.
+const TACKLE_CONTEST_TACKLER_STUMBLE_MISMATCH := 4.5
+const TACKLE_CONTEST_TACKLER_FALL_MISMATCH := 9.5
+const TACKLE_CONTEST_TACKLER_FATE_TIRED := 0.6         # × both on empty
+
+# ── The bodies, during a contest (PlayerController) ──
+## m from the carrier's centre the tackler is drawn to, by grip.
+const TACKLE_CONTEST_HOLD_DIST := {&"high": 0.46, &"waist": 0.5, &"low": 0.72}
+const TACKLE_CONTEST_SNAP_TIME := 0.08      # s to close what is left of the gap
+const TACKLE_CONTEST_SNAP_SPEED := 6.0      # m/s at most, closing it
+const TACKLE_CONTEST_LOST_RANGE := 2.5      # m apart and it is over (a reset, a wall)
+## What a fend, and a spin timed right, leave of the grip (the old model cut b).
+const TACKLE_CONTEST_FEND_GRIP := 0.45
+const TACKLE_CONTEST_SPIN_GRIP := 0.1
+const TACKLE_CONTEST_SPIN_STICK := 0.5      # stick across the carrier's run that picks a side
+const TACKLE_CONTEST_HELD_RELEASE := 0.8    # s they stay wrapped after a held-up whistle
+const TACKLE_CONTEST_PART_TIME := 0.5       # s the two still pass through each other after a break
+const TACKLE_CONTEST_CONTACT_B := 0.5       # the knock the carrier takes as the arms go on
+## A second tackler on a wrapped carrier adds this share of their pace to the
+## fight, and is not free for PILE_IN_STUN.
+const TACKLE_CONTEST_PILE_IN_SHARE := 0.4
+const TACKLE_CONTEST_PILE_IN_STUN := 0.8
+
+# ── Taken down ──
+const TACKLE_CONTEST_FALL_STRENGTH := 0.35  # carrier's motors, tipped over
+const TACKLE_CONTEST_KNEES_STRENGTH := 0.2  # and with the knees gone
+const TACKLE_CONTEST_FALL_PUSH := 1.6       # m/s of push along the way they were going
+const TACKLE_CONTEST_ROLL_SHARE := 0.4      # of it to the side the tackle spins them
+const TACKLE_CONTEST_RIDE_PUSH := 1.2       # m/s the tackler puts into riding them down
+
+# ── Broken free ──
+const TACKLE_CONTEST_BREAK_TUG := 1.0       # m/s the carrier is tugged as they slip the arms
+const TACKLE_CONTEST_BREAK_TONE := 0.3      # their knock from it (take_knock's b)
+const TACKLE_CONTEST_RECOIL_STUN := 0.5     # s without control, by what became of the tackler
+const TACKLE_CONTEST_STUMBLE_STUN := 0.9
+const TACKLE_CONTEST_FALL_STUN := 1.0
+
+# ── The pose (PlayerAnimation) ──
+const TACKLE_CONTEST_WRAP_RATE := 14.0      # 1/s the arms go round and the crouch comes on
+const TACKLE_CONTEST_WRAP_BEHIND := 0.12    # m past the carrier's centre the wrists reach
+const TACKLE_CONTEST_WRAP_HAND_SPREAD := 0.1
+const TACKLE_CONTEST_ARM_MAX_DEG := 72.0     # deg off rest; the ragdoll's shoulder stops at 75
+const TACKLE_CONTEST_TACKLER_LEAN_DEG := {&"high": 16.0, &"waist": 30.0, &"low": 36.0}
+const TACKLE_CONTEST_CROUCH_DEG := {&"high": 26.0, &"waist": 38.0, &"low": 48.0}
+# Head beside them, not into their face: the tackler sits this far off centre
+# and tips their head away to the same side, the way it is coached.
+const TACKLE_CONTEST_HEAD_SIDE := 0.16        # m
+const TACKLE_CONTEST_HEAD_TILT_DEG := 22.0
+const TACKLE_CONTEST_LOW_HOLD_DROP := 0.22    # m under the hips the arms hold, going down
+const TACKLE_CONTEST_LOW_FALL_PUSH := 2.0     # times FALL_PUSH: legs caught, the trunk goes on
+# What is shown of the model's lean: a few degrees off balance does not read.
+const TACKLE_CONTEST_LEAN_SHOW := 2.5
+const TACKLE_CONTEST_LEAN_MAX_DEG := 35.0   # the carrier's trunk, off the model's lean
+const TACKLE_CONTEST_STEP_LIFT := 0.1       # m a catch step's foot lifts
+## A thigh-high tackle is a dive: the tackler is laid out and dragged. False =
+## they stay on their feet, crouched deep.
+const TACKLE_CONTEST_LOW_DRAG := true
+const TACKLE_CONTEST_DRAG_PITCH_DEG := 68.0
+const TACKLE_CONTEST_DRAG_HIPS_DROP := 0.46 # m
+
 # Base reach from the catch point (CarryPoint doubles as the hands here) to
 # the ball's actual position, scaled per tier below. A real arm's-reach
 # figure, deliberately looser than GATHER_RADIUS's "already basically in
