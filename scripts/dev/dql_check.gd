@@ -5,13 +5,16 @@ extends Node
 ##  2. a match where every off-ball player has the policy and always chooses
 ##     KEEP plays out exactly as one where nobody has it, every player and the
 ##     ball in the same place twice a second.
+## The leading drill (dql_drill) must keep the second one too.
 ## The second is played by two headless copies of the game (dql_match), one
-## after the other, so it takes about a minute. Whether the game's network picks
+## after the other, so it takes a few minutes. Whether the game's network picks
 ## what the trainer's does is `dql_train.py check`.
 ##
 ##   Godot_console.exe --headless --path . res://scenes/dev/dql_check.tscn
 
 const SECONDS := 20
+const MATCH := "res://scenes/dev/dql_match.tscn"
+const DRILL := "res://scenes/dev/dql_drill.tscn"
 
 var _failures := 0
 
@@ -30,6 +33,13 @@ func _ready() -> void:
 	if not none.is_empty() and not lead.is_empty():
 		_expect(none.hash == lead.hash, "KEEP plays the same match there too (%s)" % lead.hash)
 		_expect(int(lead.decisions) < int(keep.decisions), "and less often than for every run")
+	var drill := _match(["--learn=none", "--reps=5"], DRILL)
+	var drilled := _match(["--learn=home", "--force=0", "--reps=5"], DRILL)
+	_expect(not drill.is_empty() and not drilled.is_empty(), "both drills reported")
+	if not drill.is_empty() and not drilled.is_empty():
+		_expect(int(drilled.decisions) > 0, "the drill's forwards were asked (%d decisions)" % int(drilled.decisions))
+		_expect(drill.hash == drilled.hash, "KEEP plays the same drill (%s, %s)" % [drill.hash, drilled.hash])
+		_expect(float(drill.teams[0].targeted) > 0.5, "and most reps end in a kick (%s a rep)" % drill.teams[0].targeted)
 	print("dql_check: all as expected" if _failures == 0 else "dql_check: %d failed" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -52,9 +62,9 @@ func _check_net() -> void:
 		"a layer of the wrong shape is refused")
 
 
-func _match(extra: Array) -> Dictionary:
+func _match(extra: Array, scene := MATCH) -> Dictionary:
 	var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"),
-		"res://scenes/dev/dql_match.tscn", "--fixed-fps", "60", "--", "--seed=1",
+		scene, "--fixed-fps", "60", "--", "--seed=1",
 		"--seconds=%d" % SECONDS]
 	args.append_array(extra)
 	var output: Array = []

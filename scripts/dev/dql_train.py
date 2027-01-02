@@ -8,6 +8,11 @@ the next matches load.
     python scripts/dev/dql_train.py train --run userdata/dql/free1 --task free --matches 300
     python scripts/dev/dql_train.py eval  --run userdata/dql/free1 --seeds 16
     python scripts/dev/dql_train.py check --run userdata/dql/check --seconds 20
+    python scripts/dev/dql_train.py train --run userdata/dql/drill1 --task drill --matches 2000 --reps 40
+
+The `drill` task plays the leading drill (scenes/dev/dql_drill.tscn) in place of
+a match: a kicker, six forwards and six defenders, and what a "match" is here is
+one run of --reps kicks.
 
 `--project` is the game folder the matches run from. A copy of the project keeps
 a long run safe from edits to the checkout; give it its own config/name so it
@@ -33,6 +38,7 @@ import numpy as np
 
 GODOT = r"D:\Downloads\Godot_v4.6-stable_win64.exe\Godot_v4.6-stable_win64_console.exe"
 SCENE = "res://scenes/dev/dql_match.tscn"
+DRILL_SCENE = "res://scenes/dev/dql_drill.tscn"
 
 # Must match DqlState.SIZE / CHOICES and dql_match.gd's TERMS; checked per match.
 STATE = 51
@@ -64,6 +70,8 @@ TRIES = 4
 # weight of the hint (how much the carrier would like to kick to him).
 CUT_OFF_COST = 0.5
 HINT = 0.5
+# The `drill` task: what being kicked to is worth beside a mark's 1.
+PICKED = 0.25
 
 
 def rewards(task, terms, discount, done):
@@ -78,6 +86,10 @@ def rewards(task, terms, discount, done):
             & (now[:, T["to_carrier"]] <= 40.0)
         open_ = np.minimum(now[:, T["nearest_opp"]], 8.0) / 8.0
         return open_ * useful - 0.05 * now[:, T["crowded"]]
+    if task == "drill":
+        # A mark is the point. Being kicked to is a small part of it, and a
+        # kick to him that a defender takes costs.
+        return d[:, T["own_value"]] - CUT_OFF_COST * d[:, T["cut_off"]] + PICKED * d[:, T["picked"]]
     if task == "lead":
         # His own marks and the ground they won, less the kicks cut off on the
         # way to him. The hint is the change in how much the carrier wants to
@@ -116,8 +128,8 @@ def transitions(task, rows):
         # A goal or a quarter break puts everyone back: nothing after it follows.
         goals = terms[:, T["goals_for"]] + terms[:, T["goals_against"]]
         done = (goals[1:] != goals[:-1]) | (quarter[1:] != quarter[:-1])
-        if task == "lead":
-            # So does losing the ball: the next lead is another story.
+        if task in ("lead", "drill"):
+            # So does losing the ball (in the drill, the next rep): the next lead is another story.
             done |= terms[1:, T["chain"]] != terms[:-1, T["chain"]]
         r = rewards(task, terms, step_discount, done)
         for i in range(len(mine) - 1):
@@ -281,7 +293,9 @@ class Learner:
 
 def play(args, seed, learn, weights=None, epsilon=0.0, out=None):
     """One match; returns its DQL_MATCH report."""
-    command = [args.godot, "--headless", "--path", str(args.project), SCENE, "--fixed-fps", "60",
+    drill = args.task == "drill"
+    command = [args.godot, "--headless", "--path", str(args.project), DRILL_SCENE if drill else SCENE,
+               "--fixed-fps", "60",
                "--", f"--seed={seed}", f"--seconds={args.seconds}", f"--learn={learn}",
                f"--epsilon={epsilon}", f"--margin={args.margin}",
                f"--mode={'lead' if args.task == 'lead' else 'team'}",
@@ -290,6 +304,8 @@ def play(args, seed, learn, weights=None, epsilon=0.0, out=None):
         command.append(f"--weights={weights.resolve().as_posix()}")
     if out:
         command.append(f"--out={out.resolve().as_posix()}")
+    if drill:
+        command.append(f"--reps={getattr(args, 'reps', 40)}")
     # Below normal priority on Windows, so a long run doesn't take the PC away
     # from whatever else is being done on it. The price: a video render can all
     # but stop a match, so one that overruns is started again, not given up on.
@@ -326,6 +342,14 @@ EVAL_KEYS = ["marks", "territory", "openness", "marking", "won", "lost", "score"
              "targeted", "found", "cut_off", "mark_gain"]
 CHOICE_NAMES = ["keep", "forward", "back", "wider", "corridor", "to_ball", "find_space", "goal_side",
                 "drop"]  # DqlState.Choice, in order
+# dql_drill.gd's LEAD_ANGLES, after "today's AI", and what its report counts per rep.
+DRILL_CHOICE_NAMES = ["today", "at_kicker", "left_40", "right_40", "across_l", "across_r",
+                      "deep_l", "deep_r", "away"]
+DRILL_EVAL_KEYS = ["marks", "targeted", "cut_off", "no_kick", "mark_gain", "openness"]
+
+
+def names(task):
+    return DRILL_CHOICE_NAMES if task == "drill" else CHOICE_NAMES
 
 
 def evaluate(args, run, pool, label, baseline_only=False):
@@ -335,8 +359,10 @@ def evaluate(args, run, pool, label, baseline_only=False):
     weights = run / "eval_weights.json"
     shutil.copy(run / "weights.json", weights)
     seeds = [9000 + i for i in range(args.eval_seeds)]
-    side = lambda seed: "home" if seed % 2 == 0 else "away"
-    cache_path = run / f"baseline_{args.seconds:g}s.json"
+    drill = args.task == "drill"  # the forwards are always the home side
+    side = lambda seed: "home" if drill or seed % 2 == 0 else "away"
+    cache_path = run / (f"baseline_{args.reps}r.json" if drill else f"baseline_{args.seconds:g}s.json")
+    keys = DRILL_EVAL_KEYS if drill else EVAL_KEYS
     cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
     missing = [s for s in seeds if str(s) not in cache]
     for seed, report in zip(missing, pool.map(lambda s: play(args, s, "none"), missing)):
@@ -350,7 +376,7 @@ def evaluate(args, run, pool, label, baseline_only=False):
     for report in reports:
         picks += report["choices"]
     row["kept"] = round(float(picks[0] / max(1.0, picks.sum())), 3)
-    for key in EVAL_KEYS:
+    for key in keys:
         diffs, with_net = [], []
         for seed, report in zip(seeds, reports):
             index = 0 if side(seed) == "home" else 1
@@ -364,12 +390,12 @@ def evaluate(args, run, pool, label, baseline_only=False):
         row[f"{key}_change"] = round(float(diffs.mean()), 3)
         row[f"{key}_se"] = round(float(diffs.std(ddof=1) / math.sqrt(len(diffs))), 3) if len(diffs) > 1 else 0.0
     append_csv(run / "eval.csv", row)
+    shown = keys if drill else ("openness", "marks", "marking", "territory", "score", "targeted", "found",
+                                "cut_off", "mark_gain")
     print("eval %s: kept %.0f%%  " % (label, 100 * row["kept"]) + "  ".join(
-        f"{k} {row[k]:g} ({row[k + '_change']:+g} +/-{row[k + '_se']:g})"
-        for k in ("openness", "marks", "marking", "territory", "score", "targeted", "found", "cut_off",
-                  "mark_gain")), flush=True)
+        f"{k} {row[k]:g} ({row[k + '_change']:+g} +/-{row[k + '_se']:g})" for k in shown), flush=True)
     print("  chose " + "  ".join(f"{name} {share:.0%}" for name, share in
-          zip(CHOICE_NAMES, picks / max(1.0, picks.sum()))), flush=True)
+          zip(names(args.task), picks / max(1.0, picks.sum()))), flush=True)
 
 
 def check(args, run):
@@ -422,8 +448,9 @@ def probe(args, run, pool):
             np.add.at(tally[:, 0], choice, 1)
             for column, name in ((1, "picked"), (2, "own_value"), (3, "cut_off")):
                 np.add.at(tally[:, column], choice, d[:, T[name]] > 0.5)
-    print(f"hold {args.hold or 0.5:g} s, {args.matches} matches, {int(tally[:, 0].sum())} choices")
-    for k, name in enumerate(CHOICE_NAMES):
+    print(f"hold {args.hold or (1.0 if args.task == 'drill' else 0.5):g} s, {args.matches} "
+          f"{'runs' if args.task == 'drill' else 'matches'}, {int(tally[:, 0].sum())} choices")
+    for k, name in enumerate(names(args.task)):
         n = max(1.0, tally[k, 0])
         rate = tally[k, 1:] / n
         print(f"  {name:10s} n {int(n):6d}  kicked to {rate[0]:6.2%} +/-{math.sqrt(rate[0] * (1 - rate[0]) / n):.2%}"
@@ -447,7 +474,8 @@ def train(args):
         print(f"resuming at match {learner.matches}, {learner.decisions} decisions", flush=True)
     learner.save(run)
     (run / "run.json").write_text(json.dumps({"task": args.task, "seconds": args.seconds,
-                                              "learn": args.learn, "hold": args.hold}), encoding="utf-8")
+                                              "learn": args.learn, "hold": args.hold,
+                                              "reps": args.reps}), encoding="utf-8")
     started = time.time()
     first = learner.matches
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
@@ -506,14 +534,16 @@ def train(args):
                     "epsilon": round(epsilon, 3), "reward": round(mean_reward, 4),
                     "loss": round(loss, 5), "value": round(value, 4),
                     "openness": round(float(np.mean([t["openness"] or 0 for t in learned])), 3),
-                    "marks": sum(t["marks"] for t in learned),
-                    "territory": round(float(sum(t["territory"] for t in learned)), 3),
+                    "marks": round(sum(t["marks"] for t in learned), 3),
+                    "territory": round(float(sum(t.get("territory", 0) for t in learned)), 3),
                     "wall_s": round(report["wall_s"], 1),
                 })
                 if learner.matches % 10 == 0:
-                    rate = (learner.matches - first) * args.seconds / (time.time() - started)
+                    per = args.reps if args.task == "drill" else args.seconds
+                    rate = (learner.matches - first) * per / (time.time() - started)
                     print(f"match {learner.matches}: {learner.decisions} decisions, {learner.steps} steps, "
-                          f"reward {mean_reward:.3f}, loss {loss:.4f}, {rate:.1f} match-s/s", flush=True)
+                          f"reward {mean_reward:.3f}, loss {loss:.4f}, {rate:.1f} "
+                          f"{'kicks' if args.task == 'drill' else 'match-s'}/s", flush=True)
             if learner.matches >= next_eval:
                 evaluate(args, run, pool, str(learner.matches))
                 next_eval += args.eval_every
@@ -529,12 +559,13 @@ def main():
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--godot", default=GODOT)
-    parser.add_argument("--task", choices=["free", "full", "lead"], default="free",
+    parser.add_argument("--task", choices=["free", "full", "lead", "drill"], default="free",
                         help="eval takes it from the run's run.json")
     parser.add_argument("--learn", choices=["home", "away", "both", "alternate"], default="alternate",
                         help="which side plays the network while training")
     parser.add_argument("--matches", type=int, default=200, help="total, counting any already played")
     parser.add_argument("--seconds", type=float, default=90.0)
+    parser.add_argument("--reps", type=int, default=40, help="drill: kicks in one run")
     parser.add_argument("--hold", type=float, default=0.0,
                         help="s a player keeps one choice (0: the game's half second)")
     parser.add_argument("--jobs", type=int, default=6)
@@ -555,6 +586,7 @@ def main():
     if args.mode == "eval":
         saved = json.loads((args.run / "run.json").read_text(encoding="utf-8"))
         args.task, args.hold = saved["task"], saved.get("hold", 0.0)
+        args.reps = saved.get("reps", args.reps)
     if args.mode == "train":
         train(args)
     elif args.mode == "check":
