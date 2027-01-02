@@ -638,6 +638,30 @@ for _ in range(400):
     if sc.try_place(pos, 2.2, 4.0):
         add("Log", "Prop_Log", (pos.x, pos.y, hill_h(deg, off)), ext.uniform(0, math.tau), ext.uniform(0.8, 1.2), far=True)
 
+# The south foreground (2026-12-28: it read as empty from a high lens). All of it is past the
+# broadcast lens (Godot z > 104), so the match camera never draws it; Far* (no shadow) and meshes
+# the layout already batches, so no new draw-call species. Its own RNG: nothing above moves.
+south = kit.random.Random(1228)
+south_trees = south_bushes = 0
+for _ in range(12000):
+    if south_trees >= 110 and south_bushes >= 90:
+        break
+    deg, off = south.uniform(215.0, 325.0), south.uniform(27.0, 105.0)
+    pos = kit.ellipse_point(off, math.radians(deg))
+    if not -180.0 < pos.y < -105.0 or not -110.0 < pos.x < 90.0:
+        continue
+    if -20.0 < pos.x < 25.0 and pos.y > -122.0:
+        continue                      # the view from the top of the hill stays open
+    at = (pos.x, pos.y, hill_h(deg, off))
+    if south_trees < 110 and sc.try_place(pos, 3.6, 5.0):
+        add("SouthTree", "Prop_OakA" if south.random() < 0.5 else "Prop_OakB", at, south.uniform(0, math.tau),
+            south.uniform(0.85, 1.35), far=True)
+        south_trees += 1
+    elif south_bushes < 90 and sc.try_place(pos, 1.0, 3.0):
+        add("SouthBush", kit.pick(south, SPECIES), at, south.uniform(0, math.tau), south.uniform(1.1, 2.2), far=True)
+        south_bushes += 1
+print("south foreground: %d trees, %d bushes" % (south_trees, south_bushes))
+
 print("trees: %d belt / %d hill / %d far / %d horizon, %d avenue, %d bush-clump bushes in %d clumps, %d shrubs, "
       "%d beds, meadow %s, %d cars" % (belt, hill_trees, far, horizon, avenue, bushes, clumps, shrubs, beds, meadow, n_cars))
 
