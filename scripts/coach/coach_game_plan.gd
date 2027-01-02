@@ -151,12 +151,15 @@ func instruct(player_id: String, key: String, value: Variant) -> void:
 static func apply_knobs(brain: AIBrain, knobs: Dictionary,
 		only: Array[String] = PARAM_NAMES) -> void:
 	if "boundary_bias" in only:
-		brain.lateral_bias = knobs["boundary_bias"]
+		var bias: float = knobs["boundary_bias"]
+		var standard: float = knob_table()["boundary_bias"][1]
+		brain.lateral_bias = bias
+		brain.width_pref = (bias - standard) / (standard if bias < standard else 1.0 - standard)
 	if "press" in only:
 		var press: float = knobs["press"]
 		brain.press_intensity = press
 		brain.second_press = press >= Tuning.COACH_SECOND_PRESS_AT
-		brain.press_delay_scale = 1.0 / (press * press)
+		brain.press_delay_scale = 1.0 / press
 	if "shot_range" in only:
 		brain.shot_range = knobs["shot_range"]
 	if "handball_max" in only:
@@ -212,6 +215,9 @@ static func from_menu(formation_index: int, ball_movement: int, pressure: int) -
 	plan.set_slider("boundary_bias",
 		[0.05, default_slider("boundary_bias"), 0.85][ball_movement])
 	plan.set_slider("press", [0.0, default_slider("press"), 1.0][pressure])
+	# Tight also mans up: the second presser alone barely showed in matches.
+	if pressure == 2:
+		plan.set_slider("man_on_man", 1.0)
 	return plan
 
 

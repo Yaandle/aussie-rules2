@@ -27,7 +27,7 @@ BOX = ["kicks", "handballs", "marks", "tackles", "goals", "behinds", "score", "r
        "possession_s"]
 BEHAVIOUR = ["width", "kick_dist", "handball_dist", "gain", "shots", "shot_dist",
              "ball_dist", "marking", "leading", "press_gap",
-             "up_ground", "in_front", "carry_m", "back"]
+             "up_ground", "in_front", "carry_m", "back", "ran", "ball_width", "crowd"]
 DERIVED = ["handball_share", "margin", "opp_retention", "opp_marks"]
 METRICS = BOX + DERIVED + BEHAVIOUR
 PARAMS = ["boundary_bias", "press", "shot_range", "handball_max", "kick_max",

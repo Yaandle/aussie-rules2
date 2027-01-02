@@ -233,7 +233,7 @@ func _check_game_plan() -> void:
 	for field: String in ["press_intensity", "shot_range", "handball_max", "kick_max",
 			"disposal_w_forward", "disposal_w_open", "lead_runners", "support_pull", "zone_pull",
 			"carrier_pull", "man_on_man", "formation_lean", "run_carry", "effort_eager",
-			"handball_free", "min_forward", "second_press", "press_delay_scale"]:
+			"handball_free", "min_forward", "second_press", "press_delay_scale", "width_pref"]:
 		if not is_equal_approx(float(told.get(field)), float(born.get(field))):
 			touched.append("%s %s -> %s" % [field, born.get(field), told.get(field)])
 	_report("a neutral plan leaves a brain as it was made", touched.is_empty()

@@ -200,13 +200,14 @@ numbers, all unplaytested):
 
 | Slider | At 0 / default / 1 | What the AI does |
 |---|---|---|
-| `formation` | defensive / balanced / attacking | sets up 3 m in front of or behind the opposite number, at the bounce and around the ground; moves 1.5x as far with the ball the way it leans and 0.5x the other way; attacking favours the forward pass a little |
+| `formation` | defensive / balanced / attacking | sets up 2 m in front of or behind the opposite number at the bounce, and mans up on that side without the ball; moves 1.5x as far with the ball the way it leans and 0.5x the other way; attacking favours the forward pass a little |
 | `run_carry` | 0 / 0 / 14 m | an unpressured carrier runs that far before looking for a pass, and the side sprints off the ball sooner |
 | `handball_free` | 6 / 10 / 20 m | how far an unpressured carrier still handballs |
 | `keep_ball` | off / off / full | how far backwards an unpressured pass may go |
 
-`press` at 0.85 or higher on the slider (press 1.15+) now also sends a second man
-at the carrier and shortens the wait before tackling.
+`press` at 0.85 or higher on the slider (press 1.15+) also sends a second man at
+the carrier, and the wait before tackling runs as 1 / press. The Tight card mans
+up too. `boundary_bias` also moves where lead runs and support runs end.
 
 Not in the styles yet: using a side's speed beyond sprinting sooner (that is the
 squad's attributes).

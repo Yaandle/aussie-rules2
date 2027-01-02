@@ -191,6 +191,9 @@ var run_carry := 0.0
 var effort_eager := 1.0
 var second_press := false
 var press_delay_scale := 1.0
+## How far the plan moved Ball Movement from the standard: below 0 corridor,
+## above 0 boundary, as a share of the way to that end.
+var width_pref := 0.0
 ## How far behind him a pass may go when he isn't pressured (a dot product with
 ## the way to goal).
 var min_forward := Tuning.AI_DISPOSAL_MIN_FORWARD
@@ -676,7 +679,7 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	# A run-and-carry side takes the ground in front of it first (the shot above
 	# still comes before this, and a man closing ends the run).
 	if run_carry > 0.0 and not controller.is_protected() \
-			and nearest >= pressure_radius + Tuning.COACH_CARRY_SPACE \
+			and nearest >= Tuning.COACH_CARRY_SPACE \
 			and pos.distance_to(_carry_from) < run_carry:
 		return
 
@@ -851,7 +854,7 @@ func _think_support(controller: PlayerController, holder: PlayerController, pos:
 	# support run is already anchored between home_position and the ball;
 	# fully overriding its own Z with the boundary lean would fight that
 	# anchor rather than just colouring it toward the team's preference.
-	target.z = lerpf(target.z, _lateral_target_z(pos), 0.5)
+	target.z = lerpf(target.z, _lateral_target_z(pos), minf(0.5 + absf(width_pref), 0.9))
 	# Audit point 4: spread off the nearest teammate so support runs don't
 	# stack onto the same point.
 	target += _spacing_push(controller, pos)
@@ -916,6 +919,11 @@ func _lead_run_target(controller: PlayerController, holder: PlayerController, po
 	var target := Vector3(zone.x, 0.0, zone.z + side * Tuning.AI_LEAD_LATERAL)
 	if _nearest_opponent_distance_to(controller, target) < Tuning.AI_PRESSURE_RADIUS:
 		target.z += side * Tuning.AI_LEAD_OPEN_SHIFT
+	if width_pref < 0.0:
+		target.z = lerpf(target.z, 0.0, -width_pref * Tuning.COACH_WIDTH_PULL)
+	elif width_pref > 0.0:
+		target.z = lerpf(target.z, side * Tuning.FIELD_HALF_WIDTH * Tuning.COACH_WIDE_LANE,
+			width_pref * Tuning.COACH_WIDTH_PULL)
 	target.x = clampf(target.x, -Tuning.FIELD_HALF_LENGTH + 6.0, Tuning.FIELD_HALF_LENGTH - 6.0)
 	target.z = clampf(target.z, -Tuning.FIELD_HALF_WIDTH + 5.0, Tuning.FIELD_HALF_WIDTH - 5.0)
 	return target
@@ -1154,12 +1162,12 @@ func _lane_blocked(controller: PlayerController, from: Vector3, to: Vector3) -> 
 # ── Off-ball flow (Tuning.AI_OFFBALL_FLOW) ───────────────────────────
 
 ## What a player with no ball to chase and no ball to support does: shadow his
-## man if the man is in the play (Tuning.AI_FLOW_MATCHUPS, off by default), else
-## hold his zone. `holder` is the opposing
+## man if the man is in the play (Tuning.AI_FLOW_MATCHUPS, off by default, or a
+## side set up attacking or defensive), else hold his zone. `holder` is the opposing
 ## carrier, or null (a loose ball, a stoppage); the carrier himself is the
 ## nearest teammate's to press, so he is never a man here.
 func _shadow_or_zone(controller: PlayerController, pos: Vector3, holder: PlayerController) -> void:
-	var man := _matchup_for(controller) if man_on_man else null
+	var man := _matchup_for(controller) if man_on_man or formation_lean != 0.0 else null
 	if man != null and man != holder and not man.is_ragdolled():
 		var from_ball := Vector2(man.global_position.x - ball.global_position.x,
 			man.global_position.z - ball.global_position.z).length()
@@ -1196,7 +1204,8 @@ func _matchup_for(controller: PlayerController) -> PlayerController:
 ## other side, in front of him), and stay there as he moves: at his
 ## own pace plus AI_FLOW_CATCHUP per metre of lag, pacing while he is still.
 func _shadow(controller: PlayerController, man: PlayerController, pos: Vector3) -> void:
-	var gap := flow_mark_gap / maxf(press_intensity, 0.5)
+	var gap := Tuning.COACH_SIDE_GAP if formation_lean != 0.0 \
+		else flow_mark_gap / maxf(press_intensity, 0.5)
 	var side := 1.0 if formation_lean > 0.0 else -1.0
 	var spot := _inside_ground(man.global_position + Vector3(side * attack_direction, 0.0, 0.0) * gap)
 	if _learned_run(controller, pos, spot):

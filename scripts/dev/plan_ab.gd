@@ -26,6 +26,7 @@ const FULL_GAME := "res://scenes/modes/full_game.tscn"
 const FOLLOW_SECONDS := 6.0
 const SAMPLE_SECONDS := 0.5
 const MARKED_WITHIN := 3.0     # m: an opponent this close is "on" a player
+const CROWD_WITHIN := 6.0      # m around the carrier
 const SHOT_RANGE := 65.0       # m from goal: an unaimed kick inside this is a shot
 const TEAMS: Array[Tuning.Team] = [Tuning.Team.HOME, Tuning.Team.AWAY]
 
@@ -159,6 +160,7 @@ func _on_disposed(action: Tuning.Action, by: PlayerController) -> void:
 	_add(team, "width", absf(pos.z) / Tuning.FIELD_HALF_WIDTH)
 	if _got_at.has(by):
 		_add(team, "carry_m", pos.distance_to(_got_at[by]))
+		_add(team, "ran", 1.0 if pos.distance_to(_got_at[by]) > 8.0 else 0.0)
 		_got_at.erase(by)
 	_pending = {}
 	var named: Variant = _named.get(by)
@@ -209,6 +211,15 @@ func _physics_process(delta: float) -> void:
 func _sample(holder: PlayerController) -> void:
 	var players := PlayerRegistry.all()
 	var press_gap := [INF, INF]
+	if holder != null:
+		_add(int(holder.team), "ball_width", absf(_ball.global_position.z) / Tuning.FIELD_HALF_WIDTH)
+		# Opponents around the carrier.
+		var crowd := 0
+		for p: PlayerController in players:
+			if p.team != holder.team \
+					and p.global_position.distance_to(holder.global_position) <= CROWD_WITHIN:
+				crowd += 1
+		_add(1 - int(holder.team), "crowd", float(crowd))
 	for p: PlayerController in players:
 		if p == holder:
 			continue
@@ -263,7 +274,7 @@ func _report() -> void:
 		}
 		for key: String in ["retention", "width", "kick_dist", "handball_dist", "gain",
 				"shot_dist", "ball_dist", "marking", "leading", "press_gap",
-			"up_ground", "in_front", "carry_m", "back"]:
+			"up_ground", "in_front", "carry_m", "back", "ran", "ball_width", "crowd"]:
 			row[key] = _mean(t, key)
 		# Lead runners at once, not the share of samples.
 		if row["leading"] != null:

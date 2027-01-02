@@ -3421,12 +3421,14 @@ const AI_EFFORT_FRESH := 0.55
 # adds to the AI; none of it happens to a side without one. All unplaytested
 # feel guesses.
 #  - FORMATION, the user's definition: an attacking side sets up on the attacking
-#    goal side of its opponents (COACH_SIDE_GAP in front of its opposite number,
-#    at the bounce and around the ground while he is within COACH_SIDE_RANGE), a
-#    defensive side on the side nearer the goals it defends. It also moves with
+#    goal side of its opponents (COACH_SIDE_GAP in front of its opposite number),
+#    a defensive side on the side nearer the goals it defends. It does so at the
+#    bounce and whenever it hasn't the ball, picking up its man as with
+#    AI_FLOW_MATCHUPS; with the ball it keeps that side of him while he is within
+#    COACH_SIDE_RANGE. It also moves with
 #    the ball unevenly: eager the way it leans, reluctant the other way, so an
 #    attacking side is slow back and can be countered.
-const COACH_SIDE_GAP := 3.0             # m
+const COACH_SIDE_GAP := 2.0             # m; inside 3 m he still counts as marked
 const COACH_SIDE_RANGE := 18.0          # m from his spot to his opposite number
 const COACH_LEAN_EAGER := 1.5           # x the pull to the ball, the way it leans
 const COACH_LEAN_RELUCTANT := 0.5       # x the pull the other way
@@ -3436,8 +3438,12 @@ const COACH_SECOND_PRESS_AT := 1.15     # press_intensity (TIGHT is 1.3)
 const COACH_SECOND_PRESS_RANGE := 20.0  # m
 #  - RUN AND CARRY: an unpressured carrier runs on before he looks for a pass.
 const COACH_CARRY_RUN_MAX := 14.0       # m at the top of the slider
-const COACH_CARRY_SPACE := 1.0          # m past the pressure radius he wants clear
+const COACH_CARRY_SPACE := 2.5          # m: he runs while nobody is closer than this
 const COACH_CARRY_EFFORT := 0.6         # at the top: off-ball sprints start this much sooner
+#  - BALL MOVEMENT also moves where runners lead and support: at the full pull a
+#    corridor side's runs end in the middle, a boundary side's out wide.
+const COACH_WIDTH_PULL := 0.7
+const COACH_WIDE_LANE := 0.75           # share of the half width a boundary lead aims for
 const AI_FLOW_MATCHUPS := false        # the SHADOWS HIS MAN bullet above; see the note on it
 const AI_FLOW_MARK_GAP := 3.5          # m: goal side of the man
 const AI_FLOW_MAN_RANGE := 45.0        # m: the man must be this near the ball to be shadowed
