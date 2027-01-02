@@ -1,8 +1,8 @@
 # Stage 4: deep Q-learning for team positioning (plan, 2026-12-25)
 
-Status (2027-01-02): **D1 to D4 done. D4 did not beat today's AI** (below).
-**Leading runs (E3) is training.** No match in the game uses a network, and
-nobody has watched one play. Coach mode is being built alongside, by another
+Status (2027-01-02): **D1 to D4 and E3 done. Neither trained network beat
+today's AI** (below). Next proposed: the leading drill (E3b). No match in the
+game uses a network, and nobody has watched one play. Coach mode is being built alongside, by another
 session; what the AI decides on the field is this plan's.
 
 Decided by the user: team positioning, reward marks + territory, start from
@@ -97,6 +97,52 @@ More of the same training is not likely to fix that. What might:
 2. Keep the whole side and learn the team's value as the sum of the players'
    ([VDN](https://arxiv.org/abs/1706.05296), in the table below).
 
+## E3: leading runs (2027-01-02): did not beat today's AI
+
+The network chose only while a teammate had the ball (reward under Roadmap).
+409 matches, 612,000 choices, 2,343 marks, about four hours
+(`userdata/dql/lead1`, not in git; a video render on the same PC stopped it once).
+Then 72 matches on the same seeds, per side per 90 s:
+
+| | today's AI | with the network | change, ± standard error |
+|---|---|---|---|
+| departs from today's AI | | 76% (corridor 45%, to the ball 20%) | |
+| kicks marked by the man aimed at, or a teammate | 2.25 | 1.76 | -0.49 ± 0.23 |
+| marks | 2.76 | 2.35 | -0.42 ± 0.27 |
+| kicks meant for a man that the other side got | 1.39 | 1.69 | +0.31 ± 0.20 |
+| territory | -0.07 | -0.37 | -0.30 ± 0.24 |
+| score | 1.90 | 1.50 | -0.40 ± 0.50 |
+| metres to nearest opponent, side with ball | 4.87 | 5.55 | +0.68 ± 0.08 |
+
+A 12-match test at the end of training had shown nothing either way: too small.
+
+**Why: it saw no difference between its choices.** Between its favourite and
+"keep" the median gap was 0.005, where a mark is 1; the nine values in one state
+had a spread of 0.004. It learned what a position is worth and not what a choice
+is worth, so its picks were noise.
+
+**Tested, not guessed** (`dql_train.py probe`: every choice at random, both sides,
+60 matches each, on the training copy of the game):
+
+| share of choices after which the ball was kicked to him | held 0.5 s | held 3 s |
+|---|---|---|
+| keep (today's AI) | 0.75% | 2.89% |
+| back | 0.69% | 3.50% |
+| forward | 0.72% | 2.80% |
+| find space | 0.53% | 2.77% |
+| wider | 0.60% | 2.48% |
+| to the ball | 0.81% | 2.46% |
+| drop | 0.51% | 2.36% |
+| corridor | 0.65% | 2.35% |
+| goal side | 0.56% | 1.66% |
+| chi-squared across the nine (15.5 is the 5% line) | 12.8: alike | 20.9: they differ |
+
+Deciding twice a second, each choice is overwritten before it can matter. Held
+for a whole lead the choices do differ, but modestly: nothing is clearly better
+than today's run on average, and the marked shares are all about 1.0 to 1.4%.
+Whether one is better *in a given situation* is what a network would have to
+learn. The test is a rough one (choices in one possession are not independent).
+
 ## Roadmap (2027-01-02)
 
 The user's aim: learn DQL, apply it to the game, and show results. It should end
@@ -109,15 +155,16 @@ leaves something to post.
 |---|---|---|---|
 | E1 | Get free (done) | behaviour changed | it did exactly what it was paid to |
 | E2 | Whole side, team reward (done: no) | measured | when everyone is paid, no one learns |
-| E3 | **Leading runs**, own marks (training) | more marks and found kicks than today's AI, 2 standard errors, territory and score not down | credit for your own act |
+| E3 | Leading runs, own marks (done: no) | more marks and found kicks than today's AI, 2 standard errors, territory and score not down | credit for your own act |
+| E3b | **Leading drill**, one choice per lead | found more often than today's AI in the drill, then in matches | a choice has to last long enough to matter |
 | E4 | Watch it: a switch to play a match with the network | you have watched it | before and after clips, where players lead |
 | E5 | Styles: the plan's numbers as inputs, reward weighted by style | corridor and boundary play measurably differ | one network, two game plans |
 | E6 | Difficulty: decision rate, random choices, older copies | each level beats the one below | the same players, harder to beat |
 | E7 | Coach: pick a plan from the match state (a bandit first) | beats a fixed plan | simulated matches on the dashboard |
 
-If E3 does not pass: a **small-sided leading drill** (a kicker, six forwards, six
-defenders, reset after every kick, as Google Research Football's drills) gives
-many times more kicks an hour; and VDN for the whole-side version. A run from
+**E3b, the leading drill:** a kicker, six forwards, six defenders, reset after
+every kick (as Google Research Football's drills), one choice per lead. It
+should give many times more kicks an hour. Also open: and VDN for the whole-side version. A run from
 nothing rather than from today's AI is a side experiment worth a post.
 
 **E3's reward, per player:** 1 for a mark he takes plus the ground that kick

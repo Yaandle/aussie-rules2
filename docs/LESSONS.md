@@ -152,6 +152,9 @@ change should fit them.
   players was too faint to learn from in 1.76 million decisions: the network
   rated every choice alike and did not beat today's AI, even on its surest ones.
   Give each player credit for his own act, or narrow who decides.
+  A choice remade twice a second changes nothing measurable: the network
+  rated all nine alike. Before hours of training, `dql_train.py probe` (every
+  choice at random) shows in minutes whether they differ at all.
   `AIBrain.pass_released` is what a carrier means to do, not a kick: a stun or
   tackle can stop the ball ever leaving (17 signals for 7 kicks in a match).
   Count a kick at `PlayerController.ball_disposed`.
