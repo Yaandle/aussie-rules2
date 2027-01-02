@@ -58,6 +58,8 @@ TARGET_EVERY = 500    # learning steps between copies of the network to the targ
 STEPS_PER_DECISION = 1.0 / 16.0
 REPLAY = 400_000
 WARMUP = 5_000
+# Times a match that overran --timeout is started again before it counts as failed.
+TRIES = 4
 # The `lead` task's reward: what a kick cut off on its way to him costs, and the
 # weight of the hint (how much the carrier would like to kick to him).
 CUT_OFF_COST = 0.5
@@ -288,10 +290,18 @@ def play(args, seed, learn, weights=None, epsilon=0.0, out=None):
     if out:
         command.append(f"--out={out.resolve().as_posix()}")
     # Below normal priority on Windows, so a long run doesn't take the PC away
-    # from whatever else is being done on it.
-    done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=args.timeout,
-                          creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+    # from whatever else is being done on it. The price: a video render can all
+    # but stop a match, so one that overruns is started again, not given up on.
+    for attempt in range(1, TRIES + 1):
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=args.timeout,
+                                  creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+            break
+        except subprocess.TimeoutExpired:
+            print(f"seed {seed}: timed out, try {attempt} of {TRIES} (is the PC busy?)", flush=True)
+            if attempt == TRIES:
+                raise
     for line in done.stdout.splitlines():
         if line.startswith("DQL_MATCH "):
             report = json.loads(line[len("DQL_MATCH "):])
