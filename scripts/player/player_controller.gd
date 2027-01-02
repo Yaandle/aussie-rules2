@@ -153,7 +153,7 @@ var kick_accuracy := 1.0
 ## Body mass, kg. Not the CharacterBody3D's (kinematic bodies have none) —
 ## it's what a tackle weighs the two players by (TackleBalance's mass
 ## ratio, the push's size) and what this player's ragdoll is built at.
-## Career sets it from the roster's weight (FullGame._apply_career_rosters);
+## Career sets it from the roster's weight (FullGame._apply_rosters);
 ## everywhere else every player is the same Tuning.PLAYER_DEFAULT_MASS_KG.
 var body_mass := Tuning.PLAYER_DEFAULT_MASS_KG
 

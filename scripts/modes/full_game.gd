@@ -46,6 +46,10 @@ var _away_players: Array[PlayerController] = []
 ## generated opponent roster for the current fixture, same shape and
 ## roster-spawn order as CareerProfile.roster. See _spawn_teams().
 var _away_roster: Array[Dictionary] = []
+## HOME's squad when the match has one (Career, Coach); empty in quick play.
+var _home_roster: Array[Dictionary] = []
+## CoachSeason.match_setup() for a Coach mode match; {} for every other.
+var _coach_match: Dictionary = {}
 ## Career: the hits your player takes this match (CareerHealth.Load), sent with
 ## the result so CareerProfile can turn them into health lost and maybe an injury.
 var _body_load: CareerHealth.Load = null
@@ -172,12 +176,19 @@ var _switch_marker: SwitchTargetMarker
 
 func _ready() -> void:
 	GameState.mode = GameState.Mode.FULL_GAME
+	_coach_match = CoachSeason.take_match()
+	CoachSeason.in_match = not _coach_match.is_empty()
+	CoachSeason.played_match = {}
+	if not _coach_match.is_empty():
+		GameState.career_active = false
 	PlayerAnimation.lod_enabled = true   # far players animate at a lower rate
 	# Quarter length before reset(), which starts the clock from it: the
 	# pregame QUARTER LENGTH card in quick play, the fixed Tuning length in
 	# Career (career_pregame_screen.gd has no such card).
 	MatchState.quarter_length = Tuning.QUARTER_LENGTH if GameState.career_active \
 		else Settings.quarter_length_seconds()
+	if not _coach_match.is_empty():
+		MatchState.quarter_length = float(_coach_match.quarter_seconds)
 	MatchState.reset()
 
 	_field.scored.connect(_on_scored)
@@ -228,6 +239,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	CoachSeason.in_match = false
 	PlayerAnimation.lod_enabled = false
 	GameState.centre_square_closed = false
 
@@ -348,13 +360,17 @@ func _finish_after_siren() -> void:
 ## your created player for the whole match. Every FULL_TEAM-only behaviour
 ## in this file asks here rather than reading the setting, so a Career
 ## match can't inherit whatever the quick-play pregame last saved.
+func _spectating() -> bool:
+	return bool(_coach_match.get("spectate", false))
+
+
 func _full_team_control() -> bool:
-	return not GameState.career_active \
+	return not GameState.career_active and not _spectating() \
 		and Settings.player_control_mode == Settings.PlayerControlMode.FULL_TEAM
 
 
 func _apply_camera_mode(setting: Settings.FullGameCameraMode) -> void:
-	var full_side := setting == Settings.FullGameCameraMode.FULL_SIDE
+	var full_side := _spectating() or setting == Settings.FullGameCameraMode.FULL_SIDE
 	_camera.set_mode(BroadcastCamera.Mode.FULL_SIDE if full_side else BroadcastCamera.Mode.CHASE)
 	# The foot ring only earns its keep in the wide view — in CHASE the
 	# camera is already sitting behind the controlled player.
@@ -371,6 +387,10 @@ func _apply_camera_mode(setting: Settings.FullGameCameraMode) -> void:
 ## teams stay registered as ControlMode.Scheme.SINGLE_PLAYER regardless,
 ## exactly as before this pass.
 func _unhandled_input(event: InputEvent) -> void:
+	if _spectating():
+		if event.is_action_pressed(&"pause"):
+			_open_pause_menu()
+		return
 	# Y is only meaningful here after a legal marked catch in range. Outside
 	# that context it retains its existing aggressive-mark meaning.
 	if event.is_action_pressed(&"goal_kick") and _request_goal_kick():
@@ -458,7 +478,14 @@ func _spawn_teams() -> void:
 	# career's seed, so this is reproducible but never persisted, see
 	# roster_generator.gd's own header).
 	if GameState.career_active:
+		_home_roster = CareerProfile.roster
 		_away_roster = CareerProfile.opponent_roster()
+	elif not _coach_match.is_empty():
+		_home_roster.assign(_coach_match.home_roster)
+		_away_roster.assign(_coach_match.away_roster)
+		team_plans[Tuning.Team.HOME] = _coach_match.home_plan
+		team_plans[Tuning.Team.AWAY] = _coach_match.away_plan
+		team_plans_given = true
 	if not team_plans_given:
 		_choose_team_plans()
 	_home_players = _spawn_team(Tuning.Team.HOME, 1.0)
@@ -494,10 +521,17 @@ func _spawn_teams() -> void:
 	var human_idx := CareerProfile.player_roster_index() if GameState.career_active \
 		else Settings.home_human_slot
 	human_idx = clampi(human_idx, 0, _home_players.size() - 1)
-	_home_players[human_idx].set_brain(HumanBrain.new())
-	ControlMode.set_controlled_player(Tuning.Team.HOME, _home_players[human_idx])
-	if GameState.career_active:
-		_apply_career_rosters()
+	if _spectating():
+		# Watching a Coach match: every player stays with the AI, and the
+		# side-on camera follows the ball.
+		_camera.target = _ball
+	else:
+		_home_players[human_idx].set_brain(HumanBrain.new())
+		ControlMode.set_controlled_player(Tuning.Team.HOME, _home_players[human_idx])
+	if not _coach_match.is_empty():
+		_apply_rosters()
+	elif GameState.career_active:
+		_apply_rosters()
 		# What this match costs your body (CareerHealth): every fall and knock
 		# your player takes, handed to CareerProfile.record_result() at full time.
 		_body_load = CareerHealth.Load.new()
@@ -525,7 +559,7 @@ func _spawn_teams() -> void:
 		player.tackle_committed.connect(_on_player_tackle_landed.bind(player))
 
 
-## Quick play only (a Career match uses _apply_career_rosters below).
+## Quick play only (a Career match uses _apply_rosters below).
 ## Push the CharacterProfile stats onto HOME. CharacterProfile.apply_all
 ## picks the scope: every HOME player, or (false) only the pregame
 ## start-position slot — deliberately fixed to that slot, it does NOT
@@ -571,8 +605,8 @@ func _apply_quick_opposition() -> void:
 ## _apply_character_profile like quick play, so the quick-play profile's
 ## stats went onto HOME (all 18 by default) and the created Career
 ## player's stats were never used.
-func _apply_career_rosters() -> void:
-	for pair: Array in [[_home_players, CareerProfile.roster], [_away_players, _away_roster]]:
+func _apply_rosters() -> void:
+	for pair: Array in [[_home_players, _home_roster], [_away_players, _away_roster]]:
 		var players: Array[PlayerController] = pair[0]
 		var roster: Array[Dictionary] = pair[1]
 		for i in mini(players.size(), roster.size()):
@@ -591,6 +625,8 @@ func _apply_career_rosters() -> void:
 			# Weight was flavour only until tackles weighed the two players
 			# (TackleBalance's mass ratio, the ragdoll's segment masses).
 			players[i].body_mass = float(entry.get("weight", Tuning.PLAYER_DEFAULT_MASS_KG))
+	if not GameState.career_active:
+		return
 	# Your body as it is going into the match: below Tuning.CAREER_HEALTH_FIT
 	# (or playing through an injury) you run, jump and kick worse.
 	var mine := CareerProfile.player_roster_index()
@@ -656,8 +692,8 @@ func _spawn_team(team: Tuning.Team, attack_direction: float) -> Array[PlayerCont
 		# Career roster's, else the team slot's.
 		var rig := instance.get_node("Rig") as HumanoidRig
 		rig.guernsey_number = i + 1
-		if GameState.career_active:
-			var roster := CareerProfile.roster if team == Tuning.Team.HOME else _away_roster
+		if not _home_roster.is_empty():
+			var roster := _home_roster if team == Tuning.Team.HOME else _away_roster
 			rig.guernsey_number = int(roster[i].get("number", i + 1))
 			instance.roster_name = roster[i]["name"]
 			instance.roster_id = "H%d" % int(roster[i].get("id", i)) if team == Tuning.Team.HOME \
@@ -706,7 +742,10 @@ func _configure_ai_brain(brain: AIBrain, team: Tuning.Team, attack_direction: fl
 			if CareerProfile.difficulty == CareerProfile.DIFFICULTY_HARD else Settings.Difficulty.NORMAL
 	else:
 		brain.shot_level = Settings.quick_difficulty
-	if team == Tuning.Team.HOME:
+	if not _coach_match.is_empty():
+		# The coach's plan is the whole of it: not the quick play cards.
+		brain.shot_level = Settings.Difficulty.NORMAL
+	elif team == Tuning.Team.HOME:
 		brain.lateral_bias = Settings.home_lateral_bias()
 		brain.press_intensity = Settings.home_press_intensity()
 	if team_plans[team] != null:
@@ -1573,6 +1612,17 @@ func _finish_match() -> void:
 ## RETURN TO MENU clears it — see that file and GameState.gd's own header
 ## note on why the clear lives there, not here.
 func _show_match_end_screen() -> void:
+	if not _coach_match.is_empty() and CoachSeason.current != null:
+		CoachSeason.current.record_played({
+			"home_score": MatchState.scoreline(Tuning.Team.HOME),
+			"away_score": MatchState.scoreline(Tuning.Team.AWAY),
+			"home_points": MatchState.points(Tuning.Team.HOME),
+			"away_points": MatchState.points(Tuning.Team.AWAY),
+		})
+		CoachSeason.played_match = {"home_name": _coach_match.home_name,
+			"away_name": _coach_match.away_name}
+		SceneWipe.change_scene(MATCH_END_SCREEN_PATH)
+		return
 	if GameState.career_active:
 		# Snapshot the result into the save before advancing the fixture, so
 		# the full-time screen and the Dashboard's VIEW STATS read the same
@@ -1622,6 +1672,9 @@ func _away_player_stats() -> Dictionary:
 
 
 func _team_name(team: Tuning.Team) -> String:
+	if not _coach_match.is_empty():
+		return String(_coach_match.home_name if team == Tuning.Team.HOME
+			else _coach_match.away_name).to_upper()
 	if not GameState.career_active:
 		# Quick play's sides (6AC). Career keeps HOME / AWAY here as before.
 		var club := Settings.quick_home_name() if team == Tuning.Team.HOME \

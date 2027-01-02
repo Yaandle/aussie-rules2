@@ -375,3 +375,9 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] DEFENSIVE PRESSURE TIGHT sends a second man at the carrier. Is it pressure you can feel, without a pile-up on the ball?
 - [ ] Play sides with different mascots: Tigers, Blues and Lions run and handball; Demons, Swans and Power are hard at it; Hawks and Suns keep the ball and go backwards. Can you tell which you're playing without being told?
 - [ ] Finish a Full Game and pick WATCH ON DASHBOARD: the browser should open with your match playing. The team colours are the dashboard's red and blue, not your clubs'.
+
+## Coach mode season (2027-01-02; main menu COACH, `docs/COACH_MODE_AUDIT.md`)
+- [ ] Start a save, set the three tactics and SIMULATE a few rounds. Do the scores look like footy scores for the quarter length, and does changing tactics seem to matter over a season?
+- [ ] WATCH MATCH: the side-on camera should follow the ball with nobody under your control, and the pause menu should let you quit back to the fixture. Is it worth watching?
+- [ ] PLAY IT YOURSELF: after full time CONTINUE SEASON returns to the ladder with your score in it.
+- [ ] With a retired Career, the club list offers your Career club: its squad and league should carry over.

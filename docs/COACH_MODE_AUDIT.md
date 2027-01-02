@@ -25,9 +25,17 @@ and tactics dashboard like the user's AFL analysis dashboard.
 - **Watching:** the user's dashboard is in `dashboard/`. The Full Game full-time
   screen has WATCH ON DASHBOARD, and `match_export_sim -- --watch` simulates a
   match and opens it. It replays a finished match; it is not live.
-- **Still to do:** longer matches for the box score; the Coach save, fixture screen,
-  a live field view in game, training in place of upgrade points, ageing; acceleration,
-  tackling and strength.
+- **Coach save and season** (main menu, COACH): `CoachSeason` in
+  `user://coach_save.cfg`, its own file. Twelve clubs, one per mascot, or the
+  club a retired Career finished at. Each round: set the three tactics, then
+  SIMULATE, WATCH (the engine, both sides AI, side-on camera) or PLAY IT
+  YOURSELF. Eleven rounds and a top-six finals. Check: `coach_season_check`.
+- **Quick score** (`CoachQuickScore`): both squads' lines, forwards' kicking,
+  endurance and both game plans. The scoring level is measured from the engine;
+  each tactic's effect on the score is a design number (`CoachTuning`).
+- **Still to do:** longer matches for the box score; a live field view in game,
+  training in place of upgrade points, ageing; acceleration, tackling and
+  strength. A drawn final goes to the higher seed (no extra time).
 
 ## 1. Research
 
@@ -425,7 +433,7 @@ Answered by the user 2026-12-27:
 | 1 (done) | Per-brain AI fields for the plan sliders; the A/B harness; sliders measured | |
 | 2 (built) | A plan per team in the match, formation, club styles | match numbers and a playtest |
 | 3 (part) | Watching a match: replay on the dashboard built. Left: the dashboard's field view in game, fed live | a playtest |
-| 4 | Coach save and season loop: calendar with simulate or watch, quick scores for the round, week plan screen, training instead of upgrade points, ageing, recovery and injury joined with Career | phase 3 for watching |
+| 4 (part) | Coach save and season loop: fixture with simulate, watch or play, quick scores: built. Left: week plan screen, training instead of upgrade points, ageing, recovery and injury joined with Career | a playtest |
 | 5 | Tactics screen with the formation board, player instructions, tag; zone or man-to-man; ruck set-ups and plays | phase 4 |
 | 6 | Dashboard coach report and plan import; in-game camera toggle while watching | phases 3 and 4 |
 | 7 (part) | Endurance and marking hooked, with the stamina bar. Left: acceleration, tackling, strength | a playtest each |

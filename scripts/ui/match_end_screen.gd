@@ -103,7 +103,9 @@ func _ready() -> void:
 	title.position = Vector2(32.0, HEADER_TOP)
 	card.add_child(title)
 
-	var home_label := SoftBrutalist.label("HOME", SoftBrutalist.SIZE_LABEL, Scoreboard.COLOUR_HOME,
+	var coach := CoachSeason.played_match
+	var home_label := SoftBrutalist.label(String(coach.get("home_name", "HOME")).to_upper(),
+		SoftBrutalist.SIZE_LABEL, Scoreboard.COLOUR_HOME,
 		SoftBrutalist.WEIGHT_BOLD, SoftBrutalist.TRACK_LABEL)
 	home_label.position = Vector2(32.0, SCORE_HOME_LABEL_TOP)
 	card.add_child(home_label)
@@ -113,7 +115,8 @@ func _ready() -> void:
 	home_score.position = Vector2(32.0, SCORE_HOME_VALUE_TOP)
 	card.add_child(home_score)
 
-	var away_label := SoftBrutalist.label("AWAY", SoftBrutalist.SIZE_LABEL, Scoreboard.COLOUR_AWAY,
+	var away_label := SoftBrutalist.label(String(coach.get("away_name", "AWAY")).to_upper(),
+		SoftBrutalist.SIZE_LABEL, Scoreboard.COLOUR_AWAY,
 		SoftBrutalist.WEIGHT_BOLD, SoftBrutalist.TRACK_LABEL)
 	away_label.position = Vector2(32.0, SCORE_AWAY_LABEL_TOP)
 	card.add_child(away_label)
@@ -133,7 +136,8 @@ func _ready() -> void:
 		specs.append({"text": "WATCH ON DASHBOARD", "action": _watch})
 		specs.append({"text": "EXPORT MATCH DATA", "action": _export})
 		specs.append({"text": "OPEN FOLDER", "action": _open_folder})
-	specs.append({"text": "RETURN TO MENU", "action": _return_to_menu})
+	specs.append({"text": "RETURN TO MENU" if coach.is_empty() else "CONTINUE SEASON",
+		"action": _return_to_menu})
 	for i in specs.size():
 		_rows.append(_build_row(card, specs[i], button_top + float(i) * (row_height + ROW_GAP), row_height, i))
 	_selected = _rows.size() - 1
@@ -316,4 +320,8 @@ func _return_to_menu() -> void:
 	if _busy:
 		return
 	_busy = true
-	SceneWipe.change_scene("res://scenes/ui/main_menu.tscn")
+	var destination := "res://scenes/ui/main_menu.tscn"
+	if not CoachSeason.played_match.is_empty():
+		CoachSeason.played_match = {}
+		destination = CoachScreen.SCENE
+	SceneWipe.change_scene(destination)

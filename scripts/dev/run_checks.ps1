@@ -74,6 +74,7 @@ $checks = @(
 	@{ Name = "career";        Scene = "career_check";        Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true },
 	@{ Name = "career_finals"; Scene = "career_finals_check"; Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true },
 	@{ Name = "coach";         Scene = "coach_check";         Engine = @();                                         User = @();            Must = "all as expected"; NoErrors = $true },
+	@{ Name = "coach_season";  Scene = "coach_season_check";  Engine = @();                                         User = @();            Must = "COACH_SEASON_CHECK PASS"; NoErrors = $true },
 	@{ Name = "dql";           Scene = "dql_check";           Engine = @();                                         User = @();            Must = "all as expected" }
 )
 

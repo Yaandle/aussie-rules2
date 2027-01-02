@@ -93,6 +93,7 @@ const VERSION_FALLBACK := "dev"
 ## it's now a step of FULL GAME (team select, with its squad table -> match setup).
 const UTIL_ENTRIES := [
 	{"label": "CHARACTER", "scene": "res://scenes/ui/character_screen.tscn"},
+	{"label": "COACH", "scene": "res://scenes/ui/coach_screen.tscn"},
 ]
 const UTIL_ROW_HEIGHT := 28.0
 
@@ -546,7 +547,7 @@ func _build_util_row(parent: Control) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.custom_minimum_size.y = UTIL_ROW_HEIGHT
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override(&"separation", int(SoftBrutalist.SPACE_2))
+	row.add_theme_constant_override(&"separation", int(SoftBrutalist.SPACE_6))
 	parent.add_child(row)
 
 	_util_labels.clear()

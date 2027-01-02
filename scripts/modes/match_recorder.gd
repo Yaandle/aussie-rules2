@@ -148,6 +148,10 @@ func _build_meta() -> void:
 	if GameState.career_active:
 		home_name = CareerProfile.team_name
 		away_name = CareerProfile.current_fixture()
+	var coach: Variant = _game.get("_coach_match")
+	if coach is Dictionary and not (coach as Dictionary).is_empty():
+		home_name = coach["home_name"]
+		away_name = coach["away_name"]
 	var home_code := _code_of(home_name, 3)
 	var away_code := _code_of(away_name, 3)
 	if away_code == home_code:

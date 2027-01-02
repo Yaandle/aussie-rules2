@@ -267,6 +267,8 @@ func _quit_to_menu() -> void:
 func _quit_destination() -> String:
 	var destination := "res://scenes/ui/career_dashboard_screen.tscn" if GameState.career_active \
 		else "res://scenes/ui/main_menu.tscn"
+	if CoachSeason.in_match:
+		destination = CoachScreen.SCENE   # the fixture is still there to play
 	GameState.career_active = false
 	return destination
 

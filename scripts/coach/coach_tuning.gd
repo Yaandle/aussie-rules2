@@ -60,3 +60,30 @@ const INJURY_RISK_MAX := 0.25        # per player per week; unplaytested feel gu
 const FAMILIARITY_START := 0.5       # unplaytested feel guess
 const FAMILIARITY_DECAY := 0.04      # per week; unplaytested feel guess
 const FAMILIARITY_CHANGE_COST := 0.5 # lost per 1.0 of mean slider movement; unplaytested feel guess
+
+# --- Quick score (a Coach game nobody watches; CoachQuickScore) -----------
+## Scoring shots a side gets a minute of play when everything is even, measured
+## from AI-v-AI matches in the engine (2027-01-02, 46 shots: within 15% or so),
+## so a simulated score and a watched one sit on the same ladder.
+const SIM_SHOTS_PER_MINUTE := 0.30
+const SIM_ACCURACY := 0.47           # share of shots that are goals (same measurement)
+## Everything below is a design number: the engine is too noisy to measure a
+## tactic's effect on the score. Each is the share a side's shots change by.
+const SIM_MIDFIELD := 0.020          # per OVR point our midfield is better than theirs
+const SIM_LINE := 0.015              # per OVR point our forwards are better than their defenders
+const SIM_ACCURACY_PER_KICK := 0.35  # accuracy per 1.0 of forwards' kick_accuracy above the usual
+const SIM_KICK_USUAL := 0.55         # a generated squad's mean kick_accuracy
+const SIM_ATTACK_FOR := 0.14         # ATTACKING formation: we score more ...
+const SIM_ATTACK_AGAINST := 0.14     # ... and concede more. DEFENSIVE: both the other way
+const SIM_COUNTER := 0.10            # extra for a DEFENSIVE side against an ATTACKING one
+const SIM_TIGHT := 0.10              # TIGHT pressure: they score less (LOOSE: more)
+const SIM_MAN_UP := 0.03             # man on man: both score a little less
+const SIM_KEEP_SLOWER := 0.08        # keeping the ball: fewer shots at both ends
+const SIM_KEEP_ACCURACY := 0.04      # ... but better ones
+const SIM_KEEP_BEATS_PRESS := 2.0    # keeping the ball turns a tight press against its side
+const SIM_RUN := 0.08                # run and carry: more shots, unless they press tight
+const SIM_DIRECT := 0.08             # straight at goal: more shots, worse ones
+const SIM_DIRECT_ACCURACY := 0.04
+const SIM_WIDE := 0.06               # round the boundary: lower scoring both ways
+const SIM_ENDURANCE := 0.10          # per full scale of endurance over theirs
+const SIM_TIRING := 0.06             # running and pressing cost this at zero endurance
