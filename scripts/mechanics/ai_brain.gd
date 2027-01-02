@@ -205,6 +205,7 @@ var _carry_from := Vector3.INF
 var policy: DqlPolicy = null
 var _dql_choice := 0
 var _dql_next_frame := 0
+var _dql_holder: Node = null   ## who had the ball when a lead was chosen
 ## Off-ball flow state (Tuning.AI_OFFBALL_FLOW). `_look` is this frame's body
 ## facing for PlayerBrain.look_direction (ZERO: face the heading), `_looking`
 ## the hysteresis of _face_ball, `_sway` seconds of pacing for _hold, and
@@ -1246,9 +1247,14 @@ func _learned_run(controller: PlayerController, pos: Vector3, base: Vector3) -> 
 	if policy == null or GameState.phase != GameState.Phase.PLAY \
 			or controller.is_ruck_contestant() or controller.ruck_contest_locked():
 		return false
-	if policy.leading and not _can_lead(controller, pos):
-		_dql_next_frame = 0   # he chooses afresh when he next can
-		return false
+	if policy.leading:
+		# A new man on the ball, or none he can lead for: he chooses afresh.
+		var holder := ball.holder()
+		if holder != _dql_holder or not _can_lead(controller, pos):
+			_dql_holder = holder
+			_dql_next_frame = 0
+		if not _can_lead(controller, pos):
+			return false
 	var frame := Engine.get_physics_frames()
 	if frame >= _dql_next_frame:
 		# The first wait is shortened by his number, so 36 players don't all think

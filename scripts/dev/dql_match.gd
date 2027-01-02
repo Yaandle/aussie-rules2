@@ -14,6 +14,8 @@ extends Node3D
 ## --force     every choice is this number (0 = KEEP, the replay check)
 ## --margin    DqlPolicy.margin: the lead over KEEP a choice needs
 ## --mode      team (every off-ball run) | lead (only while a teammate has the ball)
+## --hold      s a player keeps one choice, 0 for Tuning.AI_DQL_INTERVAL. In lead
+##             mode he chooses again whenever the ball has left the carrier.
 ## --seconds   match time simulated, breaks included
 ## --out       where the decisions go (float32, WIDTH per row)
 ##
@@ -45,6 +47,7 @@ const TERMS: Array[String] = [
 	"cut_off",        # kicks meant for him that the other side got
 	"potential",      # now: DqlState.pass_score, 0 when no teammate has it
 	"chain",          # which of his side's possessions this is
+	"picked",         # kicks a carrier aimed at him
 ]
 ## Row: player, frame, quarter, choice, state, terms.
 const HEAD := 4
@@ -57,6 +60,7 @@ var _epsilon := 0.0
 var _force := -1
 var _margin := 0.0
 var _mode := "team"
+var _hold := 0.0
 var _out := ""
 
 var _game: Node
@@ -89,6 +93,7 @@ var _kick := {}
 var _meant_for := {}
 var _own_value := {}
 var _cut_off := {}
+var _picked := {}
 var _chain := [0, 0]
 var _chain_team := Tuning.Team.NONE
 ## Per team: kicks aimed at a teammate, how many of them he or another marked,
@@ -113,6 +118,7 @@ func _ready() -> void:
 			"force": _force = int(kv[1])
 			"margin": _margin = float(kv[1])
 			"mode": _mode = kv[1]
+			"hold": _hold = float(kv[1])
 			"out": _out = kv[1]
 	_started = Time.get_ticks_msec()
 	if get_tree().node_added.is_connected(Highlights._on_node_added):
@@ -145,6 +151,8 @@ func _ready() -> void:
 	_policy.epsilon = _epsilon
 	_policy.margin = _margin
 	_policy.leading = _mode == "lead"
+	if _hold > 0.0:
+		_policy.interval_frames = roundi(_hold * Engine.physics_ticks_per_second)
 	_policy.rng.seed = hash("dql %d" % _seed)
 	if _weights != "":
 		_policy.net = DqlNet.load_file(_weights)
@@ -217,6 +225,7 @@ func _on_disposed(action: Tuning.Action, kicker: PlayerController) -> void:
 		return
 	if target != null:
 		_targeted[kicker.team] += 1
+		_picked[target] = int(_picked.get(target, 0)) + 1
 	_kick = {"team": kicker.team, "kicker": kicker, "target": target, "x": _ball.global_position.x,
 		"attack": (kicker.brain() as AIBrain).attack_direction, "frame": Engine.get_physics_frames()}
 
@@ -273,6 +282,7 @@ func _on_decided(player: PlayerController, state: PackedFloat32Array, choice: in
 		DqlState.pass_score(holder, player, (player.brain() as AIBrain).attack_direction) \
 			if holder != null and holder != player and holder.team == player.team else 0.0,
 		float(_chain[team]),
+		float(_picked.get(player, 0)),
 	])
 
 

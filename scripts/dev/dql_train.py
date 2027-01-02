@@ -42,7 +42,7 @@ TERMS = [
     "territory", "marks_for", "marks_against", "goals_for", "goals_against",
     "behinds_for", "behinds_against", "won", "lost", "own_marks",
     "crowded", "nearest_opp", "we_hold", "to_carrier",
-    "own_value", "cut_off", "potential", "chain",
+    "own_value", "cut_off", "potential", "chain", "picked",
 ]
 T = {name: i for i, name in enumerate(TERMS)}
 WIDTH = HEAD + STATE + len(TERMS)
@@ -284,7 +284,8 @@ def play(args, seed, learn, weights=None, epsilon=0.0, out=None):
     command = [args.godot, "--headless", "--path", str(args.project), SCENE, "--fixed-fps", "60",
                "--", f"--seed={seed}", f"--seconds={args.seconds}", f"--learn={learn}",
                f"--epsilon={epsilon}", f"--margin={args.margin}",
-               f"--mode={'lead' if args.task == 'lead' else 'team'}"]
+               f"--mode={'lead' if args.task == 'lead' else 'team'}",
+               f"--hold={getattr(args, 'hold', 0.0)}"]
     if weights:
         command.append(f"--weights={weights.resolve().as_posix()}")
     if out:
@@ -397,6 +398,43 @@ def check(args, run):
     return 0 if ok else 1
 
 
+def probe(args, run, pool):
+    """Is there anything to learn? Every choice at random, then what came of each
+    before that player's next one. If the nine come out alike, no amount of
+    training will tell them apart."""
+    run.mkdir(parents=True, exist_ok=True)
+    (run / ".gdignore").touch()
+
+    def one(seed):
+        out = run / f"probe_{seed}.bin"
+        play(args, seed, "both", None, 1.0, out)
+        rows = np.fromfile(out, np.float32).reshape(-1, WIDTH)
+        out.unlink()
+        return rows
+
+    tally = np.zeros((CHOICES, 4))  # choices made, then picked, marked, cut off
+    for rows in pool.map(one, [7000 + i for i in range(args.matches)]):
+        for player in np.unique(rows[:, 0]):
+            mine = rows[rows[:, 0] == player]
+            terms = mine[:, HEAD + STATE:]
+            d = np.diff(terms, axis=0)
+            choice = mine[:-1, 3].astype(int)
+            np.add.at(tally[:, 0], choice, 1)
+            for column, name in ((1, "picked"), (2, "own_value"), (3, "cut_off")):
+                np.add.at(tally[:, column], choice, d[:, T[name]] > 0.5)
+    print(f"hold {args.hold or 0.5:g} s, {args.matches} matches, {int(tally[:, 0].sum())} choices")
+    for k, name in enumerate(CHOICE_NAMES):
+        n = max(1.0, tally[k, 0])
+        rate = tally[k, 1:] / n
+        print(f"  {name:10s} n {int(n):6d}  kicked to {rate[0]:6.2%} +/-{math.sqrt(rate[0] * (1 - rate[0]) / n):.2%}"
+              f"  marked {rate[1]:6.2%}  cut off {rate[2]:6.2%}")
+    everyone = tally[:, 1].sum() / tally[:, 0].sum()
+    chance = tally[:, 0] * everyone
+    # Chi-squared on "kicked to": 15.5 is the 5% line for nine choices.
+    print(f"  kicked to, overall {everyone:.2%}; chi-squared across the nine "
+          f"{float(np.sum((tally[:, 1] - chance) ** 2 / (chance * (1 - everyone)))):.1f} (above 15.5: they differ)")
+
+
 def train(args):
     run = args.run
     run.mkdir(parents=True, exist_ok=True)
@@ -409,7 +447,7 @@ def train(args):
         print(f"resuming at match {learner.matches}, {learner.decisions} decisions", flush=True)
     learner.save(run)
     (run / "run.json").write_text(json.dumps({"task": args.task, "seconds": args.seconds,
-                                              "learn": args.learn}), encoding="utf-8")
+                                              "learn": args.learn, "hold": args.hold}), encoding="utf-8")
     started = time.time()
     first = learner.matches
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
@@ -487,7 +525,7 @@ def train(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mode", choices=["train", "eval", "check"])
+    parser.add_argument("mode", choices=["train", "eval", "check", "probe"])
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--godot", default=GODOT)
@@ -497,6 +535,8 @@ def main():
                         help="which side plays the network while training")
     parser.add_argument("--matches", type=int, default=200, help="total, counting any already played")
     parser.add_argument("--seconds", type=float, default=90.0)
+    parser.add_argument("--hold", type=float, default=0.0,
+                        help="s a player keeps one choice (0: the game's half second)")
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--hours", type=float, default=0.0, help="stop starting matches after this long")
@@ -513,11 +553,15 @@ def main():
     args.run = args.run.resolve()
     args.project = args.project.resolve()
     if args.mode == "eval":
-        args.task = json.loads((args.run / "run.json").read_text(encoding="utf-8"))["task"]
+        saved = json.loads((args.run / "run.json").read_text(encoding="utf-8"))
+        args.task, args.hold = saved["task"], saved.get("hold", 0.0)
     if args.mode == "train":
         train(args)
     elif args.mode == "check":
         return check(args, args.run)
+    elif args.mode == "probe":
+        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+            probe(args, args.run, pool)
     else:
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             evaluate(args, args.run, pool, f"eval {args.eval_seeds}" + (f" margin {args.margin:g}" if args.margin else ""))
