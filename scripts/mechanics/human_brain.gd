@@ -75,6 +75,14 @@ func wants_handball() -> bool:
 	return InputManager.consume_buffered_press(&"handball")
 
 
+func charges_handball() -> bool:
+	return true
+
+
+func handball_held() -> bool:
+	return InputManager.gameplay_input_enabled and Input.is_action_pressed(&"handball")
+
+
 func wants_bounce() -> bool:
 	return InputManager.consume_buffered_press(&"bounce")
 

@@ -47,6 +47,8 @@ About 110 minutes in the order below.
 - [ ] Ruck: the hit-out tap leaves at about 6 m/s and first lands about 6 m away (raise `RUCK_HIT_OUT_SPEED` to ~12.6 for the old 15 m if it feels short); tapped to a runner it reads as a tap to him.
 - [ ] After the ruck tap, take control of a runner and the chase camera swings round behind the player (the same pan as after a switch) instead of staying side-on; moving the right stick cancels the swing.
 - [ ] Animation LOD: in FULL SIDE and chase, players 35 m and 70 m from the camera run and turn normally with no visible stutter and no pose pop as they come closer; `ANIM_LOD_ENABLED` off is the comparison. A full match holds frame rate with many contests at once.
+- [ ] Handball power (2027-01-02, `Tuning` "HANDBALL_CHARGE_*"): tap X for a short one (about 6-8 m), hold it for a far one (about 20 m, it goes by itself at 0.55 s). The marker and the dotted line show where it is going while you hold. Are the tap and full distances right, and does waiting for the release feel slow under pressure?
+
 
 ## Marking (about 12 min)
 

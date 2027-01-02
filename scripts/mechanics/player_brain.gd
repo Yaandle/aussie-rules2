@@ -190,6 +190,18 @@ func evade_flick() -> Vector2:
 	return Vector2.ZERO
 
 
+## Whether this brain's handball takes its power from how long the button is
+## held (Tuning.HANDBALL_CHARGE_*). Only a human's: everyone else's handball
+## goes at Tuning.HANDBALL_SPEED on the press.
+func charges_handball() -> bool:
+	return false
+
+
+## Held: the handball button is still down (read only while charging).
+func handball_held() -> bool:
+	return false
+
+
 ## Held: the shepherd stance (LT, not carrying). AI never shepherds.
 func wants_shepherd() -> bool:
 	return false

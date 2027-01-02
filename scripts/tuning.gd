@@ -305,6 +305,24 @@ const KICK_BACKSPIN := 26.0            # rad/s end-over-end, the drop punt signa
 const HANDBALL_SPEED := 15.0           # m/s (P1: HANDBALL_RANGE = 34 units)
 const HANDBALL_ANGLE := 9.0            # deg elevation — flat and fast
 const HANDBALL_SPIN := 4.0             # rad/s
+# Power from how long X is held (playtest 2027-01-02: "a full longer press is a
+# far handball, a quick tap is for shorter handball"). The ball leaves on the
+# release, or by itself at HANDBALL_FULL_TIME. HANDBALL_SPEED / ANGLE above
+# stay what every brain that doesn't charge throws (the AI). Unplaytested feel
+# guesses; false = the old single handball on the press.
+const HANDBALL_CHARGE_ENABLED := true
+const HANDBALL_TAP_TIME := 0.12        # s: let go inside this is the shortest handball
+const HANDBALL_FULL_TIME := 0.55       # s held for the longest one
+const HANDBALL_SPEED_SHORT := 10.5     # m/s, about 6 m
+const HANDBALL_SPEED_LONG := 19.5      # m/s, about 20 m
+const HANDBALL_ANGLE_SHORT := 8.0      # deg
+const HANDBALL_ANGLE_LONG := 13.0
+# Who the assist picks while charging: the teammate in the cone nearest this
+# distance for the power held, and nobody if the best is further from it than
+# HANDBALL_ASSIST_SLACK (a long hold is not dragged onto a man at your elbow).
+const HANDBALL_RANGE_SHORT := 5.0      # m
+const HANDBALL_RANGE_LONG := 19.0
+const HANDBALL_ASSIST_SLACK := 7.0
 
 # Rulebook §8: the manual bounce should come back up higher than it did.
 # Cranking this 8 -> 17 across playtests never fixed the ball coming up
@@ -2474,6 +2492,46 @@ const GOAL_KICK_CAMERA_SWEEP_DURATION := 0.55  # s, wide/match view -> behind-ki
 const MARK_STAND_GOAL_SIDE_OFFSET := 0.0   # m goal-side of the mark; 0 = on it
 const MARK_STAND_JOG_SPEED := JOG_SPEED    # m/s onto the mark — a jog, not a drag
 const MARK_STAND_ARRIVE_RADIUS := 0.3      # m — close enough, snap and hold
+# Playtest 2027-01-02: "they get slid over ... get up then walk over". Nobody
+# goes to the mark until they are on their own feet (PlayerController.
+# is_on_own_feet), and inside MARK_STAND_WALK_WITHIN of it they walk.
+const MARK_STAND_WALK_SPEED := 2.4         # m/s, a brisk walk
+const MARK_STAND_WALK_WITHIN := 6.0        # m; further than this they jog first
+# The same for the free kick's taker (FullGame): the stoppage waits until they
+# are up, up to RESTART_WAIT_MAX past its usual length, and within
+# RESTART_WALK_MAX of the spot they walk onto it. Further (a 50 m penalty)
+# they are placed on it once up.
+const RESTART_WALK_MAX := 9.0              # m
+const RESTART_WAIT_MAX := 5.0              # s
+
+# ── Marking jostle (Jostle; playtest 2027-01-02) ─────────────────────
+# LT held by an opponent in a marking contest: the body goes to them and the two
+# fight for position, shoulder to shoulder, hands in their back, or backing in.
+# All unplaytested feel guesses.
+const JOSTLE_ENABLED := true
+const JOSTLE_BALL_RADIUS := 14.0           # m: a kick coming down this close is a contest
+const JOSTLE_CONTEST_HEIGHT := 2.0         # m, the height the drop point is read at
+const JOSTLE_KICK_MIN_RANGE := MARK_STAND_MIN_DISTANCE   # a kick lined up further off than this
+const JOSTLE_ENGAGE_RANGE := 3.2           # m to an opponent to lock on
+const JOSTLE_BREAK_RANGE := 4.0            # m, and they are clear
+const JOSTLE_BODY_GAP := 0.66              # m front or behind (capsules touch at 0.70)
+const JOSTLE_SHOULDER_GAP := 0.68          # m side by side
+const JOSTLE_FRONT_DOT := 0.55             # how squarely in line counts as front or behind
+const JOSTLE_SPOT_HYSTERESIS := 0.15
+const JOSTLE_PULL_GAIN := 5.0              # 1/s toward the spot
+const JOSTLE_PULL_SPEED := 3.5             # m/s, at most
+const JOSTLE_MOVE_SPEED := 2.2             # m/s the stick adds
+const JOSTLE_CONTACT := 0.95               # m: inside this the push is on
+const JOSTLE_PUSH_SPEED := 1.6             # m/s the pair moves at a total mismatch
+const JOSTLE_STICK_DRIVE := 0.6            # share added by pushing the stick into them
+const JOSTLE_GIVE := 0.5                   # and lost by pulling off
+const JOSTLE_FRONT_LEVERAGE := 1.2         # backed in, low and wide
+const JOSTLE_BEHIND_LEVERAGE := 1.0        # reaching with the hands
+const JOSTLE_PARTNER_SPEED := 0.65         # the other body's run while wrestled
+const JOSTLE_HOLD := 0.2                   # s the press outlives the last frame of it
+const JOSTLE_TURN_RATE := 540.0            # deg/s to face the ball
+const JOSTLE_LEAN_DEG := 10.0              # trunk into them
+const JOSTLE_ESCAPE_STICK := 0.85          # sprinting away this hard lets go
 
 # Base reach from the catch point (CarryPoint doubles as the hands here) to
 # the ball's actual position, scaled per tier below. A real arm's-reach

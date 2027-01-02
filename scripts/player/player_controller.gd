@@ -365,6 +365,11 @@ var _intercept_ball: Ball = null
 ## Shepherd stance (LT held, Tuning's "Shepherd stance"), set each physics
 ## frame in _update_locomotion.
 var _shepherding := false
+## Handball charge (Tuning.HANDBALL_CHARGE_*): seconds X has been held (< 0 not
+## charging), and the power the next handball goes at (< 0 the stock handball,
+## every brain that doesn't charge).
+var _handball_hold := -1.0
+var _handball_power := -1.0
 
 ## Slide tackle's dive-in (see _update_slide_dive): while _slide_dive_timer
 ## is positive, _update_locomotion overrides normal input-driven movement
@@ -6104,6 +6109,7 @@ func _update_charge(delta: float) -> void:
 	# to wait for it (Tuning.MARK_RETREAT_DISTANCE).
 	# The same for a set shot's run-up: the kick's already been called for.
 	if is_disposal_held_up():
+		_handball_hold = -1.0
 		_kick_trajectory.update_preview(false, Vector3.ZERO, Vector3.ZERO)
 		return
 
@@ -6172,8 +6178,10 @@ func _update_charge(delta: float) -> void:
 		_kick_aim_yaw = _facing_yaw
 		_begin(Tuning.Action.KICK)
 
-	if _brain.wants_handball() and is_carrying():
-		_begin(Tuning.Action.HANDBALL)
+	if _handball_hold < 0.0 and _brain.wants_handball() and is_carrying():
+		_handball_hold = 0.0
+	if _handball_hold >= 0.0:
+		_step_handball_charge(delta)
 	elif _brain.wants_bounce() and is_carrying():
 		_begin(Tuning.Action.BOUNCE)
 
@@ -6187,8 +6195,51 @@ func _update_charge(delta: float) -> void:
 			params = _shape_curve_launch(params, curve)
 		_kick_trajectory.update_preview(true, params.origin, params.launch_velocity,
 			curve.get("spin", Vector3.ZERO))
+	elif _handball_hold >= Tuning.HANDBALL_TAP_TIME and _brain is HumanBrain:
+		# The same line for a handball being held (not for a tap: it would only flash).
+		var power := handball_charge()
+		var throw := _handball_launch(_assisted_handball_dir(_handball_stick_dir(), power), power)
+		_kick_trajectory.update_preview(true, throw.origin, throw.launch_velocity, Vector3.ZERO)
 	else:
 		_kick_trajectory.update_preview(false, Vector3.ZERO, Vector3.ZERO)
+
+
+## One tick of X held with the ball: the handball goes on the release, or by
+## itself once the hold is as long as it gets. A brain that doesn't charge
+## throws the stock handball on the press.
+func _step_handball_charge(delta: float) -> void:
+	if not is_carrying():
+		_handball_hold = -1.0
+		return
+	var charges := Tuning.HANDBALL_CHARGE_ENABLED and _brain.charges_handball()
+	if charges and _brain.handball_held() and _handball_hold < Tuning.HANDBALL_FULL_TIME:
+		_handball_hold += delta
+		return
+	_handball_power = handball_charge() if charges else -1.0
+	_handball_hold = -1.0
+	_begin(Tuning.Action.HANDBALL)
+
+
+## 0..1: how far between a tap and a full hold the handball being charged is.
+func handball_charge() -> float:
+	return clampf((_handball_hold - Tuning.HANDBALL_TAP_TIME)
+		/ maxf(Tuning.HANDBALL_FULL_TIME - Tuning.HANDBALL_TAP_TIME, 0.01), 0.0, 1.0)
+
+
+static func handball_speed(power: float) -> float:
+	return Tuning.HANDBALL_SPEED if power < 0.0 \
+		else lerpf(Tuning.HANDBALL_SPEED_SHORT, Tuning.HANDBALL_SPEED_LONG, power)
+
+
+static func handball_angle(power: float) -> float:
+	return Tuning.HANDBALL_ANGLE if power < 0.0 \
+		else lerpf(Tuning.HANDBALL_ANGLE_SHORT, Tuning.HANDBALL_ANGLE_LONG, power)
+
+
+## The handball that leaves the hands along `dir` at `power`: what _dispose
+## throws and what the preview line draws.
+func _handball_launch(dir: Vector3, power: float) -> Dictionary:
+	return _launch_from(_ball_hold.global_position, dir, handball_angle(power), handball_speed(power))
 
 
 ## Right stick (or mouse, off the same look input the camera would
@@ -6339,12 +6390,14 @@ func _pick_kick_receiver() -> Dictionary:
 ## Shared by the kick and handball picks: the nearest teammate (by the
 ## distance to his lead point) inside `cone_deg` of `dir` and `max_range`.
 ## `flight` maps a flat distance to the ball's flight time, `delay` is the
-## time from the press to the ball leaving the hand or boot.
+## time from the press to the ball leaving the hand or boot. With `wanted` >= 0
+## (a charged handball) the pick is the one nearest that distance instead, and
+## none further from it than HANDBALL_ASSIST_SLACK.
 func _pick_receiver(dir: Vector3, cone_deg: float, max_range: float,
-		flight: Callable, delay: float) -> Dictionary:
+		flight: Callable, delay: float, wanted := -1.0) -> Dictionary:
 	var cone := deg_to_rad(cone_deg)
 	var best := {}
-	var best_dist := max_range
+	var best_score := INF
 	for other in PlayerRegistry.all():
 		if other == self or other.team != team or other.is_ragdolled():
 			continue
@@ -6353,11 +6406,14 @@ func _pick_receiver(dir: Vector3, cone_deg: float, max_range: float,
 		var to_point := point - global_position
 		to_point.y = 0.0
 		var dist := to_point.length()
-		if dist < 0.01 or dist > best_dist:
+		if dist < 0.01 or dist > max_range:
+			continue
+		var score := dist if wanted < 0.0 else absf(dist - wanted)
+		if score > best_score or (wanted >= 0.0 and score > Tuning.HANDBALL_ASSIST_SLACK):
 			continue
 		if dir.angle_to(to_point / dist) > cone:
 			continue
-		best_dist = dist
+		best_score = score
 		best = {"mate": other, "point": point}
 	return best
 
@@ -6379,23 +6435,28 @@ func _handball_stick_dir() -> Vector3:
 
 
 ## The teammate a handball in `stick_dir` would go to, with its lead point.
-func _pick_handball_receiver(stick_dir: Vector3) -> Dictionary:
+## `power` < 0 is the stock handball: the nearest in the cone.
+func _pick_handball_receiver(stick_dir: Vector3, power := -1.0) -> Dictionary:
 	var carried := Vector3(velocity.x, 0.0, velocity.z) * Tuning.DISPOSAL_MOMENTUM_TRANSFER
+	var speed := handball_speed(power)
+	var angle := handball_angle(power)
 	var flight := func(distance: float) -> float:
-		return PassLead.handball_time(distance, stick_dir, carried)
+		return PassLead.handball_time(distance, stick_dir, carried, speed, angle)
+	var wanted := -1.0 if power < 0.0 \
+		else lerpf(Tuning.HANDBALL_RANGE_SHORT, Tuning.HANDBALL_RANGE_LONG, power)
 	return _pick_receiver(stick_dir, Tuning.PASS_ASSIST_HANDBALL_CONE_DEG,
 		Tuning.PASS_ASSIST_HANDBALL_RANGE, flight,
-		Tuning.action_contact_time(Tuning.Action.HANDBALL))
+		Tuning.action_contact_time(Tuning.Action.HANDBALL), wanted)
 
 
 ## A human's handball turned PASS_ASSIST_HANDBALL_BLEND of the way from the
 ## stick onto the lead point of the teammate in its cone. Everyone else's
 ## (an AI aims by turning onto its receiver, AIBrain._pass_to) is the stick
 ## as given, and so is a handball with nobody in the cone.
-func _assisted_handball_dir(stick_dir: Vector3) -> Vector3:
+func _assisted_handball_dir(stick_dir: Vector3, power := -1.0) -> Vector3:
 	if not (_brain is HumanBrain) or PassLead.handball_blend <= 0.0:
 		return stick_dir
-	var pick := _pick_handball_receiver(stick_dir)
+	var pick := _pick_handball_receiver(stick_dir, power)
 	if pick.is_empty():
 		return stick_dir
 	var to_point: Vector3 = (pick.point as Vector3) - global_position
@@ -6412,7 +6473,12 @@ func _update_pass_target() -> void:
 	_pass_target = null
 	if not (_brain is HumanBrain) or not is_carrying() or is_ragdolled() or _stun_timer > 0.0:
 		return
-	var pick := _pick_kick_receiver() if _charging else _pick_handball_receiver(_handball_stick_dir())
+	# Not charging, the marker shows who a tap would find.
+	var power := -1.0
+	if Tuning.HANDBALL_CHARGE_ENABLED and _brain.charges_handball():
+		power = handball_charge() if _handball_hold >= 0.0 else 0.0
+	var pick := _pick_kick_receiver() if _charging \
+		else _pick_handball_receiver(_handball_stick_dir(), power)
 	if pick.is_empty():
 		return
 	_pass_target = pick.mate
@@ -6524,7 +6590,7 @@ func _begin(action: Tuning.Action) -> void:
 		# _wish_dir there is still the run you marked on and a handball off
 		# the mark went that way whatever you held (found 2026-11-02 in the
 		# kicking-circuit drill, C's handball to A).
-		_handball_aim_dir = _assisted_handball_dir(_handball_stick_dir())
+		_handball_aim_dir = _assisted_handball_dir(_handball_stick_dir(), _handball_power)
 	elif action == Tuning.Action.HIT_OUT:
 		# Captured on the RB press so a ruckman can palm it to a runner
 		# rather than only straight off the body: the right stick for a
@@ -6712,8 +6778,8 @@ func _dispose() -> void:
 		# (_ball_hold), not CarryPoint by the hip: with the ball drawn in the
 		# hands, launching from the hip jumped it 0.33-0.38 m back at release.
 		Tuning.Action.HANDBALL:
-			launch = _launch_from(_ball_hold.global_position, _handball_aim_dir,
-				Tuning.HANDBALL_ANGLE, Tuning.HANDBALL_SPEED)
+			launch = _handball_launch(_handball_aim_dir, _handball_power)
+			_handball_power = -1.0
 			spin = right * Tuning.HANDBALL_SPIN
 		Tuning.Action.BOUNCE:
 			launch = _launch_from(_ball_hold.global_position, -global_transform.basis.z,
