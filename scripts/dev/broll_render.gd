@@ -13,7 +13,7 @@ extends Node
 ## Footage is never made up: every shot names a `.replay` (a moment's own, or a
 ## match's full `match.replay`), a frame range, and what the lens follows. The
 ## poses come out of ReplayStage exactly as the highlights exporter draws
-## them, at the recorded 30 fps with no frame interpolation. Only the CAMERA
+## them, at the recording's own frame rate. Only the CAMERA
 ## is new: ReplayStage's presets are the highlight cameras and are left alone;
 ## the rigs here (RIGS below) are dev-only, driven by the shot's numbers.
 ##
@@ -94,7 +94,7 @@ func _ready() -> void:
 			clips.append(merged[String(shot.id)])
 	var f := FileAccess.open(json_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"format": "aussie-rules-2-broll", "version": 1, "resolution": "%dx%d" % [_size.x, _size.y],
-		"fps": 30, "clips": clips}, "  "))
+		"fps": int(_clip.fps()) if _clip != null else HighlightTable.RECORD_FPS, "clips": clips}, "  "))
 	f.close()
 	print("BROLL done: %d clips this run -> %s" % [_report.size(), _out])
 	get_tree().quit()

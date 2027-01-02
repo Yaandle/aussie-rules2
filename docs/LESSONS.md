@@ -583,11 +583,17 @@ change should fit them.
   (presses after the ball has gone) shifts with any non-comment code change,
   even new `Tuning` constants alone (2026-11-18). Caught/missed, bands and
   the summary lines don't move.
-- **Highlights replays assume evenly spaced frames.** The recorder takes one
-  frame per rendered frame at ~30 Hz and a clip plays back at 30 fps, so a
-  variable-rate run plays back sped up and slowed down. Anything that records
-  unattended (`scenes/dev/highlight_generator.tscn`) runs windowed with
-  `--fixed-fps 60`. `scenes/dev/highlight_check.tscn` checks an export.
+- **A recording must not read what the screen's LOD left behind (2026-12-31).**
+  The highlight recorder copied a body only when its skeleton updated, so a far
+  player the animation LOD skipped was saved frozen: running players stood still
+  in ~70% of frames, worst for the CPU. It now sets
+  `PlayerAnimation.record_frame` for the frames it captures, reads every root
+  after all processing, and writes one sample per 1/60 s of physics time,
+  interpolating poses between renders, so playback needs no resampling (only
+  older recordings do: `ReplayClip.keys_around`). Full rate cost 14.8 ms a frame
+  in `ArmGuard` alone until it stopped re-reading the trunk for every test
+  sphere. `replay_smooth_check.tscn` is the check; `highlight_perf.tscn` prices a
+  frame. `scenes/dev/highlight_check.tscn` checks an export.
 - **A score's kick is the last kick nobody has gathered, whoever took it.**
   The recorder used the scoring team's last kick, so a goal that came after
   a turnover, a mark or a ball carried over the line named an earlier kick

@@ -2,7 +2,9 @@ class_name ReplayStage
 extends Node3D
 
 ## Plays a ReplayClip back: the oval, a puppet for every recorded body and
-## the ball, posed frame by frame from the recording. No physics, brains or
+## the ball, posed from the recording at any time between its frames (by
+## recorded time, filling an older recording's stale stretches:
+## ReplayClip.keys_around). No physics, brains or
 ## AnimationTree on anything here; the puppets are bare HumanoidRigs in the
 ## recorded model and kit, so a replay can't change what happened, only how
 ## it's framed.
@@ -51,6 +53,8 @@ const END_FENCE_MARGIN := 3.0
 ## going instead (unplaytested feel guesses below).
 ## How fast it swings round behind a new heading, 1/s.
 const THIRD_HEADING_RATE := 3.0
+## Every *_FRAMES number here is in 30ths of a second (_frames() turns it into
+## the clip's own frames).
 ## Heading is where the player was going over this many frames either side;
 ## under THIRD_MIN_SPEED (m/s) they're standing, so it uses the way they face.
 const THIRD_HEADING_FRAMES := 5
@@ -84,7 +88,10 @@ var shared_field: Field = null
 var _field: Field
 var _ball: Node3D
 var _puppets: Array[Dictionary] = []
+## decode_body() results, keyed by frame and body.
 var _decoded := {}
+## Where each body is as posed, for the cameras.
+var _posed := PackedVector3Array()
 var _focus_point := Vector3.ZERO
 var _ball_point := Vector3.ZERO
 ## The moment's main player (clip focus[0]), for the third-person camera: the
@@ -110,11 +117,8 @@ var _context := {}
 ## The dressing and bodies a camera keeps out of (CameraOccluders), built on
 ## first use once the Field has dressed itself.
 var _occluders: CameraOccluders = null
-## The frame being shown (fractional) and its two recorded neighbours.
+## The frame being shown (fractional).
 var _frame_f := 0.0
-var _cur_a := {}
-var _cur_b := {}
-var _cur_w := 0.0
 ## The director's shot list for the loaded clip and context (_plan_shots).
 var _shots: Array[Dictionary] = []
 
@@ -236,80 +240,90 @@ func _build_puppets() -> void:
 		_puppets.append(entry)
 
 
-func _frame(index: int) -> Dictionary:
-	if not _decoded.has(index):
-		if _decoded.size() > 8:
+func _body(index: int, body: int) -> Dictionary:
+	var key := index * 64 + body
+	if not _decoded.has(key):
+		if _decoded.size() > 400:
 			_decoded.clear()
-		var decoded := clip.decode_light(index) if light else clip.decode(index)
-		decoded["index"] = index
-		_decoded[index] = decoded
-	return _decoded[index]
+		_decoded[key] = clip.decode_body(index, body)
+	return _decoded[key]
 
 
-## Poses everything at `t` seconds into the clip, between recorded frames.
+## Poses everything at `t` seconds into the clip, by recorded time.
 func apply(t: float) -> void:
+	if clip != null and clip.frame_count() > 0:
+		apply_frame(clip.frame_at(t))
+
+
+## Poses everything at frame `f`, which may fall between two recorded frames.
+func apply_frame(f: float) -> void:
 	if clip == null or clip.frame_count() == 0:
 		return
-	var f := clampf(t * clip.fps(), 0.0, float(clip.frame_count() - 1))
+	f = clampf(f, 0.0, float(clip.frame_count() - 1))
 	var ia := int(floor(f))
 	var ib := mini(ia + 1, clip.frame_count() - 1)
 	var w := f - float(ia)
-	var a := _frame(ia)
-	var b := _frame(ib)
 	_frame_f = f
-	_cur_a = a
-	_cur_b = b
-	_cur_w = w
-	if light:
-		_ball_point = (a.ball_pos as Vector3).lerp(b.ball_pos, w)
-	else:
-		_ball.global_transform = Transform3D(Basis((a.ball_rot as Quaternion).slerp(b.ball_rot, w)),
-			(a.ball_pos as Vector3).lerp(b.ball_pos, w))
-		_ball_point = _ball.global_position
-	for i in _puppets.size():
+	var now := lerpf(clip.time_of(ia), clip.time_of(ib), w)
+	_ball_point = clip.ball_position(ia).lerp(clip.ball_position(ib), w)
+	if not light:
+		_ball.global_transform = Transform3D(Basis(clip.ball_rotation(ia).slerp(clip.ball_rotation(ib), w)),
+			_ball_point)
+	var count := (clip.meta.bodies as Array).size()
+	_posed.resize(count)
+	for i in count:
+		# This body's own two keys, and how far between them `now` is.
+		var keys := clip.keys_around(ia, i)
+		var k := w
+		if keys != Vector2i(ia, ib):
+			var span := clip.time_of(keys.y) - clip.time_of(keys.x)
+			k = clampf((now - clip.time_of(keys.x)) / span, 0.0, 1.0) if span > 0.0 else 0.0
+		_posed[i] = clip.body_position(keys.x, i).lerp(clip.body_position(keys.y, i), k)
+		if light or i >= _puppets.size():
+			continue
 		var puppet := _puppets[i]
 		var node: Node3D = puppet.node
 		var skeleton: Skeleton3D = puppet.skeleton
 		if node == null or skeleton == null:
 			continue
-		var ba: Dictionary = a.bodies[i]
-		var bb: Dictionary = b.bodies[i]
-		var rot := (ba.rot as Quaternion).slerp(bb.rot, w)
+		var ba := _body(keys.x, i)
+		var bb := _body(keys.y, i)
+		var rot := (ba.rot as Quaternion).slerp(bb.rot, k)
 		var basis := Basis(rot).scaled(Vector3.ONE * float(puppet.scale))
-		node.global_transform = Transform3D(basis, (ba.pos as Vector3).lerp(bb.pos, w))
+		node.global_transform = Transform3D(basis, _posed[i])
 		var bones_a: Array[Quaternion] = ba.bones
 		var bones_b: Array[Quaternion] = bb.bones
-		var count := mini(bones_a.size(), skeleton.get_bone_count())
-		for k in count:
-			skeleton.set_bone_pose_rotation(k, bones_a[k].slerp(bones_b[k], w))
+		var bones := mini(bones_a.size(), skeleton.get_bone_count())
+		for n in bones:
+			skeleton.set_bone_pose_rotation(n, bones_a[n].slerp(bones_b[n], k))
 		var pos_bones: Array = clip.meta.bodies[i].pos_bones
 		var pos_a: Array[Vector3] = ba.bone_pos
 		var pos_b: Array[Vector3] = bb.bone_pos
-		for k in pos_bones.size():
-			if int(pos_bones[k]) < skeleton.get_bone_count():
-				skeleton.set_bone_pose_position(int(pos_bones[k]), pos_a[k].lerp(pos_b[k], w))
+		for n in pos_bones.size():
+			if int(pos_bones[n]) < skeleton.get_bone_count():
+				skeleton.set_bone_pose_position(int(pos_bones[n]), pos_a[n].lerp(pos_b[n], k))
 	if _occluders != null:
 		_occluders.bodies.clear()
-		for i in (clip.meta.bodies as Array).size():
+		for i in count:
 			if String(clip.meta.bodies[i].kind) == "player":
-				_occluders.bodies.append((a.bodies[i].pos as Vector3).lerp(b.bodies[i].pos, w))
-	_follow_ball = _followed_ball(a)
-	_focus_point = _compute_focus(a, b, w)
-	_update_main(f, a, b, w)
+				_occluders.bodies.append(_posed[i])
+	_follow_ball = _followed_ball(ia)
+	_focus_point = _compute_focus()
+	_update_main(f)
 
 
 ## What the camera follows: the ball, except in a tackle or bump, where it's
 ## the two bodies in it (the ball's often spilled away from them).
-func _compute_focus(a: Dictionary, b: Dictionary, w: float) -> Vector3:
+func _compute_focus() -> Vector3:
 	var type := String(_meta("type", ""))
 	var focus: Array = _meta("focus", [])
 	if (type == "tackle" or type == "bump") and not focus.is_empty():
 		var sum := Vector3.ZERO
 		var n := 0
 		for i: int in focus:
-			if i < 0 or i >= a.bodies.size():
+			if i < 0 or i >= _posed.size():
 				continue
-			sum += (a.bodies[i].pos as Vector3).lerp(b.bodies[i].pos, w)
+			sum += _posed[i]
 			n += 1
 		if n > 0:
 			return sum / float(n) + Vector3.UP * 1.0
@@ -318,9 +332,9 @@ func _compute_focus(a: Dictionary, b: Dictionary, w: float) -> Vector3:
 
 ## The ball, or for a goal or behind, where it was when the clip stopped
 ## following it (see _find_hold_frame).
-func _followed_ball(a: Dictionary) -> Vector3:
+func _followed_ball(index: int) -> Vector3:
 	var p := _ball_point
-	if _hold_frame >= 0 and int(a.index) >= _hold_frame:
+	if _hold_frame >= 0 and index >= _hold_frame:
 		p = clip.ball_position(_hold_frame - 1)
 	if _limit_dir != 0 and float(_limit_dir) * (p.x - _limit_x) > 0.0:
 		p.x = _limit_x
@@ -366,21 +380,21 @@ func _find_hold_frame() -> int:
 
 
 ## The main player's point and heading for the third-person camera.
-func _update_main(f: float, a: Dictionary, b: Dictionary, w: float) -> void:
+func _update_main(f: float) -> void:
 	var focus: Array = _meta("focus", [])
 	var frame := int(round(f))
 	var last := clip.frame_count() - 1
-	var from := maxi(0, frame - THIRD_HEADING_FRAMES)
-	var to := mini(last, frame + THIRD_HEADING_FRAMES)
-	var span := maxf(float(to - from) / clip.fps(), 0.001)
+	var from := maxi(0, frame - _frames(THIRD_HEADING_FRAMES))
+	var to := mini(last, frame + _frames(THIRD_HEADING_FRAMES))
+	var span := maxf(clip.time_of(to) - clip.time_of(from), 0.001)
 	var p0: Vector3
 	var p1: Vector3
 	var facing := Vector3.ZERO
-	if not focus.is_empty() and int(focus[0]) >= 0 and int(focus[0]) < a.bodies.size():
+	if not focus.is_empty() and int(focus[0]) >= 0 and int(focus[0]) < _posed.size():
 		var body := int(focus[0])
-		_main_point = (a.bodies[body].pos as Vector3).lerp(b.bodies[body].pos, w)
-		p0 = clip.body_position(from, body)
-		p1 = clip.body_position(to, body)
+		_main_point = _posed[body]
+		p0 = clip.position_at(from, body)
+		p1 = clip.position_at(to, body)
 		facing = clip.body_facing(frame, body)
 	else:
 		# Nobody to follow (a goal with no kicker): ride the ball.
@@ -413,7 +427,7 @@ func focus_point() -> Vector3:
 
 
 func event_time() -> float:
-	return float(_meta("event_frame", 0)) / clip.fps() if clip != null else 0.0
+	return clip.time_of(int(_meta("event_frame", 0))) if clip != null else 0.0
 
 
 func duration() -> float:
@@ -610,6 +624,11 @@ const LIFT_DOWN_RATE := 1.2
 const PULL_IN_MIN := 2.0
 
 
+## `n` 30ths of a second as a count of the loaded clip's frames.
+func _frames(n: float) -> int:
+	return roundi(n * clip.fps() / 30.0)
+
+
 ## The framing's minimum subject height, as a fraction of the frame.
 static func framing_fraction() -> float:
 	return float(HighlightTable.FRAMING_FRACTION.get(HighlightPrefs.framing(), 0.16))
@@ -642,8 +661,8 @@ func _plan_shots() -> Array[Dictionary]:
 			var cut := _posts_cut_frame(kick, event)
 			if kick >= 0 and not bodies.is_empty():
 				out.append(_side_shot(0, "kick", [bodies[0]], _kick_axis(kick, event), kick))
-				if kick + KICK_HOLD_FRAMES < cut:
-					out.append({"from": kick + KICK_HOLD_FRAMES, "kind": "follow"})
+				if kick + _frames(KICK_HOLD_FRAMES) < cut:
+					out.append({"from": kick + _frames(KICK_HOLD_FRAMES), "kind": "follow"})
 			else:
 				out.append({"from": 0, "kind": "follow"})
 			out.append({"from": cut, "kind": "posts", "cross_z": clip.ball_position(event).z})
@@ -651,11 +670,11 @@ func _plan_shots() -> Array[Dictionary]:
 			if bodies.is_empty():
 				out.append({"from": 0, "kind": "follow"})
 			else:
-				var axis := clip.ball_position(event) - clip.ball_position(maxi(0, event - 20))
+				var axis := clip.ball_position(event) - clip.ball_position(maxi(0, event - _frames(20)))
 				# A ball still well up MARK_CUT_FRAMES out is a kick on its way:
 				# follow its flight, then cut to the contest as it drops in
 				# (the side-on shot alone showed the ball in ~46% of frames).
-				var cut := maxi(0, event - MARK_CUT_FRAMES)
+				var cut := maxi(0, event - _frames(MARK_CUT_FRAMES))
 				if cut > 0 and clip.ball_position(cut).y > FLIGHT_HEIGHT:
 					out.append({"from": 0, "kind": "follow"})
 				else:
@@ -667,7 +686,7 @@ func _plan_shots() -> Array[Dictionary]:
 			else:
 				var axis := Vector3.RIGHT
 				if bodies.size() > 1:
-					axis = clip.body_position(event, bodies[1]) - clip.body_position(event, bodies[0])
+					axis = clip.position_at(event, bodies[1]) - clip.position_at(event, bodies[0])
 				else:
 					axis = clip.body_facing(event, bodies[0])
 				out.append(_side_shot(0, "ruck" if type == "ruck" else "tackle", bodies, axis, event))
@@ -675,9 +694,9 @@ func _plan_shots() -> Array[Dictionary]:
 			if bodies.is_empty():
 				out.append({"from": 0, "kind": "follow"})
 			else:
-				var land := mini(last, event + 60)
+				var land := mini(last, event + _frames(60))
 				out.append(_side_shot(0, "kick", [bodies[0]], _kick_axis(event, land), event))
-				out.append({"from": event + KICK_HOLD_FRAMES, "kind": "follow"})
+				out.append({"from": event + _frames(KICK_HOLD_FRAMES), "kind": "follow"})
 		_:
 			out.append({"from": 0, "kind": "follow"})
 	for i in out.size():
@@ -701,7 +720,7 @@ func _side_shot(from: int, kind: String, bodies: Array[int], axis: Vector3, at: 
 	axis = axis.normalized() if axis.length_squared() > 0.0001 else Vector3.RIGHT
 	var centre := Vector3.ZERO
 	for i in bodies:
-		centre += clip.body_position(at, i)
+		centre += clip.position_at(at, i)
 	centre /= float(bodies.size())
 	var side := Vector3(-axis.z, 0.0, axis.x)
 	# The side with fewer other bodies between the lens and the contest
@@ -727,7 +746,7 @@ func _bodies_between(a: Vector3, b: Vector3, skip: Array[int], at: int) -> int:
 	for i in (clip.meta.bodies as Array).size():
 		if skip.has(i) or String(clip.meta.bodies[i].kind) != "player":
 			continue
-		var p := clip.body_position(at, i)
+		var p := clip.position_at(at, i)
 		var q := Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), a2, b2)
 		if q.distance_to(Vector2(p.x, p.z)) < 1.2 and q.distance_to(a2) > 1.0:
 			n += 1
@@ -738,16 +757,16 @@ func _bodies_between(a: Vector3, b: Vector3, skip: Array[int], at: int) -> int:
 ## within POSTS_CUT_DIST of the line after the kick shot, and no later than
 ## POSTS_LEAD_FRAMES before the score.
 func _posts_cut_frame(kick: int, event: int) -> int:
-	var start := kick + KICK_HOLD_FRAMES if kick >= 0 else 0
+	var start := kick + _frames(KICK_HOLD_FRAMES) if kick >= 0 else 0
 	var direction := 1 if float(_meta("attack_dir", 1.0)) >= 0.0 else -1
 	var line := _field.goal_line_x(direction) if _field != null else float(direction) * Tuning.FIELD_HALF_LENGTH
-	var cut := event - POSTS_LEAD_FRAMES
+	var cut := event - _frames(POSTS_LEAD_FRAMES)
 	for i in range(maxi(start, 0), event):
 		if absf(line - clip.ball_position(i).x) < POSTS_CUT_DIST:
 			cut = mini(cut, i)
 			break
 	if kick >= 0:
-		cut = maxi(cut, kick + 6)
+		cut = maxi(cut, kick + _frames(6))
 	return clampi(cut, 0, event)
 
 
@@ -811,7 +830,7 @@ func _frame_shot(camera: Camera3D, state: Dictionary, shot: Dictionary, portrait
 			look.y = pos.y + tan(tilt) * flat
 			# After the score, settle on the goal square and whoever's in
 			# it, not on where the ball was left.
-			var after := _frame_f - float(_meta("event_frame", 0)) - POSTS_SETTLE_FRAMES
+			var after := (_frame_f - float(_meta("event_frame", 0))) * 30.0 / clip.fps() - POSTS_SETTLE_FRAMES
 			if after > 0.0:
 				var square := Vector3(line - float(direction) * 7.0, 1.2, look.z * 0.5)
 				look = look.lerp(square, clampf(after / 20.0, 0.0, 1.0))
@@ -892,11 +911,9 @@ func _place(camera: Camera3D, pos: Vector3, look: Vector3, fov: float) -> void:
 		camera.look_at(look)
 
 
-## Body `i`'s root now (between the two recorded frames apply() posed).
+## Body `i`'s root now, as apply_frame() posed it.
 func _body_now(i: int) -> Vector3:
-	if _cur_a.is_empty() or i < 0 or i >= (_cur_a.bodies as Array).size():
-		return _ball_point
-	return (_cur_a.bodies[i].pos as Vector3).lerp(_cur_b.bodies[i].pos, _cur_w)
+	return _posed[i] if i >= 0 and i < _posed.size() else _ball_point
 
 
 ## How far back along `dir` from `look` every point fits in the frame with

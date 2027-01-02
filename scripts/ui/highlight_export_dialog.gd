@@ -303,7 +303,7 @@ func _refresh() -> void:
 			_:
 				_labels[i].text = "CLOSE" if _done else "CANCEL" if _exporting else "CLOSE"
 	if has_full_match():
-		var recorded := float(Highlights.full_match.get("frames", 0)) / float(HighlightTable.RECORD_FPS)
+		var recorded := float(Highlights.full_match.get("frames", 0)) / float(Highlights.full_match.get("fps", HighlightTable.RECORD_FPS))
 		_count.text = "Highlight video: %d clip%s, up to %s   ·   Full match: %s recorded, less once the dead time is cut" % [
 			total_clips, "" if total_clips == 1 else "s", _mmss(total_seconds), _mmss(recorded)]
 	else:

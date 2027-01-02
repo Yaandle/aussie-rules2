@@ -7,6 +7,31 @@ series (`F:\dev\video-editor\video-editor`, `studio/daily`). Code:
 `scripts/ui/highlights_screen.gd` and `highlight_export_dialog.gd`. Every
 ranking number is in `highlight_table.gd`; they are unplaytested feel guesses.
 
+## Frame rate and sampling (2026-12-31)
+
+Matches are recorded and exported at **60 fps** (they were 30). The recorder
+takes one frame per 1/60 s of match time on the physics clock, exactly
+(`meta.sampling` "even" in each `.replay` header): frame k is at k / fps. Each
+frame that goes into a recording has every player animated (the animation LOD
+is off for it), and where the game renders under 60 fps the frames between
+renders are interpolated. A recording is about twice the size (~500 MB a match).
+
+A match recorded before this is 30 fps in name, sampled unevenly, and holds
+stale poses for far players. Playback (the Highlights screen and every export)
+goes by `match.json` `frame_times` and fills those stale stretches from the real
+keys either side (`ReplayClip.keys_around`, up to `STALE_FILL_MAX_S`); the
+files themselves aren't changed.
+
+To render an older (or any) export's match video again:
+
+    godot --path . res://scenes/dev/highlight_rerender.tscn -- --match --src=<export folder>
+
+It writes `match_16x9.mp4`, `highlight.mp4` and `match_video.json` to a new
+folder under `highlights/rerender/`.
+
+`scenes/dev/replay_smooth_check.tscn` (headless; `-- --src=<folder>`) fails when
+running players freeze in 2% or more of played-back frames.
+
 ## What the screen does
 
 - **Types**: goals, behinds, marks, tackles, bumps, long kicks, rucks and
@@ -126,7 +151,8 @@ Per moment (v1 fields: `id`, `rank`, `type`, `label`, `caption`, `quarter`,
 
 | field | meaning |
 |---|---|
-| `event_frame` | frame index of the moment itself in the clip (`event_offset_s` × 30) |
+| `event_frame` | frame index of the moment itself in the clip (`event_offset_s` × `fps`) |
+| `fps` | the `.replay`'s frame rate (added 2026-12-31: 60; a row without it is 30) |
 | `frames` | video frames actually rendered |
 | `replay_frames` | frames in the `.replay` |
 | `complete` | `frames` == `replay_frames`; false for a clip cut short by a cancelled export |
@@ -156,22 +182,24 @@ Added 2026-11-24 (still version 2, fields only):
 A score the field trigger reported twice (the ball clipping it again as it
 settled) no longer makes a second moment with `score_before` a goal too high.
 
-Frame numbers are clip frames at 30 fps; the video and the `.replay` line up
-one to one.
+Frame numbers are clip frames at `fps`; the video and the `.replay` line up
+one to one (a re-render of an older match is the exception: 60 fps video from a
+30 fps recording, see below).
 
 ## Full match
 
 Since 2026-11-16 the recorder
 also writes every frame of the match to `highlights/_recording/match.replay`
 as it plays (pref `full_match` in `user://highlights.cfg`, on by default;
-~9 KB a frame, ~130 MB a match). The next match overwrites it; an export
+~9 KB a frame, ~500 MB a match at 60 fps). The next match overwrites it; an export
 copies it into the match folder. It's a ReplayClip with `frame_count` -1
 in its header (frames run to the end of the file), so the video side's
 `replay.py` reads it as is.
 
 `match.json` (`format` "aussie-rules-2-match", `version` 1): `fps`,
 `frame_count`, `duration_s`, `frame_times` (each frame's recorder time, s:
-frames are sampled on a timer and a hitch spaces them unevenly), `segments`
+exact multiples of 1/fps since 2026-12-31; in older recordings they're uneven
+and a reader has to resample by them), `segments`
 (`{quarter, from, to, t_from, t_to}`, a new one at each quarter or pause),
 and `events` (every `kick`, `handball`, `mark`, `tackle`, `bump`, `bounce`,
 `goal`, `behind`, `siren` of the match: `{frame, t, kind, player, team}`).
@@ -217,7 +245,7 @@ better-ranked moment wins.
 
 With the export window's FULL MATCH VIDEO row on (pref `full_video`, on by
 default) an export also renders the whole recording, 16:9 1920x1080 at
-30 fps from `HighlightTable.FULL_MATCH_CAMERA` (broadcast, following the
+60 fps from `HighlightTable.FULL_MATCH_CAMERA` (broadcast, following the
 ball), with breaks and dead time cut (`FullMatchCut`: a stopped match clock
 of `DEAD_MIN` s or more is cut, keeping `DEAD_KEEP_AFTER` s after it stops and
 `DEAD_KEEP_BEFORE` s before play restarts; unplaytested guesses), except
@@ -236,11 +264,14 @@ each quarter is an MJPEG `match_qN_16x9.avi` and `video` is null.
 `match_video.json` (`format` "aussie-rules-2-match-video", `version` 1):
 `fps`, `size`, `camera`, `video`, `parts` (`{quarter, file, video_from,
 frames}`, `file` null once joined into `video`), `frames`, `complete`, `recorded_s`, `video_s`, `trim` (the three
-numbers used), `slow_motion` (whether the export used it), `keep` (`{from, to, quarter, video_from,
+numbers used), `recording_fps` (added 2026-12-31: the rate `keep`'s `from` /
+`to` and each event's `frame` count in; `fps` is the video's, and the two differ
+when a 30 fps recording is re-rendered), `slow_motion` (whether the export used it), `keep` (`{from, to, quarter, video_from,
 video_frames, speed}`: recording frames kept, inclusive, and where they start in the video; `speed` is
 1 normally, 0.6 or 0.3 in a slow-motion stretch, so a range's video frames are 1/speed times its
 recorded time; added 2026-12-07 with the export window's SLOW MOTION row, off by default. A reader that
-assumed one video frame per recorded frame at 30 fps must use `speed`; the zones are
+assumed one video frame per recorded frame must use `speed`, and for an older
+recording map by `match.json` `frame_times`; the zones are
 `HighlightTable.SLOWMO_ZONES`, around each goal, behind, mark, tackle and bump's key frame, and pieces of
 one stretch are consecutive ranges),
 `markers` (every match.json event plus `video_frame` and `cut`: true when it
@@ -269,7 +300,7 @@ replays each clip on every camera preset and reports how far it strays.
 `scripts/dev/broll_render.gd` (+ `scenes/dev/broll_render.tscn`, `broll_render.ps1`, `broll_pick.py`,
 `broll_contact.py`) renders no-HUD gameplay clips for the video-editor repo from real recorded play: a
 shot in `data/broll/shots.json` names a `.replay` (usually a match's `match.replay`), a frame range and what
-the lens follows. Poses come from `ReplayStage` at the recorded 30 fps; the camera is a separate dev-only
+the lens follows. Poses come from `ReplayStage` at the recording's frame rate; the camera is a separate dev-only
 rig set (side / wing / posts / overhead / chase / path, with lens and subject-size numbers), so the highlight
 cameras are untouched. Output goes to `highlights/broll/<date>/` (git-ignored) with `broll.json` and
 `contact.jpg`. 3840x2160 renders at ~0.09 s/frame on the GTX 1660 SUPER. The game has no night or weather.

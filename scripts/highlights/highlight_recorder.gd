@@ -12,13 +12,23 @@ extends Node
 ## the ball or the match, so a match plays exactly the same with it there
 ## or not.
 ##
+## Sampling (2026-12-31): one frame per 1/RECORD_FPS s of match time, exactly,
+## on the physics clock (`meta.sampling` "even"), so frame k plays at k / fps
+## with no resampling. Each rendered frame that a sample needs is captured as a
+## "key" (where everyone is, how they're posed), and samples are interpolated
+## between the two keys around them: at 60 fps and up that's next to nothing,
+## below it the missing samples are filled in. On a captured frame every body
+## is animated (PlayerAnimation.record_frame), so no key holds a far player's
+## last LOD pose (it did: running players were frozen in ~70% of frames).
+##
 ## Poses are read inside each Skeleton3D's `skeleton_updated`: since Godot
 ## 4.3 the skeleton's modifiers (the leg IK, the hands, and the ragdoll's
 ## PhysicalBoneSimulator3D) apply their poses only for that update and the
 ## un-modified pose comes back afterwards, so that signal is the one place
 ## the pose on screen can be read. docs/LESSONS.md's "read a ragdoll's
 ## position from its bodies, not the skeleton" is the same effect seen from
-## a physics frame.
+## a physics frame. Root transforms and the ball are read by a second node that
+## processes last (`Tail`), for every body, whether or not its skeleton did.
 ##
 ## Detection runs on events; HighlightTable holds every threshold and
 ## weight. A moment waits until its play-out has been recorded, then its
@@ -39,12 +49,12 @@ extends Node
 ## moments the ring still held. Same layout as a ReplayClip (its header says
 ## `frame_count` -1: read to the end), so the video side's reader works on it
 ## unchanged. When the match ends `match.json` goes beside it: each frame's
-## recorder time (the recorder samples on a timer, so a hitch spaces frames
-## unevenly and a renderer has to resample), the quarters and gaps
+## recorder time (evenly spaced since 2026-12-31; older recordings were sampled
+## on a timer and a renderer has to resample them), the quarters and gaps
 ## (`segments`), and every event, not only those near a moment. Each moment
 ## gets `match_from`, `match_to` and `match_frame`, its place in that file:
 ## clip frame k is full-match frame match_from + k, byte for byte. Writing a
-## frame is one buffered file write of ~9 KB (~270 KB/s) and no extra
+## frame is one buffered file write of ~9 KB (~540 KB/s) and no extra
 ## capture: the frame is packed for the ring anyway.
 
 signal moment_detected(moment: Dictionary)
@@ -85,8 +95,35 @@ var _full_closed := false
 var write_usec := 0
 
 var _t := 0.0
-var _since_frame := 0.0
+## Physics ticks since the match was attached: the recording's clock (_t is
+## this in seconds).
+var _ticks := 0
+## Whether this rendered frame is being captured as a key.
 var _capture_due := false
+## The next sample's place on the physics clock, ticks; -1 before the first.
+var _next_sample := -1.0
+## The last two keys' match-wide state: {tick, time (ticks, with the fraction
+## of a tick this render is ahead), clock, quarter, scores, ball_pos, ball_rot}.
+## Each body keeps its own half of both.
+var _key := {}
+var _previous_key := {}
+## Time spent capturing and writing frames, microseconds (highlight_perf).
+var cost_usec := 0
+## A body that moved further than this between two keys was put there (a set
+## play's line-up), and the ball this far further than a kick goes: neither is
+## interpolated.
+const TELEPORT := 3.0
+const BALL_TELEPORT := 8.0
+## Ball heights kept for a mark's catch height, seconds.
+const BALL_HEIGHT_MEMORY := 0.4
+
+
+## Runs after every other node's _process, so it reads where bodies ended up.
+class Tail extends Node:
+	var recorder: HighlightRecorder
+
+	func _process(_delta: float) -> void:
+		recorder._capture_transforms()
 ## Ball height over the last few frames, for a mark's catch height.
 var _ball_heights: Array[float] = []
 
@@ -154,6 +191,14 @@ func setup(game: Node) -> void:
 	_ring_times.resize(frames)
 	_ring_index.resize(frames)
 	_connect_events()
+	# Ahead of the players, to say before they animate whether this frame is a
+	# key; the tail after them.
+	process_priority = -1000
+	process_physics_priority = -1000
+	var tail := Tail.new()
+	tail.recorder = self
+	tail.process_priority = 1000
+	add_child(tail)
 	if HighlightPrefs.full_match():
 		_open_full()
 
@@ -199,6 +244,7 @@ func _build_body_table() -> void:
 			_add_body(umpire, rig, metas[-1])
 	_meta = {
 		"fps": HighlightTable.RECORD_FPS,
+		"sampling": "even",
 		"bodies": metas,
 		"teams": {"home": team_name(Tuning.Team.HOME), "away": team_name(Tuning.Team.AWAY)},
 		"field_style": int(Settings.field_style) if "field_style" in Settings else 0,
@@ -217,8 +263,9 @@ func _add_body(owner: Node3D, rig: HumanoidRig, meta: Dictionary) -> void:
 	var index := _bodies.size()
 	_bodies.append({
 		"owner": owner, "rig": rig, "skeleton": skeleton, "pos_bones": pos_bones,
-		"xform": rig.global_transform,
+		"xform": rig.global_transform, "previous_xform": rig.global_transform,
 		"rots": _rest_rotations(skeleton), "pos": _rest_positions(skeleton, pos_bones),
+		"previous_rots": _rest_rotations(skeleton), "previous_pos": _rest_positions(skeleton, pos_bones),
 	})
 	skeleton.skeleton_updated.connect(_on_skeleton_updated.bind(index))
 
@@ -253,6 +300,7 @@ func _name_of(player: PlayerController) -> String:
 func _on_skeleton_updated(index: int) -> void:
 	if not _capture_due:
 		return
+	var t0 := Time.get_ticks_usec()
 	var body := _bodies[index]
 	var skeleton: Skeleton3D = body.skeleton
 	var rots: Array[Quaternion] = body.rots
@@ -262,63 +310,146 @@ func _on_skeleton_updated(index: int) -> void:
 	var pos_bones: PackedInt32Array = body.pos_bones
 	for k in pos_bones.size():
 		pos[k] = skeleton.get_bone_pose_position(pos_bones[k])
-	body.xform = (body.rig as Node3D).global_transform
+	cost_usec += Time.get_ticks_usec() - t0
 
 
-func _process(delta: float) -> void:
-	_t += delta
-	# The skeletons updated after last frame's _process: commit what they
-	# gave, then decide whether this frame is another capture.
+## The rest of this frame's key (from Tail). The poses follow, from each
+## skeleton's update at the end of the frame.
+func _capture_transforms() -> void:
+	if not _capture_due:
+		return
+	var t0 := Time.get_ticks_usec()
+	for body in _bodies:
+		body.xform = (body.rig as Node3D).global_transform
+	var ball_xform := _ball.global_transform if is_instance_valid(_ball) else Transform3D.IDENTITY
+	_key = {
+		"tick": float(_ticks), "time": float(_ticks) + Engine.get_physics_interpolation_fraction(),
+		"clock": MatchState.seconds_remaining, "quarter": MatchState.quarter,
+		"scores": [MatchState.goals[Tuning.Team.HOME], MatchState.behinds[Tuning.Team.HOME],
+			MatchState.goals[Tuning.Team.AWAY], MatchState.behinds[Tuning.Team.AWAY]],
+		"ball_pos": ball_xform.origin, "ball_rot": ball_xform.basis.get_rotation_quaternion(),
+	}
+	cost_usec += Time.get_ticks_usec() - t0
+
+
+func _physics_process(_delta: float) -> void:
+	_ticks += 1
+	_t = float(_ticks) / float(Engine.physics_ticks_per_second)
+
+
+func _process(_delta: float) -> void:
+	# The last frame's key is whole now (its skeletons updated after it).
 	if _capture_due:
-		_commit_frame()
+		_commit_key()
 		_capture_due = false
-	_since_frame += delta
-	var step := 1.0 / HighlightTable.RECORD_FPS
-	if _since_frame >= step:
-		_since_frame = fmod(_since_frame, step)
-		_capture_due = true
+	var now := float(_ticks) + Engine.get_physics_interpolation_fraction()
+	# A key is wanted a little before a sample falls due too, so there is one
+	# just behind it to interpolate from.
+	_capture_due = _next_sample < 0.0 or now >= _next_sample - 0.6 * _ticks_per_sample()
+	PlayerAnimation.record_frame = _capture_due
 	_update_evaluations()
 	_update_pending()
 
 
-func _commit_frame() -> void:
-	var buf := StreamPeerBuffer.new()
-	buf.put_float(MatchState.seconds_remaining)
-	buf.put_u8(MatchState.quarter)
-	buf.put_u8(MatchState.goals[Tuning.Team.HOME])
-	buf.put_u8(MatchState.behinds[Tuning.Team.HOME])
-	buf.put_u8(MatchState.goals[Tuning.Team.AWAY])
-	buf.put_u8(MatchState.behinds[Tuning.Team.AWAY])
-	var ball_xform := _ball.global_transform if is_instance_valid(_ball) else Transform3D.IDENTITY
-	ReplayClip.put_vec3(buf, ball_xform.origin)
-	ReplayClip.put_quat(buf, ball_xform.basis.get_rotation_quaternion())
+static func _ticks_per_sample() -> float:
+	return float(Engine.physics_ticks_per_second) / float(HighlightTable.RECORD_FPS)
+
+
+## Writes every sample the new key has reached, then keeps it as the one the
+## next key is interpolated from.
+func _commit_key() -> void:
+	if _key.is_empty():
+		return
+	var t0 := Time.get_ticks_usec()
+	if _previous_key.is_empty():
+		_previous_key = _key
+		_keep_bodies()
+		_next_sample = float(_key.tick)
+	while _next_sample <= float(_key.time) + 0.001:
+		_write_sample(_next_sample)
+		_next_sample += _ticks_per_sample()
+	_previous_key = _key
+	_key = {}
+	_keep_bodies()
+	cost_usec += Time.get_ticks_usec() - t0
+
+
+func _keep_bodies() -> void:
 	for body in _bodies:
-		var xform: Transform3D = body.xform
-		ReplayClip.put_vec3(buf, xform.origin)
-		ReplayClip.put_quat(buf, xform.basis.get_rotation_quaternion())
-		for q: Quaternion in body.rots:
-			ReplayClip.put_quat(buf, q)
-		for p: Vector3 in body.pos:
-			ReplayClip.put_vec3(buf, p)
+		body.previous_xform = body.xform
+		(body.previous_rots as Array).assign(body.rots)
+		(body.previous_pos as Array).assign(body.pos)
+
+
+## One frame of the recording, at `sample` on the physics clock, between the
+## previous key and the new one. Positions are exact on the tick; poses belong
+## to the render time, a fraction of a tick later.
+func _write_sample(sample: float) -> void:
+	var from := _previous_key
+	var to := _key
+	var by_tick := _share(sample, float(from.tick), float(to.tick))
+	var by_time := _share(sample, float(from.time), float(to.time))
+	var after := to if by_tick >= 1.0 else from
+	var buf := StreamPeerBuffer.new()
+	var same_quarter: bool = from.quarter == to.quarter
+	buf.put_float(lerpf(from.clock, to.clock, by_tick) if same_quarter else float(after.clock))
+	buf.put_u8(after.quarter)
+	for score: int in after.scores:
+		buf.put_u8(score)
+	var ball_w := by_tick
+	if (from.ball_pos as Vector3).distance_to(to.ball_pos) > BALL_TELEPORT:
+		ball_w = 1.0 if by_tick >= 1.0 else 0.0
+	var ball_pos := (from.ball_pos as Vector3).lerp(to.ball_pos, ball_w)
+	ReplayClip.put_vec3(buf, ball_pos)
+	ReplayClip.put_quat(buf, (from.ball_rot as Quaternion).slerp(to.ball_rot, ball_w))
+	for body in _bodies:
+		var a: Transform3D = body.previous_xform
+		var b: Transform3D = body.xform
+		var root_w := by_tick
+		var pose_w := by_time
+		if a.origin.distance_to(b.origin) > TELEPORT:
+			root_w = 1.0 if by_tick >= 1.0 else 0.0
+			pose_w = root_w
+		ReplayClip.put_vec3(buf, a.origin.lerp(b.origin, root_w))
+		ReplayClip.put_quat(buf, a.basis.get_rotation_quaternion().slerp(b.basis.get_rotation_quaternion(), root_w))
+		var rots: Array[Quaternion] = body.rots
+		var old_rots: Array[Quaternion] = body.previous_rots
+		var pos: Array[Vector3] = body.pos
+		var old_pos: Array[Vector3] = body.previous_pos
+		if pose_w >= 0.999:
+			for q: Quaternion in rots:
+				ReplayClip.put_quat(buf, q)
+			for p: Vector3 in pos:
+				ReplayClip.put_vec3(buf, p)
+		else:
+			for i in rots.size():
+				ReplayClip.put_quat(buf, old_rots[i].slerp(rots[i], pose_w))
+			for i in pos.size():
+				ReplayClip.put_vec3(buf, old_pos[i].lerp(pos[i], pose_w))
+	var time := sample / float(Engine.physics_ticks_per_second)
 	_ring[_ring_head] = buf.data_array
-	_ring_times[_ring_head] = _t
+	_ring_times[_ring_head] = time
 	_ring_index[_ring_head] = _frame_index
 	if _full != null:
-		var t0 := Time.get_ticks_usec()
+		var w0 := Time.get_ticks_usec()
 		_full.store_32(buf.data_array.size())
 		_full.store_buffer(buf.data_array)
-		if _frame_index % 60 == 0:
+		if _frame_index % HighlightTable.RECORD_FPS == 0:
 			_touch_lock(_full_dir)
-		_full_times.append(_t)
-		_full_quarters.append(MatchState.quarter)
-		write_usec += Time.get_ticks_usec() - t0
+		_full_times.append(time)
+		_full_quarters.append(int(after.quarter))
+		write_usec += Time.get_ticks_usec() - w0
 	_frame_index += 1
 	_ring_head = (_ring_head + 1) % _ring.size()
 	_ring_count = mini(_ring_count + 1, _ring.size())
 
-	_ball_heights.append(ball_xform.origin.y)
-	if _ball_heights.size() > 12:
+	_ball_heights.append(ball_pos.y)
+	if _ball_heights.size() > int(BALL_HEIGHT_MEMORY * HighlightTable.RECORD_FPS):
 		_ball_heights.pop_front()
+
+
+static func _share(at: float, from: float, to: float) -> float:
+	return clampf((at - from) / (to - from), 0.0, 1.0) if to > from else 1.0
 
 
 ## Frames recorded between `from` and `to` (recorder time), oldest first.
@@ -419,8 +550,9 @@ func flush() -> void:
 	_evaluating.clear()
 	_end_chain()
 	if _capture_due:
-		_commit_frame()
+		_commit_key()
 		_capture_due = false
+	PlayerAnimation.record_frame = false
 	for moment in _pending:
 		moment.out = maxf(0.0, _t - float(moment._t_event))
 		_finish(moment)

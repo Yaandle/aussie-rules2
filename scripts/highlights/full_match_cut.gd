@@ -14,13 +14,15 @@ extends RefCounted
 ## rest is cut. Each recording segment (a quarter, or a run between pauses)
 ## is cut on its own, so nothing ever spans a pause.
 ##
-## The video is an even 30 fps; the recording isn't quite (the recorder
-## samples on a timer). Each kept range is resampled by its recorder times:
+## The video is an even HighlightTable.EXPORT_FPS; the recording needn't be
+## (an older one is 30 fps and uneven). Each kept range is resampled by its
+## recorder times:
 ## video frame j of a range is recorder time t_from + j / fps, which falls
 ## between two recorded frames (`source_frame` gives the fractional index the
 ## ReplayStage poses at).
 
-var fps := 30.0
+## The video's frame rate (not the recording's).
+var fps := float(HighlightTable.EXPORT_FPS)
 var times := PackedFloat64Array()
 ## [{from, to, t_from, t_to, quarter, video_from, video_frames}], frames of
 ## the recording, inclusive, in order.
@@ -44,14 +46,14 @@ static func build(clip: ReplayClip, doc: Dictionary, protect: Array[Vector2i] = 
 	var cut := FullMatchCut.new()
 	cut.protected = protect
 	cut.slow = slow_windows
-	cut.fps = float(doc.get("fps", HighlightTable.RECORD_FPS))
+	var recorded := float(doc.get("fps", HighlightTable.RECORD_FPS))
 	for t in doc.get("frame_times", []):
 		cut.times.append(float(t))
 	if cut.times.size() != clip.frame_count():
 		# No usable times: assume even spacing.
 		cut.times.resize(clip.frame_count())
 		for i in clip.frame_count():
-			cut.times[i] = float(i) / cut.fps
+			cut.times[i] = float(i) / recorded
 	var segments: Array = doc.get("segments", [])
 	if segments.is_empty() and clip.frame_count() > 0:
 		segments = [{"from": 0, "to": clip.frame_count() - 1, "quarter": 0}]

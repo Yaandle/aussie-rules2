@@ -303,7 +303,7 @@ func _show_match(snap: bool, delta := 1.0 / 60.0) -> void:
 		_match_stretch = stretch
 		snap = true    # a new stretch is a new camera: a cut
 		_refresh_match_card()
-	_stage.apply(source / _full.fps())
+	_stage.apply_frame(source)
 	_stage.frame_camera(_camera, _plan.preset(stretch), _portrait, _match_t, maxf(delta, 0.0001), snap)
 	_timeline.set_playhead(int(video_f))
 	var head := _full.frames[int(source)]

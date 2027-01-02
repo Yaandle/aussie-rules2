@@ -452,6 +452,10 @@ var _tree: AnimationTree
 ## for the match's life only: the dev sweeps and viewers run the full rate,
 ## so their tables don't depend on where a camera happens to sit.
 static var lod_enabled := false
+## Set by HighlightRecorder before the players process: this frame's poses go
+## into the recording, so a LOD body is advanced now rather than left holding
+## its last one.
+static var record_frame := false
 ## How many times a tree has been switched between the engine's own processing and
 ## manual advance (each switch rebuilds the tree's track caches). Dev probes read it.
 static var lod_mode_flips := 0
@@ -1345,7 +1349,7 @@ func _lod_update(controller: PlayerController, delta: float) -> bool:
 		_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_lod_owed += delta
 	_lod_frame += 1
-	if _lod_frame < step:
+	if _lod_frame < step and not record_frame:
 		return false
 	_lod_frame = 0
 	_lod_pass_delta = _lod_owed
