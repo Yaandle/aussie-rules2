@@ -4280,7 +4280,7 @@ const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 # Cosmetic only; the switch turns it off. Measured clear in the game
 # (scenes/dev/arm_clearance.tscn); how the eased turn looks is an
 # unplaytested feel guess (ArmGuard.FOLLOW_RATE).
-const ARM_GUARD := true
+static var ARM_GUARD := true   # a static var so perf_probe can time a frame without it
 const ARM_GUARD_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 # The same against other players (LimbClearance, Build 10, docs/
 # BUILD10_MODEL.md): a hand, forearm or elbow inside another player's trunk,

@@ -11,8 +11,15 @@ extends Node
 ##   Godot_console.exe --path . res://scenes/dev/perf_probe.tscn -- \
 ##       [--field=park|bush|regional] [--mode=side|chase] [--quality=0|1|2] \
 ##       [--seconds=30] [--control=single|team] [--seed=1] [--build=<model setting>]
-##   (windowed: it needs a GPU; --headless has no renderer.)
-## Settings are changed in memory only, never saved.
+##       [--vsync=0|1|2]  (0 off, for the real cost of a frame with no 60 Hz cap)
+##       [--record=0|1] [--noanim] [--contest=0|1] [--armguard=0|1] [--recordframes=0|1]
+##       (recordframes=0 stops the highlight recorder forcing every far body to
+##       animate on the frames it captures, to see what that costs)
+##   (windowed for the GPU numbers. Headless with --fixed-fps 60 gives the CPU
+##   cost alone: one physics tick and one frame, as fast as they will run, in
+##   the "PERF summary" line.)
+## Settings are changed in memory only, never saved. The full-match recording is
+## off unless --record=1, which writes over highlights/_recording.
 
 const FULL_GAME := "res://scenes/modes/full_game.tscn"
 
@@ -24,6 +31,9 @@ var _frames := 0
 var _worst := 0.0
 var _early: Array = []
 var _rows: Array = []
+## Wall time of every frame after the first 3 s, ms, and when the last one began.
+var _walls: Array[float] = []
+var _last_usec := 0
 
 
 func _ready() -> void:
@@ -40,15 +50,26 @@ func _ready() -> void:
 			Settings.field_style = Settings.FieldStyle.REGIONAL
 	if _args.has("quality"):
 		Settings.graphics_quality = int(_args.quality) as Settings.GraphicsQuality
+	if _args.has("vsync"):
+		Settings.vsync_mode = int(_args.vsync) as Settings.VSyncMode
 	match String(_args.get("control", "")):
 		"single":
 			Settings.player_control_mode = Settings.PlayerControlMode.SINGLE_PLAYER
 		"team":
 			Settings.player_control_mode = Settings.PlayerControlMode.FULL_TEAM
+	if _args.has("build"):
+		CharacterProfile.model_id = String(_args.build)
+	if _args.has("contest"):
+		Tuning.TACKLE_CONTEST_ENABLED = String(_args.contest) != "0"
+	if _args.has("armguard"):
+		Tuning.ARM_GUARD = String(_args.armguard) != "0"
 	if _args.has("mode"):
 		Settings.full_game_camera_mode = Settings.FullGameCameraMode.THIRD_PERSON \
 			if String(_args.mode) == "chase" else Settings.FullGameCameraMode.FULL_SIDE
 	HighlightPrefs.transient = true
+	# Loaded first, then set, so the load doesn't put the saved value back.
+	HighlightPrefs.full_match()
+	HighlightPrefs._full_match = String(_args.get("record", "0")) != "0"
 	GameState.career_active = false
 	print("PERF setup: field_style=%d quality=%d control=%d camera=%d vsync=%d display=%d window=%s" % [
 		Settings.field_style, Settings.graphics_quality, Settings.player_control_mode,
@@ -58,11 +79,23 @@ func _ready() -> void:
 	var t1 := Time.get_ticks_msec()
 	add_child(_game)
 	var t2 := Time.get_ticks_msec()
+	if _args.has("noanim"):
+		for body: PlayerController in PlayerRegistry.all():
+			var anim := body.get_node_or_null(^"PlayerAnimation")
+			if anim != null:
+				anim.set_process(false)
 	print("PERF load: scene load+instantiate %d ms, add_child (_ready of the whole game) %d ms" % [t1 - t0, t2 - t1])
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 
 func _process(delta: float) -> void:
+	# After the recorder (it runs first) and before any player's animation.
+	if String(_args.get("recordframes", "1")) == "0":
+		PlayerAnimation.record_frame = false
+	var now := Time.get_ticks_usec()
+	if _t >= 3.0 and _last_usec > 0:
+		_walls.append((now - _last_usec) / 1000.0)
+	_last_usec = now
 	_t += delta
 	_second += delta
 	_frames += 1
@@ -92,4 +125,17 @@ func _process(delta: float) -> void:
 		_frames = 0
 		_worst = 0.0
 	if _t >= float(_args.get("seconds", "20")):
+		_summary()
 		get_tree().quit()
+
+
+func _summary() -> void:
+	if _walls.is_empty():
+		return
+	var total := 0.0
+	for ms: float in _walls:
+		total += ms
+	_walls.sort()
+	print("PERF summary %s: frames=%d mean=%.1f ms median=%.1f p95=%.1f p99=%.1f" % [
+		" ".join(OS.get_cmdline_user_args()), _walls.size(), total / _walls.size(),
+		_walls[_walls.size() / 2], _walls[int(_walls.size() * 0.95)], _walls[int(_walls.size() * 0.99)]])
