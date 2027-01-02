@@ -342,11 +342,11 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] Simming a round (F8) or the season (F9) earns a quarter of a played game's upgrades (1.25 a round on Easy: 1, 1, 1, 2 over four; one every other round on Hard). An injured round you sit out earns nothing.
 
 ## Build 10 (2027-01-01; not the default: pick 10THBUILD on the CHARACTER screen. docs/BUILD10_MODEL.md)
-- [ ] Look: in a Full Game on Field 1 the new player reads as an athletic AFL player at broadcast, side-on and 3rd-person distance; chevron guernsey, shorts stripe and sock hoops in your team colours and the opposition's; number readable; face and hair hold up in the CHARACTER screen and a goal replay. Anything flickering, see-through or poking through?
+- [ ] Look (photographic body, 2027-01-02): in a Full Game on Field 1 the new player reads as a real athlete at side-on, 3rd-person and replay distance, not a plastic or shiny one; chevron guernsey, sock hoops, boots and number in your team colours and the opposition's. Does the face, the hair (especially the mullet from behind) or the skin tone look wrong in any light? Anything flickering, see-through or poking through?
 - [ ] Bending: running, kicking, marking and getting up, elbows and knees keep a shape (no pinched hose) and never bend the wrong way.
 - [ ] Hands on the ball: marking (chest, overhead, on the run), carrying and gathering, the fingers sit on the football, not through it or floating off it.
 - [ ] Bodies: in a pack, a tackle and a fend, hands and forearms rest on the other player instead of passing through him. Any arm that jerks or bends oddly near another player? (`Tuning.LIMB_CLEARANCE` false turns it off.)
-- [ ] Frame rate with 36 Build 10 players is no worse than with Build 8 or 9 (side camera and 3rd person).
+- [ ] Frame rate with 36 Build 10 players against Build 8 or 9, side camera and 3rd person: it costs about 0.5 ms a frame more in the stress probe and was not measured in a real match. Say if you can feel it.
 
 
 ## CPU shots at goal (2027-01-01; `Tuning` "AI_SHOT_*", "AI_CENTRE_*", `AIBrain._centre_option`)

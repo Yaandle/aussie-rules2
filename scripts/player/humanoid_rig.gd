@@ -496,6 +496,10 @@ func _recolour_imported(node: Node, kit: Dictionary) -> void:
 				var source := mi.mesh.surface_get_material(surface) as BaseMaterial3D
 				if source == null:
 					continue
+				var material_name := source.resource_name.to_lower()
+				if material_name.contains(PHOTO_MATERIAL_WORD):
+					_apply_photo_shader(mi, surface, kit, material_name.contains("hair"))
+					continue
 				if source.resource_name.to_lower().contains(KIT_MATERIAL_WORD):
 					_apply_kit_shader(mi, surface, kit)
 					continue
@@ -528,6 +532,35 @@ func _apply_kit_shader(mi: MeshInstance3D, surface: int, kit: Dictionary) -> voi
 		_kit_material.shader = KIT_SHADER
 	mi.set_surface_override_material(surface, _kit_material)
 	_imported_has_socks = true
+	_set_kit_parameters(mi, kit)
+
+
+## A material whose Blender name holds this word (Build 10's "PhotoBody_Mat" and
+## "PhotoHair_Mat") takes the textured skin-and-kit shader, or the hair cards'.
+## Both read the same per-instance colours as the kit shader.
+const PHOTO_MATERIAL_WORD := "photo"
+const PHOTO_SHADER := preload("res://assets/shaders/player_photo.gdshader")
+const PHOTO_HAIR_SHADER := preload("res://assets/shaders/player_photo_hair.gdshader")
+## build_10thbuild_textures.py writes these; loaded only when a model needs them.
+const PHOTO_TEXTURES := "res://assets/characters/10thbuild/"
+static var _photo_body: ShaderMaterial
+static var _photo_hair: ShaderMaterial
+
+func _apply_photo_shader(mi: MeshInstance3D, surface: int, kit: Dictionary, hair: bool) -> void:
+	if _photo_body == null:
+		_photo_body = ShaderMaterial.new()
+		_photo_body.shader = PHOTO_SHADER
+		for texture_name: String in ["skin_albedo", "skin_normal", "skin_pores", "eye_albedo", "fabric_normal", "brow_mask"]:
+			_photo_body.set_shader_parameter(texture_name, load(PHOTO_TEXTURES + texture_name + ".png"))
+		_photo_hair = ShaderMaterial.new()
+		_photo_hair.shader = PHOTO_HAIR_SHADER
+		_photo_hair.set_shader_parameter(&"cards", load(PHOTO_TEXTURES + "hair_atlas.png"))
+	mi.set_surface_override_material(surface, _photo_hair if hair else _photo_body)
+	_imported_has_socks = true
+	_set_kit_parameters(mi, kit)
+
+
+func _set_kit_parameters(mi: MeshInstance3D, kit: Dictionary) -> void:
 	for slot: String in ["jersey", "shorts", "socks", "boot", "trim", "accent"]:
 		mi.set_instance_shader_parameter(&"kit_" + slot, kit[slot])
 	mi.set_instance_shader_parameter(&"kit_sash", 1 if kit_sash else 0)

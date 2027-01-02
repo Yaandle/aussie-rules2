@@ -64,8 +64,8 @@ def skin():
 	# Roughness in alpha, from the specular map: shinier on the forehead, nose
 	# and lips, duller where it is dark.
 	spec = load(MINDFRONT + "_SPEC.png", "L", size)
-	rough = np.clip(0.68 - (spec - 0.30) * 0.55, 0.44, 0.76)
-	rough = np.where(spec < 0.02, 0.60, rough) + noise(2048, 512) * 0.035
+	rough = np.clip(0.74 - (spec - 0.30) * 0.45, 0.55, 0.82)
+	rough = np.where(spec < 0.02, 0.66, rough) + noise(2048, 512) * 0.035
 	save("skin_albedo.png", np.dstack((colour, rough)))
 	save("skin_normal.png", load(MINDFRONT + "_NRM.png", size=size))
 
@@ -91,7 +91,11 @@ def fabric():
 
 
 def eyes():
-	save("eye_albedo.png", load(SYSTEM + "/eyes/materials/brown_eye.png", size=(512, 512)))
+	# The iris is a saturated red-brown and the whites glare in shade: calmed.
+	colour = load(SYSTEM + "/eyes/materials/brown_eye.png", size=(512, 512))
+	lum = (colour @ LUM)[..., None]
+	colour = lum + (colour - lum) * 0.62
+	save("eye_albedo.png", colour * 0.88)
 
 
 def hair_atlas():
@@ -99,20 +103,21 @@ def hair_atlas():
 	with alpha, coloured by the shader (mid grey = the player's hair colour)."""
 	out = np.zeros((1024, 2048, 4), dtype=np.float32)
 
-	def put(path, x, y, side, level, contrast):
+	def put(path, x, y, side, level, contrast, density=1.0):
 		im = load(path, "RGBA", (side, side))
 		alpha = im[..., 3]
 		lum = im[..., :3] @ LUM
 		cover = alpha > 0.5
 		grey = level * (1.0 + contrast * (lum / max(float(lum[cover].mean()), 1e-4) - 1.0))
 		out[y:y + side, x:x + side, :3] = grey[..., None]
-		out[y:y + side, x:x + side, 3] = alpha
+		out[y:y + side, x:x + side, 3] = alpha * density
 		# Bleed the grey under the clear texels, so the mips don't darken.
 		out[y:y + side, x:x + side, :3][alpha < 0.02] = level
 
 	put(SYSTEM + "/hair/short01/short01_diffuse.png", 0, 0, 1024, 0.5, 0.75)
-	put(SYSTEM + "/eyebrows/eyebrow010/eyebrow010.png", 1024, 0, 512, 0.40, 0.1)
-	put(SYSTEM + "/eyelashes/eyelashes01/eyelashes01.png", 1536, 0, 512, 0.14, 0.0)
+	# Drawn solid the brows and lashes read as make-up: thinned.
+	put(SYSTEM + "/eyebrows/eyebrow010/eyebrow010.png", 1024, 0, 512, 0.58, 0.1, 0.62)
+	put(SYSTEM + "/eyelashes/eyelashes01/eyelashes01.png", 1536, 0, 512, 0.34, 0.0, 0.55)
 	save("hair_atlas.png", out)
 
 

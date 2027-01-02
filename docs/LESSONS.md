@@ -429,6 +429,13 @@ change should fit them.
 - **A ragdoll limit fix for one build goes in `BodyProfile.OVERRIDES`, and judge it over all scenarios (2027-01-01).** The same elbow stop that passed at mass 1.6 gave 125 degrees at mass 2.0: single runs mislead.
 - **A joint's bend is the angle between the two bones; its direction is a separate, weaker question (2027-01-01).** Projected onto one hinge axis, a running forearm folded out of that plane read 175 degrees for 136 and was clamped into the chest. Clips may roll the upper arm, so only judge "backwards" on a ragdoll. And measure arms on the game's posed meshes (`arm_clearance.tscn`): all the clips read clean while a sprint had a thumb 5 cm inside.
 
+- **Three traps from Build 10's photographic body (2027-01-02).** glTF clamps
+  vertex colours to 0..1, so anything wider (the number box) must be encoded.
+  `.import` files are gitignored, so a texture that needs its settings (mipmaps,
+  normal map, no alpha border fix) needs its `.import` un-ignored. And
+  `ArmGuard`'s rings set the pose a tackle ragdoll starts from: re-measuring
+  them flipped `ragdoll_joint_check`, so A/B any change to them.
+
 ## Verification that works here
 
 - **A new `class_name` script** isn't known to other scripts headless until

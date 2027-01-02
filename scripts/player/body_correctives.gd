@@ -49,6 +49,11 @@ const GRIP_CURL := 0.80
 const OPEN_CURL := -0.20
 ## How fast the fingers move to where they're going (1/s).
 const FINGER_RATE := 16.0
+## Past this the fingers are left as modelled: a hand is about ten pixels there
+## and posing thirty-six players' fingers costs most of a millisecond a frame.
+## Metres to the camera times the tangent of half its field of view, so a long
+## lens still counts as close.
+const FINGER_SEEN := 9.0
 
 var _hinges: Array[Dictionary] = []
 var _hands: Array[Dictionary] = []
@@ -162,7 +167,16 @@ func _process_modification() -> void:
 	var ragdolling := _ragdolling(skeleton)
 	for hinge: Dictionary in _hinges:
 		_pose_hinge(skeleton, hinge, ragdolling)
-	_pose_hands(skeleton, get_process_delta_time())
+	if _hands_seen(skeleton):
+		_pose_hands(skeleton, get_process_delta_time())
+
+
+func _hands_seen(skeleton: Skeleton3D) -> bool:
+	var camera := skeleton.get_viewport().get_camera_3d()
+	if camera == null:
+		return true
+	return camera.global_position.distance_to(skeleton.global_position) \
+		* tan(deg_to_rad(camera.fov) * 0.5) < FINGER_SEEN
 
 
 func _ragdolling(skeleton: Skeleton3D) -> bool:

@@ -50,6 +50,10 @@ HAIR_RGB = (0.16, 0.11, 0.075)
 KIT = {"jersey": (0.07, 0.11, 0.22), "accent": (0.93, 0.68, 0.16), "trim": (0.90, 0.89, 0.84),
 	"shorts": (0.07, 0.09, 0.17), "socks": (0.07, 0.11, 0.22), "tape": (0.86, 0.85, 0.81)}
 
+## Where the shorts end (m): mid-thigh, as in match photos (the thigh runs from
+## 1.085 to the knee at 0.617).
+SHORTS_HEM = 0.865
+
 SIDES = (("l", 1.0), ("r", -1.0))
 FINGERS = ("index", "middle", "ring", "pinky")
 
@@ -137,11 +141,13 @@ class Trunk:
 
 
 ## (height, x scale, y shift, z shift): hips and shoulders in to the skeleton's
-## pivots, the pelvis down to its lower hip joint.
+## pivots, the pelvis down to its lower hip joint, and the whole trunk back
+## (+y) so it is centred on the spine bones, where the other builds' are and
+## the ragdoll's capsules lie: unshifted its front stood 5 cm past them.
 TRUNK_PROFILE = (
-	(0.80, 0.90, 0.000, -0.080), (1.10, 0.90, 0.000, -0.085), (1.20, 0.92, 0.000, -0.080),
-	(1.35, 0.95, 0.000, -0.050), (1.55, 0.93, 0.012, -0.025), (1.73, 0.89, 0.024, -0.008),
-	(1.86, 0.96, 0.028, -0.004), (2.20, 1.00, 0.030, -0.004),
+	(0.80, 0.90, 0.015, -0.080), (1.10, 0.90, 0.028, -0.085), (1.20, 0.92, 0.030, -0.080),
+	(1.35, 0.95, 0.034, -0.050), (1.55, 0.93, 0.030, -0.025), (1.73, 0.89, 0.030, -0.008),
+	(1.86, 0.96, 0.030, -0.004), (2.20, 1.00, 0.030, -0.004),
 )
 ## The top of the neck, about which the head is scaled.
 NECK_TOP = (0.0, -0.02, 1.86)
@@ -241,7 +247,9 @@ def skeleton_weights(positions, normals, mh_weights, bones):
 				length, length2 = np.linalg.norm(elbow - shoulder), np.linalg.norm(wrist - elbow)
 				past = float(np.dot(p - elbow, uf))
 				at = float(np.dot(p - shoulder, ue)) if past < 0.0 else length + past
-				fix = 0.72 * float(bump((at - length) / 0.062))
+				# The corrective rides out to the elbow's point as the joint folds:
+				# the crease side (front, -y) takes less of it, or the crook opens.
+				fix = 0.72 * float(bump((at - length) / 0.062) * (0.45 + 0.55 * ramp(n[1], -0.6, 0.2)))
 				bic = 0.6 * float(bump((at - 0.205) / 0.105) * ramp(-n[1], 0.25, 0.85))
 				twist = float(ramp(at - length, 0.07, length2 - 0.015))
 				w[upper] = a * (1.0 - fix) * (1.0 - bic)
@@ -318,6 +326,7 @@ def material(name, colour=(1, 1, 1), image=None, roughness=0.6, alpha=False, sss
 		bsdf.inputs["Subsurface Weight"].default_value = sss
 		bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.45, 0.22)
 		bsdf.inputs["Subsurface Scale"].default_value = 0.008
+		bsdf.inputs["Specular IOR Level"].default_value = 0.30
 	if image is not None:
 		tex = nt.nodes.new("ShaderNodeTexImage")
 		tex.image = bpy.data.images.load(image, check_existing=True)
@@ -335,7 +344,7 @@ def material(name, colour=(1, 1, 1), image=None, roughness=0.6, alpha=False, sss
 
 def skin_material():
 	"""The skin atlas, mixed toward hair by Col's green (fade and stubble)."""
-	mat = material("B10_Skin", image=SKIN_TEXTURE, roughness=0.48, sss=1.0)
+	mat = material("B10_Skin", image=SKIN_TEXTURE, roughness=0.66, sss=1.0)
 	nt = mat.node_tree
 	bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
 	tex = next(n for n in nt.nodes if n.type == 'TEX_IMAGE')
@@ -348,7 +357,16 @@ def skin_material():
 	nt.links.new(sep.outputs["Green"], mix.inputs["Factor"])
 	nt.links.new(tex.outputs["Color"], mix.inputs["A"])
 	mix.inputs["B"].default_value = tuple(c ** 2.2 for c in HAIR_RGB) + (1.0,)
-	nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+	brow = nt.nodes.new("ShaderNodeTexImage")
+	brow.image = bpy.data.images.load(os.path.abspath(os.path.join(TEXTURES, "brow_mask.png")), check_existing=True)
+	brow.image.colorspace_settings.name = 'Non-Color'
+	brow.image.reload()
+	over = nt.nodes.new("ShaderNodeMix")
+	over.data_type = 'RGBA'
+	nt.links.new(brow.outputs["Color"], over.inputs["Factor"])
+	nt.links.new(mix.outputs["Result"], over.inputs["A"])
+	over.inputs["B"].default_value = tuple(c ** 2.2 for c in HAIR_RGB) + (1.0,)
+	nt.links.new(over.outputs["Result"], bsdf.inputs["Base Color"])
 	return mat
 
 
@@ -366,6 +384,16 @@ def card_material():
 	nt.links.new(tex.outputs["Color"], mix.inputs["A"])
 	mix.inputs["B"].default_value = tuple(min(1.0, 2.0 * c ** 2.2) for c in HAIR_RGB) + (1.0,)
 	nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+	col = nt.nodes.new("ShaderNodeAttribute")
+	col.attribute_name = "Col"
+	sep = nt.nodes.new("ShaderNodeSeparateColor")
+	times = nt.nodes.new("ShaderNodeMath")
+	times.operation = 'MULTIPLY'
+	nt.links.new(col.outputs["Color"], sep.inputs[0])
+	nt.links.new(tex.outputs["Alpha"], times.inputs[0])
+	nt.links.new(sep.outputs["Green"], times.inputs[1])
+	nt.links.new(times.outputs[0], bsdf.inputs["Alpha"])
+	mat.surface_render_method = 'DITHERED'
 	return mat
 
 
@@ -381,6 +409,9 @@ def preview_materials():
 		"shorts": material("B10_Shorts", KIT["shorts"], roughness=0.65),
 		"socks": material("B10_Socks", KIT["socks"], roughness=0.85),
 		"tape": material("B10_Tape", KIT["tape"], roughness=0.85),
+		"boot": material("B10_Boot", (0.07, 0.07, 0.08), roughness=0.5),
+		"sole": material("B10_Sole", (0.03, 0.03, 0.03), roughness=0.7),
+		"studs": material("B10_Stud", (0.12, 0.12, 0.13), roughness=0.6),
 		"hair": cards, "brows": cards, "lashes": cards,
 	}
 
@@ -532,16 +563,18 @@ def g_jersey(p, m):
 
 def g_shorts(p, m):
 	hands = (0.30 - arm_weight(m)) * 0.2
-	return np.minimum(np.minimum(p[:, 2] - 0.805, 1.178 - p[:, 2]), hands)
+	return np.minimum(np.minimum(p[:, 2] - SHORTS_HEM, 1.178 - p[:, 2]), hands)
 
 
 def g_socks(p, m):
-	return np.minimum(p[:, 2] - 0.112, 0.552 - p[:, 2])
+	return np.minimum(p[:, 2] - 0.126, 0.552 - p[:, 2])
 
 
 def g_skin(p, m):
-	"""Bare skin, and a margin under every cloth edge."""
-	hidden = np.maximum(np.maximum(g_jersey(p, m), g_shorts(p, m)), g_socks(p, m))
+	"""Bare skin, and a margin under every cloth edge: a long one up the thighs,
+	or a leg thrown back shows nothing up the shorts."""
+	legs = np.minimum(g_shorts(p, m), p[:, 2] - (SHORTS_HEM + 0.075))
+	hidden = np.maximum(np.maximum(g_jersey(p, m), legs), g_socks(p, m))
 	return np.minimum(0.022 - hidden, p[:, 2] - 0.125)
 
 
@@ -572,6 +605,17 @@ def smooth(m, rounds, weight=0.5):
 			key = (min(a, b), max(a, b))
 			edges[key] = edges.get(key, 0) + 1
 	rim = {v for e, n in edges.items() if n == 1 for v in e}
+	along = {}
+	for (a, b), n in edges.items():
+		if n == 1:
+			along.setdefault(a, []).append(b)
+			along.setdefault(b, []).append(a)
+	for _ in range(6):
+		new = list(m.pos)
+		for i, nb in along.items():
+			if len(nb) == 2:
+				new[i] = m.pos[i] * 0.5 + (m.pos[nb[0]] + m.pos[nb[1]]) * 0.25
+		m.pos = new
 	for _ in range(rounds):
 		new = list(m.pos)
 		for i, nb in enumerate(near):
@@ -655,7 +699,7 @@ def shorts_folds(p):
 	z, x = p[:, 2], p[:, 0]
 	crotch = bump(np.hypot(x * 0.9, z - 0.99) / 0.15)
 	out = 0.0040 * crotch * np.sin(np.arctan2(z - 0.99, np.abs(x) + 0.02) * 11.0 + wobble(p, 2.0))
-	hang = bump((z - 0.86) / 0.11)
+	hang = bump((z - 0.91) / 0.10)
 	out += 0.0030 * hang * np.sin(np.arctan2(np.abs(x) - 0.125, -p[:, 1]) * 7.0 + z * 20.0)
 	return out + 0.0015
 
@@ -678,16 +722,11 @@ def kit(body, bones):
 	jersey = garment(region(body, g_jersey), lambda p: np.full(len(p), 0.0058), 12, jersey_folds)
 	# Binding round the neck and armholes.
 	jersey = paint_slot(jersey, lambda p, m: 0.012 - g_binding(p, m), "trim")
-	# Side panels, by which way the body under the cloth faces.
-	jersey = paint_slot(jersey, lambda p, m: np.minimum(
-		np.abs(np.array(m.nrm)[:, 0]) - 0.85, np.minimum(1.56 - p[:, 2], np.abs(p[:, 0]) - 0.10)),
-		"accent", ("jersey",))
 	shorts = garment(region(body, g_shorts),
-		lambda p: np.interp(p[:, 2], (0.80, 0.90, 1.05, 1.13, 1.18), (0.021, 0.017, 0.012, 0.0118, 0.0122)),
+		lambda p: np.interp(p[:, 2], (SHORTS_HEM, 0.94, 1.05, 1.13, 1.18), (0.019, 0.015, 0.012, 0.0118, 0.0122)),
 		14, shorts_folds, "shorts")
 	shorts = paint_slot(shorts, lambda p, m: np.minimum(
 		np.abs(np.array(m.nrm)[:, 0]) - 0.90, np.abs(p[:, 0]) - 0.14), "accent")
-	shorts = paint_slot(shorts, lambda p, m: p[:, 2] - 1.150, "trim")
 	socks = garment(region(body, g_socks), lambda p: np.full(len(p), 0.0034), 6, sock_folds, "socks")
 	for lo, hi in ((0.462, 0.484), (0.508, 0.530)):
 		socks = paint_band(socks, lo, hi, "accent")
@@ -770,7 +809,9 @@ def parts(b):
 
 ## (angle round the head from the front, height above the eyes): the sides are
 ## cut back to here and the skin under them faded; the front and back keep theirs.
-SIDE_CUT = ((0.0, -1.0), (0.75, -1.0), (1.0, 0.030), (1.6, 0.048), (2.15, 0.026), (2.5, -1.0), (math.pi, -1.0))
+SIDE_CUT = ((0.0, 0.000), (0.70, 0.006), (0.95, 0.030), (1.60, 0.046), (2.15, 0.026), (2.45, -0.035), (math.pi, -0.300))
+## Height above the cut over which a card fades out (m).
+SIDE_FEATHER = 0.030
 ## (u, v, width, height) of each part in hair_atlas.png, v from the bottom.
 ATLAS = {"hair": (0.0, 0.0, 0.5, 1.0), "brows": (0.5, 0.5, 0.25, 0.5), "lashes": (0.75, 0.5, 0.25, 0.5)}
 
@@ -781,20 +822,233 @@ def in_atlas(m):
 	return m
 
 
+def take(m, wanted):
+	"""A copy of the faces of `m` that `wanted` marks."""
+	out = Mesh()
+	out.pos, out.nrm, out.w = list(m.pos), list(m.nrm), list(m.w)
+	out.faces = [list(f) for f, w in zip(m.faces, wanted) if w]
+	out.uv = [u for u, w in zip(m.uv, wanted) if w]
+	out.slot = [s for s, w in zip(m.slot, wanted) if w]
+	return out.compact()
+
+
+def side_line(p, eye):
+	"""Metres above the height the sides are cut to."""
+	return p[:, 2] - (eye[2] + np.interp(head_angle(p, eye), [a for a, _ in SIDE_CUT], [h for _, h in SIDE_CUT]))
+
+
 def hair(b, eye):
 	"""A CC0 short cut made his: sides faded, the back grown into a short
-	mullet. Its loose strips of tufts are dropped; drawn here they read as dirt."""
+	mullet. Its loose strips of tufts are dropped; drawn here they read as dirt.
+	Returns the Mesh and, per vertex, how much of the card shows (1 full) and
+	how far it is above the mullet's lower edge (1 = 35 mm or more)."""
 	d = mh.SYSTEM + "/hair/short01/short01"
 	m = proxy(b, d + ".mhclo", d + ".obj", "hair", lambda uv: uv[0] < 0.69 and uv[1] < 0.935)
-	m = cut(m, lambda p, m: p[:, 2] - (eye[2] + np.interp(head_angle(p, eye),
-		[a for a, _ in SIDE_CUT], [h for _, h in SIDE_CUT])))
+	# Split the big polygons by the fade first, or it has no vertices to ride on.
+	above = side_line(m.P(), eye)
+	near = [min(abs(above[i]) for i in f) < 0.045 for f in m.faces]
+	m = take(m, [not n for n in near]).add(subdivide(take(m, near)))
+	m = cut(m, lambda p, m: side_line(p, eye) + 0.004)
 	p = m.P()
+	show = ramp(side_line(p, eye), -0.004, SIDE_FEATHER)
 	back = ramp(head_angle(p, eye), 1.9, 2.6) * ramp(eye[2] + 0.015 - p[:, 2], 0.0, 0.085)
 	p[:, 2] -= 0.052 * back
 	p[:, 1] += 0.010 * back
 	m.pos = list(p)
 	m.nrm = list(vertex_normals(p, m.faces))
+	return m, show, edge_height(m, eye)
+
+
+def edge_height(m, eye):
+	"""How far each vertex is from the open edge under the back of the head,
+	0 on it to 1 at 35 mm: the shader combs that edge into points."""
+	p = m.P()
+	uses = {}
+	for f in m.faces:
+		for i, a in enumerate(f):
+			key = tuple(sorted((a, f[(i + 1) % len(f)])))
+			uses[key] = uses.get(key, 0) + 1
+	rim = sorted({v for key, n in uses.items() if n == 1 for v in key})
+	angle = head_angle(p, eye)
+	rim = [v for v in rim if angle[v] > 1.9 and p[v, 2] < eye[2] - 0.02]
+	if not rim:
+		return np.ones(len(p))
+	near = np.sqrt(((p[:, None, :] - p[rim][None, :, :]) ** 2).sum(axis=2)).min(axis=1)
+	return ramp(near, 0.0, 0.035)
+
+
+# ── boots ──────────────────────────────────────────────────────────────
+
+## Points round one cross section of a boot.
+RING = 20
+## Stud height (m): the ground is under them.
+STUD = 0.011
+
+
+def boot(whole, side):
+	"""A boot lofted along one bare foot: a flat sole, rounded upper, studs,
+	laces and a side flash. `side` is +1 left, -1 right."""
+	pos = whole.P()
+	foot = pos[(pos[:, 0] * side > 0) & (pos[:, 2] < 0.19)]
+	heel, toe = foot[:, 1].max() + 0.008, foot[foot[:, 2] < 0.08][:, 1].min() - 0.010
+	stations = (0.0, 0.035, 0.09, 0.18, 0.28, 0.38, 0.48, 0.58, 0.68, 0.78, 0.86, 0.93, 0.975, 1.0)
+	pinch = (0.35, 0.68, 0.90, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.97, 0.86, 0.66, 0.34)
+	sole = STUD
+	rows = []
+	for t in stations:
+		y = heel + (toe - heel) * t
+		near = foot[np.abs(foot[:, 1] - y) < 0.022]
+		low = near[near[:, 2] < 0.075]
+		if len(low) < 3:
+			low = near if len(near) >= 3 else foot[np.argsort(np.abs(foot[:, 1] - y))[:20]]
+		lo, hi = low[:, 0].min(), low[:, 0].max()
+		# The collar stands round the ankle; forward of it the instep falls away.
+		top = near[:, 2].max() + 0.007 if len(near) else 0.06
+		top = min(top, np.interp(t, (0.0, 0.10, 0.38, 0.50, 0.70, 1.0), (0.132, 0.148, 0.146, 0.112, 0.084, 0.050)))
+		rows.append([y, (lo + hi) * 0.5, (hi - lo) * 0.5 + 0.007, max(top, sole + 0.030)])
+	rows = np.array(rows)
+	for k in (1, 2, 3):
+		rows[1:-1, k] = (rows[:-2, k] + rows[1:-1, k] * 2 + rows[2:, k]) / 4
+	points, slots_at = [], []
+	for (y, cx, half, top), t, s in zip(rows, stations, pinch):
+		mid = sole + (top - sole) * 0.38
+		for j in range(RING):
+			a = -math.pi / 2 + 2 * math.pi * j / RING
+			c, sn = math.cos(a), math.sin(a)
+			x = cx + half * s * math.copysign(abs(c) ** 0.68, c)
+			if sn < 0:
+				z = mid + (mid - sole) * math.copysign(abs(sn) ** 0.32, sn)
+			else:
+				z = mid + (top - mid) * abs(sn) ** 0.85 * (0.55 + 0.45 * s)
+			points.append(np.array((x, y, z)))
+			slots_at.append((t, c * side, z, sn))
+	faces = []
+	for i in range(len(stations) - 1):
+		for j in range(RING):
+			a, b = i * RING + j, i * RING + (j + 1) % RING
+			faces.append([a, b, b + RING, a + RING])
+	for i, flip in ((0, True), (len(stations) - 1, False)):
+		centre = len(points)
+		ring = [i * RING + j for j in range(RING)]
+		mean = sum(points[k] for k in ring) / RING
+		points.append(mean + np.array((0.0, 0.004 if flip else -0.006, 0.0)))
+		slots_at.append((stations[i], 0.0, mean[2], 0.0))
+		for j in range(RING):
+			face = [ring[j], ring[(j + 1) % RING], centre]
+			faces.append(face[::-1] if flip else face)
+	slots = []
+	for f in faces:
+		t = sum(slots_at[i][0] for i in f) / len(f)
+		out = sum(slots_at[i][1] for i in f) / len(f)
+		z = sum(slots_at[i][2] for i in f) / len(f)
+		up = sum(slots_at[i][3] for i in f) / len(f)
+		if z < sole + 0.014:
+			slot = "sole"
+		elif out > 0.55 and 0.22 < t < 0.80 and 0.0 < up < 0.55 and abs(up - (t - 0.22) * 0.9) < 0.17:
+			slot = "accent"
+		else:
+			slot = "boot"
+		slots.append(slot)
+	# Laces: thin cords across the instep, a touch proud of the leather.
+	top_points = [RING // 2 + k for k in (-2, -1, 0, 1, 2)]
+	for t in (0.47, 0.53, 0.59, 0.65, 0.71):
+		base = len(points)
+		for j in top_points:
+			column = [points[i * RING + j] for i in range(len(stations))]
+			y = heel + (toe - heel) * t
+			# Stations run heel to toe, so y falls along the column.
+			x, z = [np.interp(-y, [-q[1] for q in column], [q[k] for q in column]) for k in (0, 2)]
+			for dy in (0.0028, -0.0028):
+				points.append(np.array((x, y + dy, z + 0.0018)))
+				slots_at.append((t, 0.0, z, 1.0))
+		for k in range(len(top_points) - 1):
+			a = base + k * 2
+			faces.append([a, a + 2, a + 3, a + 1])
+			slots.append("tape")
+	# Studs.
+	for t, off in ((0.10, 0.55), (0.10, -0.55), (0.52, 0.66), (0.52, -0.66), (0.80, 0.62), (0.80, -0.62)):
+		y, cx, half, _ = [np.interp(t, stations, rows[:, k]) for k in range(4)]
+		base = len(points)
+		for z, radius in ((sole + 0.004, 0.0095), (0.0, 0.0060)):
+			for j in range(6):
+				a = math.pi * j / 3
+				points.append(np.array((cx + half * off + radius * math.cos(a), y + radius * math.sin(a), z)))
+		for j in range(6):
+			faces.append([base + j, base + 6 + j, base + 6 + (j + 1) % 6, base + (j + 1) % 6])
+			slots.append("studs")
+		faces.append([base + 6 + j for j in range(6)][::-1])
+		slots.append("studs")
+	# Skin each point as the nearest part of the foot is skinned.
+	keep = np.where((pos[:, 0] * side > 0) & (pos[:, 2] < 0.19))[0]
+	weights = [whole.w[keep[np.argmin(((pos[keep] - p) ** 2).sum(axis=1))]] for p in points]
+	P = np.array(points)
+	m = Mesh.of(P, vertex_normals(P, faces), weights, faces, [[np.zeros(2)] * len(f) for f in faces])
+	m.slot = slots
 	return m
+
+
+# ── eyebrows, painted onto the skin ────────────────────────────────────
+
+def bake_brows(skin, brows, eye, size=2048):
+	"""Write brow_mask.png: the eyebrow card seen from the front, carried into
+	the skin atlas. As a floating card it drew as a pen line."""
+	image = bpy.data.images.load(mh.SYSTEM + "/eyebrows/eyebrow010/eyebrow010.png", check_existing=True)
+	w, h = image.size
+	alpha = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., 3]
+	quad = brows.P()
+	cards = []
+	for f, uv in zip(brows.faces, brows.uv):
+		for k in range(1, len(f) - 1):
+			cards.append((quad[[f[0], f[k], f[k + 1]]][:, (0, 2)], np.array((uv[0], uv[k], uv[k + 1]))))
+	lo, hi = quad.min(axis=0) - 0.012, quad.max(axis=0) + 0.012
+	mask = np.zeros((size, size), dtype=np.float32)
+	pos = skin.P()
+	for f, uv in zip(skin.faces, skin.uv):
+		p = pos[f]
+		c = p.mean(axis=0)
+		if not (lo[2] < c[2] < hi[2] and abs(c[0]) < hi[0] and c[1] < eye[1] + 0.035):
+			continue
+		for k in range(1, len(f) - 1):
+			tri = p[[0, k, k + 1]]
+			tuv = np.array((uv[0], uv[k], uv[k + 1])) * size
+			(ax, ay), (bx, by), (cx, cy) = tuv
+			area = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+			if abs(area) < 1e-9:
+				continue
+			x0, x1 = int(tuv[:, 0].min()), int(np.ceil(tuv[:, 0].max()))
+			y0, y1 = int(tuv[:, 1].min()), int(np.ceil(tuv[:, 1].max()))
+			gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+			a = ((by - cy) * (gx - cx) + (cx - bx) * (gy - cy)) / area
+			b = ((cy - ay) * (gx - cx) + (ax - cx) * (gy - cy)) / area
+			inside = (a >= -0.01) & (b >= -0.01) & (a + b <= 1.01)
+			for px, py, wa, wb in zip(gx[inside], gy[inside], a[inside], b[inside]):
+				q = tri[0] * wa + tri[1] * wb + tri[2] * (1 - wa - wb)
+				for card, cuv in cards:
+					(ux, uz), (vx, vz), (wx, wz) = card
+					d = (vz - wz) * (ux - wx) + (wx - vx) * (uz - wz)
+					if abs(d) < 1e-12:
+						continue
+					s = ((vz - wz) * (q[0] - wx) + (wx - vx) * (q[2] - wz)) / d
+					t = ((wz - uz) * (q[0] - wx) + (ux - wx) * (q[2] - wz)) / d
+					if s >= 0 and t >= 0 and s + t <= 1:
+						u, v = cuv[0] * s + cuv[1] * t + cuv[2] * (1 - s - t)
+						value = alpha[min(h - 1, int(v * h)), min(w - 1, int(u * w))]
+						iy, ix = min(size - 1, int(py)), min(size - 1, int(px))
+						mask[iy, ix] = max(mask[iy, ix], value)
+	# Soften: a brow is hairs on skin, not a shape.
+	for _ in range(2):
+		mask = (mask * 2 + np.roll(mask, 1, 0) + np.roll(mask, -1, 0) + np.roll(mask, 1, 1) + np.roll(mask, -1, 1)) / 6
+	mask = np.clip(mask * 2.4, 0.0, 1.0)
+	out = bpy.data.images.new("brow_mask", size, size, alpha=False)
+	out.colorspace_settings.name = 'Non-Color'
+	rgba = np.ones((size, size, 4), dtype=np.float32)
+	rgba[..., :3] = mask[..., None]
+	out.pixels.foreach_set(rgba.ravel())
+	out.filepath_raw = os.path.abspath(os.path.join(TEXTURES, "brow_mask.png"))
+	out.file_format = 'PNG'
+	out.save()
+	bpy.data.images.remove(out)
+	return int((mask > 0.1).sum())
 
 
 # ── blender objects ────────────────────────────────────────────────────
@@ -843,11 +1097,13 @@ def bake_occlusion(obj_meshes, rays=64, reach=0.11):
 	return out
 
 
-def make_object(name, m, arm, collection, materials, ao, fade):
+def make_object(name, m, arm, collection, materials, ao, fade, edge=None):
 	"""The Mesh as a skinned object, with what player_kit_photo.gdshader
 	reads: UV the skin atlas (or the part's own), Slot = (slot, chevron), and
-	the colour "Col" = (fade on skin, box position on the number; alpha how
-	open). `materials` is {slot: Blender material} for the review renders."""
+	the colour "Col" = (on skin how far toward hair, on hair how much of the
+	card shows and (red) how far above the mullet's edge, on the number its box
+	position; alpha how open). `materials` is {slot: Blender material} for the
+	review renders."""
 	old = bpy.data.objects.get(name)
 	if old is not None:
 		me = old.data
@@ -869,19 +1125,22 @@ def make_object(name, m, arm, collection, materials, ao, fade):
 	for poly, slot in zip(me.polygons, m.slot):
 		poly.material_index = used.index(materials[slot])
 		sid = SLOTS[SHADER_SLOT.get(slot, slot)]
-		front = face_normal(m, m.faces[poly.index])[1] < 0.15
 		for k, li in enumerate(poly.loop_indices):
 			i = m.faces[poly.index][k]
 			p = m.pos[i]
-			sash = chevron_v(Vector(p)) if slot in ("jersey", "number") and front else 0.5
+			sash = chevron_v(Vector(p)) if slot == "jersey" else 0.5
 			uv_map.data[li].uv = m.uv[poly.index][k]
 			uv_slot.data[li].uv = (sid + 0.5, sash)
 			colour = (1.0, 1.0, 1.0)
-			if slot == "fade":
-				colour = (1.0, float(fade[i]), 1.0)
+			if slot in ("fade", "hair", "brows", "lashes"):
+				colour = (float(edge[i]) if edge is not None else 1.0, float(fade[i]), 1.0)
+			elif slot == "jersey":
+				colour = (1.0, 1.0, 1.0 if p[1] < 0.015 else 0.0)
 			elif slot == "number":
+				# glTF clips colours to 0..1 and the box runs past it on the
+				# faces round the edge: store it halved, as the shader undoes.
 				u, v = number_uv(Vector(p))
-				colour = (u, v, 0.0)
+				colour = (u * 0.5 + 0.25, v * 0.5 + 0.25, 0.0)
 			col.data[li].color = (colour[0], colour[1], colour[2], ao[i])
 	me.uv_layers.active = me.uv_layers["UVMap"]
 	me.color_attributes.active_color = col
@@ -911,21 +1170,31 @@ def build():
 	whole = Mesh.of(b["positions"], b["normals"], b["weights"], b["faces"], b["uvs"])
 	eyes, brows, lashes = parts(b)
 	eye = eyes.P()[eyes.P()[:, 0] > 0].mean(axis=0)
-	locks = hair(b, eye)
+	locks, show, above_edge = hair(b, eye)
 	skin, jersey, shorts, socks, tape = kit(whole, b["bones"])
 	slot_number(jersey)
 	all_body = Mesh()
 	for m in (skin, jersey, shorts, socks, tape, eyes):
 		all_body.add(m)
+	boots = Mesh()
+	for side in (1.0, -1.0):
+		boots.add(boot(whole, side))
+	print("  brow texels", bake_brows(skin, brows, eye))
 	hairy = Mesh()
-	for m in (locks, brows, lashes):
+	for m in (locks, lashes):
 		hairy.add(in_atlas(m))
-	ao_body, ao_hair = bake_occlusion([all_body, hairy])
+	ao_body, ao_hair, ao_boots = bake_occlusion([all_body, hairy, boots])
 	fade = fade_values(all_body.P(), eye)
 	materials = preview_materials()
 	remove(PREFIX + "Hair")
 	make_object(PREFIX + "Body", all_body, arm, collection, materials, ao_body, fade)
-	make_object(PREFIX + "Hair", hairy, arm, collection, materials, ao_hair, np.zeros(len(hairy.pos)))
+	# The hair went in first, so its vertices lead.
+	shown = np.ones(len(hairy.pos))
+	shown[:len(show)] = show
+	edge = np.ones(len(hairy.pos))
+	edge[:len(above_edge)] = above_edge
+	make_object(PREFIX + "Hair", hairy, arm, collection, materials, ao_hair, shown, edge)
+	make_object(PREFIX + "Boots", boots, arm, collection, materials, ao_boots, np.zeros(len(boots.pos)))
 	print("build_10thbuild_human: scale %.3f, eye %s" % (b["scale"], np.round(eye, 3)))
 	print("  faces", ", ".join("%s %d" % (n, len(m.faces)) for n, m in (("skin", skin), ("jersey", jersey),
 		("shorts", shorts), ("socks", socks), ("tape", tape), ("eyes", eyes), ("hair", locks))))

@@ -306,6 +306,21 @@ def export_build():
 				bpy.data.meshes.remove(data)
 		dup_mesh_datas = [keep]
 
+	# Build 10 (build_10thbuild_human.py): two surfaces. The hair cards take
+	# HumanoidRig's hair shader, everything else its photographic one; Blender's
+	# many review materials would each become a surface.
+	if BUILD == "10":
+		for dup_obj in dup_mesh_objs:
+			me = dup_obj.data
+			cards = [m is not None and m.name.startswith("B10_Card") for m in me.materials]
+			if not any(cards):
+				continue
+			indices = [1 if cards[p.material_index] else 0 for p in me.polygons]
+			me.materials.clear()
+			for name in ("PhotoBody_Mat", "PhotoHair_Mat"):
+				me.materials.append(bpy.data.materials.get(name) or bpy.data.materials.new(name))
+			me.polygons.foreach_set("material_index", indices)
+
 	# Independent copies of only the wanted actions, stashed onto the
 	# duplicate under their final clip names — same shape as
 	# export_fifthbuild.py's approach, so this exports one glTF animation
