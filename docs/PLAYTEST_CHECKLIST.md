@@ -356,3 +356,8 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] After a mark in range it walks back and then shoots, and the shot no longer drops well short. Does the wait look right, and are marks from about 40 m out (which it now often passes off on NORMAL) what you'd expect?
 - [ ] After a mark or free up the ground the CPU walks back and then kicks to the man: the pass should reach him instead of dribbling out short (2027-01-01). Does the pause before it kicks feel right?
 - [ ] A CPU player who marks in open play and kicks straight away now finishes the catch first, then kicks it full length instead of dribbling it short (2027-01-02). Does he sit on it too long, or get tackled for it more than feels right?
+
+## Coach tactics and club styles (2027-01-02; `docs/COACH_MODE_AUDIT.md`, Tuning "COACH_*")
+- [ ] Pregame FORMATION ATTACKING: your players set up in front of their opponents and push forward, and the other side can catch you on the counter. DEFENSIVE: behind their men, holding back. Can you see the difference from BALANCED?
+- [ ] DEFENSIVE PRESSURE TIGHT sends a second man at the carrier. Is it pressure you can feel, without a pile-up on the ball?
+- [ ] Play sides with different mascots: Tigers, Blues and Lions run and handball; Demons, Swans and Power are hard at it; Hawks and Suns keep the ball and go backwards. Can you tell which you're playing without being told?

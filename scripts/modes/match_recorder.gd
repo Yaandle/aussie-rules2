@@ -175,10 +175,24 @@ func _build_meta() -> void:
 					"team": "umpire", "role": ""})
 	_meta = {
 		"field": {"length": snappedf(2.0 * absf(_field.goal_line_x(1)), 0.1), "width": Tuning.FIELD_WIDTH},
-		"teams": {"home": {"code": home_code, "name": home_name},
-			"away": {"code": away_code, "name": away_name}},
+		"teams": {"home": {"code": home_code, "name": home_name, "tactics": _tactics(0)},
+			"away": {"code": away_code, "name": away_name, "tactics": _tactics(1)}},
+		"quarter_seconds": MatchState.quarter_length,
 		"players": players,
 	}
+
+
+## What a side was told to do: its style and the sliders that differ from the
+## standard game. Empty for a side with no plan.
+func _tactics(team: int) -> Dictionary:
+	var plans: Array = _game.get("team_plans")
+	var plan: CoachGamePlan = plans[team]
+	if plan == null:
+		return {}
+	var moved := {}
+	for param in plan.changed_params():
+		moved[param] = snappedf(plan.effective_slider(param), 0.001)
+	return {"style": plan.id, "sliders": moved}
 
 
 static func _id_taken(players: Array[Dictionary], id: String) -> bool:

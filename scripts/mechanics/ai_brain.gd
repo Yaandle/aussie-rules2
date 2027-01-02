@@ -171,7 +171,7 @@ static var effort_runs := Tuning.AI_EFFORT_RUNS
 ## for both teams; per brain, two sides can play differently. The defaults are
 ## those numbers, so a brain nobody gives a plan plays exactly as before.
 ## lateral_bias and press_intensity above are the other two knobs.
-## CoachGamePlan.apply_knobs is what sets them; nothing in a match does yet.
+## CoachGamePlan.apply_knobs is what sets them (FullGame._configure_ai_brain).
 var shot_range := Tuning.AI_KICK_RANGE
 var handball_max := Tuning.AI_HANDBALL_MAX
 var kick_max := Tuning.AI_KICK_MAX
@@ -184,6 +184,18 @@ var support_pull := Tuning.AI_SUPPORT_PULL
 var zone_pull := flow_zone_pull
 var carrier_pull := flow_carrier_pull
 var man_on_man := flow_matchups
+var handball_free := flow_handball_free
+## Tuning's COACH TACTICS. formation_lean: -1 defensive, 0 balanced, 1 attacking.
+var formation_lean := 0.0
+var run_carry := 0.0
+var effort_eager := 1.0
+var second_press := false
+var press_delay_scale := 1.0
+## How far behind him a pass may go when he isn't pressured (a dot product with
+## the way to goal).
+var min_forward := Tuning.AI_DISPOSAL_MIN_FORWARD
+## Where this carrier got the ball, for run_carry. INF while he hasn't got it.
+var _carry_from := Vector3.INF
 ## Learned positioning (docs/DQL_PLAN.md): a policy that may correct where this
 ## brain sends an off-ball player (_learned_run). null, which is every match
 ## today, is the AI in this file, untouched.
@@ -256,6 +268,7 @@ func update(controller: PlayerController, delta: float) -> void:
 		_call_charge = -1.0
 		_kick_receiver = null
 		_shot_frames = 0
+		_carry_from = Vector3.INF
 
 	var pos := controller.global_position
 	var team := controller.team
@@ -624,6 +637,8 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	if controller.is_protected():
 		nearest = INF
 	var pressured := nearest < pressure_radius
+	if _carry_from == Vector3.INF:
+		_carry_from = pos
 	var range_now := shot_range + Tuning.AI_SHOT_RANGE_EXTRA[shot_level]
 	# A set shot is judged from the mark and kicked from the end of the walk-back.
 	if controller.holds_set_shot_mark(Tuning.FIELD_LENGTH):
@@ -658,6 +673,13 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 			_commit_kick(shot_charge, _shot_aim(controller, pos, true), carry_gait_scale)
 			return
 
+	# A run-and-carry side takes the ground in front of it first (the shot above
+	# still comes before this, and a man closing ends the run).
+	if run_carry > 0.0 and not controller.is_protected() \
+			and nearest >= pressure_radius + Tuning.COACH_CARRY_SPACE \
+			and pos.distance_to(_carry_from) < run_carry:
+		return
+
 	# Otherwise look for the best teammate to give it to (see
 	# _best_disposal_target). Handball inside AI_HANDBALL_MAX, kick past it.
 	var mate := _best_disposal_target(controller, pos, pressured)
@@ -668,7 +690,7 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 		# them a kick, against the real 0.5).
 		var hand_max := handball_max
 		if offball_flow and not pressured:
-			hand_max = minf(hand_max, flow_handball_free)
+			hand_max = minf(hand_max, handball_free)
 		# A kick shorter than AI_KICK_MIN is no kick at all (2026-12-23 playtest: "the CPU
 		# is kicking it too short, or into me"): under 15 m it is not even a mark, so
 		# the unpressured carrier's 10-17 m "kicks" became a short ball at a man's
@@ -824,7 +846,7 @@ func _think_support(controller: PlayerController, holder: PlayerController, pos:
 			return
 	else:
 		_lead_runner = false
-	var target := home_position.lerp(ball.global_position, support_pull)
+	var target := _take_side(controller, _pulled(support_pull))
 	# Half-weighted, not a full lean onto _lateral_target_z(pos) — a
 	# support run is already anchored between home_position and the ball;
 	# fully overriding its own Z with the boundary lean would fight that
@@ -916,10 +938,16 @@ func _think_defend(controller: PlayerController, holder: PlayerController, pos: 
 		if offball_flow:
 			if holder != _press_holder:
 				_press_holder = holder
-				_press_wait = flow_press_delay * reaction_scale * randf_range(0.75, 1.25)
+				_press_wait = flow_press_delay * reaction_scale * press_delay_scale \
+				* randf_range(0.75, 1.25)
 			_press_wait = maxf(_press_wait - 1.0 / Engine.physics_ticks_per_second, 0.0)
 			keeping_up = keeping_up and _press_wait <= 0.0
 		_tackle_wanted = in_range and keeping_up
+	elif second_press and pos.distance_to(holder.global_position) <= Tuning.COACH_SECOND_PRESS_RANGE \
+			and SpatialQuery.rank_on_team(controller, controller.team, holder.global_position) == 1:
+		_decision_committed = true
+		_move_toward(holder.global_position, pos, 1.0)
+		_tackle_wanted = pos.distance_to(holder.global_position) <= Tuning.TACKLE_RADIUS * 1.2
 	elif offball_flow:
 		_shadow_or_zone(controller, pos, holder)
 	else:
@@ -1095,7 +1123,7 @@ func _best_disposal_target(controller: PlayerController, pos: Vector3,
 		if d < Tuning.AI_DISPOSAL_MIN or d > kick_max:
 			continue
 		var forwardness := (to_mate / d).dot(to_goal)
-		if forwardness < Tuning.AI_DISPOSAL_MIN_FORWARD and not pressured:
+		if forwardness < min_forward and not pressured:
 			continue
 		if _lane_blocked(controller, pos, mate.global_position):
 			continue
@@ -1104,8 +1132,9 @@ func _best_disposal_target(controller: PlayerController, pos: Vector3,
 			/ (Tuning.AI_PRESSURE_RADIUS * 2.0), 0.0, 1.0)
 		var dist_term := clampf(1.0 - (d - Tuning.AI_DISPOSAL_MIN) \
 			/ (kick_max - Tuning.AI_DISPOSAL_MIN), 0.0, 1.0)
-		var score := disposal_w_forward * maxf(forwardness, 0.0) \
-			+ disposal_w_open * openness \
+		var lean_weight := Tuning.COACH_ATTACK_FORWARD_WEIGHT * maxf(formation_lean, 0.0)
+		var score := (disposal_w_forward + lean_weight) * maxf(forwardness, 0.0) \
+			+ (disposal_w_open - lean_weight) * openness \
 			+ Tuning.AI_DISPOSAL_W_DIST * dist_term
 		if score > best_score:
 			best_score = score
@@ -1138,7 +1167,7 @@ func _shadow_or_zone(controller: PlayerController, pos: Vector3, holder: PlayerC
 			_shadow(controller, man, pos)
 			return
 	var pull := carrier_pull if holder != null else zone_pull
-	var spot := _zone_anchor(pull) + _spacing_push(controller, pos)
+	var spot := _take_side(controller, _zone_anchor(pull)) + _spacing_push(controller, pos)
 	if _learned_run(controller, pos, spot):
 		return
 	_hold(controller, spot, pos, 0.5)
@@ -1163,11 +1192,13 @@ func _matchup_for(controller: PlayerController) -> PlayerController:
 
 
 ## Stand AI_FLOW_MARK_GAP (looser or tighter with press_intensity) on the goal
-## side of `man`, the side he is attacking, and stay there as he moves: at his
+## side of `man`, the side he is attacking (an attacking formation takes the
+## other side, in front of him), and stay there as he moves: at his
 ## own pace plus AI_FLOW_CATCHUP per metre of lag, pacing while he is still.
 func _shadow(controller: PlayerController, man: PlayerController, pos: Vector3) -> void:
 	var gap := flow_mark_gap / maxf(press_intensity, 0.5)
-	var spot := _inside_ground(man.global_position - Vector3(attack_direction, 0.0, 0.0) * gap)
+	var side := 1.0 if formation_lean > 0.0 else -1.0
+	var spot := _inside_ground(man.global_position + Vector3(side * attack_direction, 0.0, 0.0) * gap)
 	if _learned_run(controller, pos, spot):
 		return
 	var lag := Vector2(spot.x - pos.x, spot.z - pos.z).length()
@@ -1239,7 +1270,37 @@ func _can_lead(controller: PlayerController, pos: Vector3) -> bool:
 ## way to the ball, so a side's shape follows the ball instead of snapping back
 ## to the kickoff layout the moment the other team has it.
 func _zone_anchor(pull: float) -> Vector3:
-	return _inside_ground(home_position.lerp(ball.global_position, pull))
+	return _inside_ground(_pulled(pull))
+
+
+## home_position pulled `pull` of the way to the ball. A side that leans
+## (formation_lean) goes up or down the ground unevenly: see Tuning's COACH
+## TACTICS.
+func _pulled(pull: float) -> Vector3:
+	var out := home_position.lerp(ball.global_position, pull)
+	if formation_lean != 0.0:
+		var ahead := ball.global_position.x - home_position.x
+		var eager := (ahead * attack_direction > 0.0) == (formation_lean > 0.0)
+		var factor := lerpf(1.0, Tuning.COACH_LEAN_EAGER if eager \
+			else Tuning.COACH_LEAN_RELUCTANT, absf(formation_lean))
+		out.x = home_position.x + ahead * pull * factor
+	return out
+
+
+## `spot`, moved to this side's side of the opposite number if he is near it:
+## in front of him (attacking) or between him and the goal we defend (defensive).
+func _take_side(controller: PlayerController, spot: Vector3) -> Vector3:
+	if formation_lean == 0.0 or not offball_flow:
+		return spot
+	var man := _matchup_for(controller)
+	if man == null or man.is_ragdolled() or Vector2(man.global_position.x - spot.x,
+			man.global_position.z - spot.z).length() > Tuning.COACH_SIDE_RANGE:
+		return spot
+	var side := signf(formation_lean) * attack_direction
+	var gap := Tuning.COACH_SIDE_GAP * absf(formation_lean)
+	if (spot.x - man.global_position.x) * side < gap:
+		spot.x = man.global_position.x + side * gap
+	return _inside_ground(spot)
 
 
 ## `p` on the turf, kept a few metres inside the boundary.
@@ -1277,7 +1338,8 @@ func _hold(controller: PlayerController, target: Vector3, pos: Vector3, gait_val
 func _effort(controller: PlayerController, gait_value: float, distance: float) -> float:
 	if not effort_runs or GameState.phase != GameState.Phase.PLAY:
 		return gait_value
-	var urgency := smoothstep(Tuning.AI_EFFORT_NEAR, Tuning.AI_EFFORT_FAR, distance) \
+	var urgency := smoothstep(Tuning.AI_EFFORT_NEAR, Tuning.AI_EFFORT_FAR,
+		distance * effort_eager) \
 		* smoothstep(Tuning.AI_EFFORT_SPENT, Tuning.AI_EFFORT_FRESH, controller.stamina)
 	return lerpf(gait_value, maxf(gait_value, 1.0), urgency)
 

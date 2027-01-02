@@ -5,7 +5,9 @@ extends RefCounted
 ##
 ## Every value is 0..1 and every default is TODAY'S behaviour, so a neutral plan
 ## wired into a match changes nothing. team_knobs() and player_values() turn the
-## sliders into the numbers AIBrain uses; nothing calls them from a match yet.
+## sliders into the numbers AIBrain uses. A match gives the home side the three
+## menu tactics (from_menu) and the other side its club's style (for_club);
+## player_values() has no caller yet.
 ##
 ## The team sliders are also a flat vector in a fixed order (PARAM_NAMES), so a
 ## learned policy can read or set a plan without knowing what a slider means.
@@ -18,6 +20,7 @@ const PATH := "res://data/coach/game_plans.json"
 const PARAM_NAMES: Array[String] = [
 	"boundary_bias", "press", "shot_range", "handball_max", "kick_max",
 	"direct_play", "lead_runners", "support_pull", "man_on_man",
+	"formation", "run_carry", "handball_free", "keep_ball",
 ]
 ## Behaviour keys that are both a player's tendency and a coach's instruction.
 const PLAYER_KEYS: Array[String] = ["shoot", "roam", "lead_priority", "press"]
@@ -53,6 +56,12 @@ static func knob_table() -> Dictionary:
 		"lead_runners": [1.0, float(Tuning.AI_LEAD_RUNNERS), 4.0],
 		"support_pull": [0.20, Tuning.AI_FLOW_ZONE_PULL, 0.55],
 		"man_on_man": [0.0, 1.0 if Tuning.AI_FLOW_MATCHUPS else 0.0, 1.0],
+		# -1 defensive, 1 attacking.
+		"formation": [-1.0, 0.0, 1.0],
+		"run_carry": [0.0, 0.0, Tuning.COACH_CARRY_RUN_MAX],
+		"handball_free": [6.0, Tuning.AI_FLOW_HANDBALL_FREE, 20.0],
+		# The furthest back an unpressured pass may go (dot with the way to goal).
+		"keep_ball": [Tuning.AI_DISPOSAL_MIN_FORWARD, Tuning.AI_DISPOSAL_MIN_FORWARD, -1.0],
 	}
 
 
@@ -135,22 +144,90 @@ func instruct(player_id: String, key: String, value: Variant) -> void:
 	instructions[player_id] = entry
 
 
-## Sets a brain to play `knobs` (a team_knobs() result). The one place a slider's
-## name meets the AIBrain field it drives, so the dev harness and a future
-## FullGame wiring can't disagree. Per-player instructions are not applied here.
-static func apply_knobs(brain: AIBrain, knobs: Dictionary) -> void:
-	brain.lateral_bias = knobs["boundary_bias"]
-	brain.press_intensity = knobs["press"]
-	brain.shot_range = knobs["shot_range"]
-	brain.handball_max = knobs["handball_max"]
-	brain.kick_max = knobs["kick_max"]
-	brain.disposal_w_forward = knobs["direct_play"]
-	brain.disposal_w_open = knobs["open_weight"]
-	brain.lead_runners = knobs["lead_runners"]
-	brain.support_pull = knobs["support_pull"]
-	brain.zone_pull = knobs["support_pull"]
-	brain.carrier_pull = knobs["support_pull"]
-	brain.man_on_man = knobs["man_on_man"]
+## Sets a brain to play `knobs` (a team_knobs() result), the sliders in `only`.
+## The one place a slider's name meets the AIBrain field it drives, so the dev
+## harness and FullGame can't disagree. Per-player instructions are not applied
+## here.
+static func apply_knobs(brain: AIBrain, knobs: Dictionary,
+		only: Array[String] = PARAM_NAMES) -> void:
+	if "boundary_bias" in only:
+		brain.lateral_bias = knobs["boundary_bias"]
+	if "press" in only:
+		var press: float = knobs["press"]
+		brain.press_intensity = press
+		brain.second_press = press >= Tuning.COACH_SECOND_PRESS_AT
+		brain.press_delay_scale = 1.0 / (press * press)
+	if "shot_range" in only:
+		brain.shot_range = knobs["shot_range"]
+	if "handball_max" in only:
+		brain.handball_max = knobs["handball_max"]
+	if "kick_max" in only:
+		brain.kick_max = knobs["kick_max"]
+	if "direct_play" in only:
+		brain.disposal_w_forward = knobs["direct_play"]
+		brain.disposal_w_open = knobs["open_weight"]
+	if "lead_runners" in only:
+		brain.lead_runners = knobs["lead_runners"]
+	if "support_pull" in only:
+		brain.support_pull = knobs["support_pull"]
+		brain.zone_pull = knobs["support_pull"]
+		brain.carrier_pull = knobs["support_pull"]
+	if "man_on_man" in only:
+		brain.man_on_man = knobs["man_on_man"]
+	if "formation" in only:
+		brain.formation_lean = knobs["formation"]
+	if "run_carry" in only:
+		brain.run_carry = knobs["run_carry"]
+		brain.effort_eager = 1.0 + Tuning.COACH_CARRY_EFFORT \
+			* float(knobs["run_carry"]) / Tuning.COACH_CARRY_RUN_MAX
+	if "handball_free" in only:
+		brain.handball_free = knobs["handball_free"]
+	if "keep_ball" in only:
+		brain.min_forward = knobs["keep_ball"]
+
+
+## The sliders this plan actually moves off today's game.
+func changed_params() -> Array[String]:
+	var changed: Array[String] = []
+	for param in PARAM_NAMES:
+		if not is_equal_approx(effective_slider(param), default_slider(param)):
+			changed.append(param)
+	return changed
+
+
+## Puts the plan on a brain, leaving everything it doesn't move as the brain had
+## it, so a neutral plan is no plan at all.
+func apply_to(brain: AIBrain) -> void:
+	apply_knobs(brain, team_knobs(), changed_params())
+
+
+## The three pregame tactics as a plan. Indexes are Settings': formation
+## (BALANCED, ATTACKING, DEFENSIVE), BallMovementPreference, DefensivePressure.
+static func from_menu(formation_index: int, ball_movement: int, pressure: int) -> CoachGamePlan:
+	var plan := CoachGamePlan.new()
+	plan.id = "menu"
+	plan.display_name = "Your tactics"
+	plan.familiarity = 1.0
+	plan.set_slider("formation", [0.5, 1.0, 0.0][formation_index])
+	plan.set_slider("boundary_bias",
+		[0.05, default_slider("boundary_bias"), 0.85][ball_movement])
+	plan.set_slider("press", [0.0, default_slider("press"), 1.0][pressure])
+	return plan
+
+
+## The style a club plays, by its mascot (the last word of its name): the
+## "clubs" table in game_plans.json. "balanced" for one not listed.
+static func club_style(club: String) -> String:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+	var clubs: Dictionary = parsed.get("clubs", {}) if parsed is Dictionary else {}
+	return String(clubs.get(club.get_slice(" ", club.get_slice_count(" ") - 1), "balanced"))
+
+
+## That club's style as a plan, fully drilled.
+static func for_club(club: String) -> CoachGamePlan:
+	var plan: CoachGamePlan = load_presets().get(club_style(club), CoachGamePlan.new())
+	plan.familiarity = 1.0
+	return plan
 
 
 ## One player's behaviour: his habit, moved by what he is told as far as the

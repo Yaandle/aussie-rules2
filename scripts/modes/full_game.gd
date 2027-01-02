@@ -152,6 +152,15 @@ signal human_switched(reason: StringName, previous: PlayerController, next: Play
 ## Nothing here listens for it but observers; it changes no play.
 signal match_event(kind: StringName, info: Dictionary)
 var _match_recorder: MatchRecorder
+## Coach mode (docs/COACH_MODE_AUDIT.md section 4): the plan each side plays to,
+## HOME then AWAY; null is today's AI. _choose_team_plans fills them unless
+## whoever made this match set both and team_plans_given before adding it.
+var team_plans: Array[CoachGamePlan] = [null, null]
+var team_plans_given := false
+## The opposition plays its club's style in a real match. Headless runs (the dev
+## checks, their baselines and training) keep today's AI unless they set this,
+## as with MatchRecorder.allow_headless.
+static var club_styles_in_headless := false
 ## The small ring under the player a switch press would pick.
 var _switch_marker: SwitchTargetMarker
 
@@ -444,6 +453,8 @@ func _spawn_teams() -> void:
 	# roster_generator.gd's own header).
 	if GameState.career_active:
 		_away_roster = CareerProfile.opponent_roster()
+	if not team_plans_given:
+		_choose_team_plans()
 	_home_players = _spawn_team(Tuning.Team.HOME, 1.0)
 	_away_players = _spawn_team(Tuning.Team.AWAY, -1.0)
 	# Before the signal wiring below, so the recorder sees a tackle or a gather
@@ -654,6 +665,21 @@ func _spawn_team(team: Tuning.Team, attack_direction: float) -> Array[PlayerCont
 	return players
 
 
+## HOME plays the pregame cards' three tactics, AWAY its club's style.
+func _choose_team_plans() -> void:
+	team_plans[Tuning.Team.HOME] = CoachGamePlan.from_menu(Settings.home_formation_index,
+		Settings.home_ball_movement, Settings.home_defensive_pressure)
+	if DisplayServer.get_name() != "headless" or club_styles_in_headless:
+		team_plans[Tuning.Team.AWAY] = CoachGamePlan.for_club(CareerProfile.current_fixture()
+			if GameState.career_active else Settings.quick_away_name())
+
+
+## 1 for a side set up attacking, -1 defensive, 0 balanced (or no plan).
+func _formation_lean(team: Tuning.Team) -> float:
+	var plan := team_plans[team]
+	return 0.0 if plan == null else float(plan.team_knobs()["formation"])
+
+
 ## Threads Team Edit's ball-movement/defensive-pressure tactics (formation
 ## is handled separately, via _kickoff_slot — this is the other half) into
 ## a freshly-created AIBrain. Used both here and by _switch_human_player()'s
@@ -677,12 +703,14 @@ func _configure_ai_brain(brain: AIBrain, team: Tuning.Team, attack_direction: fl
 	if team == Tuning.Team.HOME:
 		brain.lateral_bias = Settings.home_lateral_bias()
 		brain.press_intensity = Settings.home_press_intensity()
-	elif GameState.career_active:
+	if team_plans[team] != null:
+		team_plans[team].apply_to(brain)
+	if team == Tuning.Team.AWAY and GameState.career_active:
 		# Career difficulty on the opposition (CareerProfile.ai_press/
-		# ai_reaction_scale): how hard they commit to tackles and how fast
-		# they read a loose ball. Their squad's attributes are the other half
-		# (CareerProfile.opponent_band()).
-		brain.press_intensity = CareerProfile.ai_press()
+		# ai_reaction_scale): how hard they commit to tackles, on top of what
+		# their style asks, and how fast they read a loose ball. Their squad's
+		# attributes are the other half (CareerProfile.opponent_band()).
+		brain.press_intensity *= CareerProfile.ai_press()
 		brain.reaction_scale = CareerProfile.ai_reaction_scale()
 	return brain
 
@@ -701,6 +729,14 @@ func _configure_ai_brain(brain: AIBrain, team: Tuning.Team, attack_direction: fl
 ## even spread 30 m back, a "not stacked on the centre circle" baseline
 ## rather than a real formation.
 func _kickoff_slot(index: int, attack_direction: float, team: Tuning.Team) -> Vector3:
+	var slot := _formation_spot(index, attack_direction, team)
+	# An attacking side lines up in front of its opponents, a defensive one
+	# behind them (Tuning's COACH TACTICS).
+	slot.x += attack_direction * _formation_lean(team) * Tuning.COACH_SIDE_GAP
+	return slot
+
+
+func _formation_spot(index: int, attack_direction: float, team: Tuning.Team) -> Vector3:
 	if Tuning.TEAM_SIZE >= TeamFormation.SLOTS.size():
 		var slot := TeamFormation.world_position(TeamFormation.roster_slot(index), attack_direction)
 		slot.z += attack_direction * FORMATION_TEAM_STAGGER

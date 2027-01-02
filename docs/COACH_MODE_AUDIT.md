@@ -9,46 +9,21 @@ The way in already exists: Career's retirement screen has a locked "Want to
 start coaching?" button (`docs/CAREER_AUDIT.md`), described as a team-management
 and tactics dashboard like the user's AFL analysis dashboard.
 
-## Where it stands (review, 2027-01-02)
+## Where it stands (2027-01-02)
 
-Checked on committed code, on a scratch copy.
-
-**Done and still works**
-- Training sim, week budget, drills, game plan data and presets (`coach_check`).
-- The plan's knobs on each `AIBrain`, and the A/B harness (`plan_ab`). The
-  harness now turns the highlight recorder off; one seed run twice side by side
-  gave the same line.
-- Endurance, marking and the stamina bar (`stamina_check`).
-- `MatchRecorder` exports positions, ball, events and score (section 7).
-
-**Planned and not done**
-- No match reads a game plan. The menu's three tactics are the only ones:
-
-| Menu tactic | What it changes in an 18-a-side match |
-|---|---|
-| Formation | **Nothing.** All three presets gave both sides the same 18 home positions: `_kickoff_slot` reads the preset only with fewer than 18 players |
-| Ball Movement | HOME `lateral_bias` 0.05 / 0.40 / 0.85. AWAY stays 0 |
-| Defensive Pressure | HOME `press_intensity` 0.65 / 1.0 / 1.3. AWAY stays 1.0 (Career sets it from difficulty) |
-
-- The section 4 numbers are from 2026-12-25, before effort runs, the new CPU
-  shooting and the contact changes, and those runs were not repeatable. Tight
-  pressure (the top half of `press`) did little even then.
-- Presets never tested against each other. `handball_max` not removed.
-- No Coach save, screens, season loop, ageing or training in place of upgrade
-  points. Acceleration, tackling and strength not hooked.
-
-**Next, in order** (phases in section 9)
-1. A plan per team reaches the match: menu tactics for HOME, and AWAY can have
-   one. A side with no plan plays exactly as today, so the DQL comparisons don't
-   move.
-2. Formation: a tenth value appended to `PARAM_NAMES` (`formation`, nothing
-   renamed or reordered) that changes home positions at 18 a side.
-3. Play styles: a named set of tactic values (today's presets plus formation),
-   one a club.
-4. Match numbers for each tactic at each value, both ends of the ground.
-5. Match JSON: add each side's tactics and the quarter length; then check it
-   against the dashboard once it is in the project.
-6. Coach save, simulated matches and the training week.
+- **Built:** each side of a match can play a game plan. HOME plays the pregame
+  Formation, Ball Movement and Defensive Pressure cards; AWAY plays its club's
+  style. A side whose cards are all in the middle plays exactly as before (old
+  and new code gave identical positions and events for 986 exported frames).
+- **Formation**, which did nothing at 18 a side, works: see section 4.
+- **Styles** (`data/coach/game_plans.json`, `clubs`): run and carry, hard at it,
+  keep the ball, and the four older presets, one per mascot.
+- **Headless runs give AWAY no style** unless they set
+  `FullGame.club_styles_in_headless`, so dev checks, baselines and DQL
+  comparisons still play today's AI.
+- **Still to do:** match numbers per tactic; the Coach save, fixture screen,
+  watching a match, training in place of upgrade points, ageing; acceleration,
+  tackling and strength.
 
 ## 1. Research
 
@@ -187,7 +162,7 @@ code depends on none of it. To join them later:
 
 ### Three layers
 
-1. **Game plan** (team): eight sliders, 0-1, `CoachGamePlan`.
+1. **Game plan** (team): thirteen values, 0-1, `CoachGamePlan`.
 2. **Instruction** (per player, the coach's order): depth and width offsets,
    roam, lead priority, shoot, press, a tag target.
 3. **Tendency** (per player, his habit): the same 0-1 behaviour keys without
@@ -219,6 +194,22 @@ asserts it against `Tuning` and `Settings`), and a new plan has to be trained in
 Plus one switch, `man_on_man` (the field of that name, off by default because it
 was measured to cost pass retention: see the `AI_FLOW_MATCHUPS` note in
 `tuning.gd`).
+
+Added 2027-01-02, appended to `PARAM_NAMES` (Tuning's COACH TACTICS holds the
+numbers, all unplaytested):
+
+| Slider | At 0 / default / 1 | What the AI does |
+|---|---|---|
+| `formation` | defensive / balanced / attacking | sets up 3 m in front of or behind the opposite number, at the bounce and around the ground; moves 1.5x as far with the ball the way it leans and 0.5x the other way; attacking favours the forward pass a little |
+| `run_carry` | 0 / 0 / 14 m | an unpressured carrier runs that far before looking for a pass, and the side sprints off the ball sooner |
+| `handball_free` | 6 / 10 / 20 m | how far an unpressured carrier still handballs |
+| `keep_ball` | off / off / full | how far backwards an unpressured pass may go |
+
+`press` at 0.85 or higher on the slider (press 1.15+) now also sends a second man
+at the carrier and shortens the wait before tackling.
+
+Not in the styles yet: using a side's speed beyond sprinting sooner (that is the
+squad's attributes).
 
 ### Do they change a match? (measured 2026-12-25)
 
@@ -254,18 +245,14 @@ with it on.
 Not run: each named preset against a neutral side (`plan_ab.py preset`; stopped
 to save time). The presets are still untested.
 
-**Wiring note:** today's AWAY side plays `lateral_bias` 0, straight down the
-corridor, while HOME defaults to 0.40. A neutral plan on both sides would change
-how the opposition moves the ball.
+**Wiring:** `FullGame.team_plans` holds a plan a side and `_configure_ai_brain`
+puts it on each brain with `apply_to`, which writes only the sliders the plan
+moves. A side with no plan is today's AI (AWAY still plays `lateral_bias` 0,
+straight down the corridor). Career difficulty multiplies the style's press.
+Harnesses set `team_plans` and `team_plans_given` before adding the match.
 
-### What wiring needs (not done, on purpose)
+### Per-player instructions (not wired)
 
-- Done in phase 1: `AIBrain` has a field per knob, defaulting to the old
-  constant (four seeds of `ai_flow_check` replayed line for line), and
-  `CoachGamePlan.apply_knobs` sets them.
-- `full_game.gd` `_configure_ai_brain` calls it with the plan. It already does
-  this for bias, press and difficulty, so it is the one place. Career difficulty
-  should multiply the plan's press, not replace it.
 - `_kickoff_slot` adds the instruction's depth and width offsets to
   `home_position`.
 - Player values: `shoot` adds up to +/-8 m of shot range, `roam` scales
@@ -346,9 +333,9 @@ view needs the mapping.
 41 bodies (36 players, 5 umpires) with guernsey, name and role, their x and y and
 the ball's x, y and height at 10 Hz per quarter, which way HOME kicks, and
 possession (with mark and contested), disposal, tackle (only ones that stuck),
-score and stoppage events, and the final score. Not in it: the quarter length or
-scoreboard clock (`t` is seconds of play from 0 each quarter), either side's
-tactics, kit colours, and which way a body faces or what it is doing (jumping,
+score and stoppage events, the final score, the quarter length and each side's
+style and moved sliders. Not in it: the scoreboard clock (`t` is seconds of play
+from 0 each quarter), kit colours, and which way a body faces or what it is doing (jumping,
 down, tackling). Whether the dashboard needs the last two for playback is not
 known until it is in the project. Short quarters of 25 s made a 0.7 MB file.
 
@@ -370,21 +357,27 @@ floats in 0-1 in a fixed order (`PARAM_NAMES`); `from_vector()` reads it back.
 
 ## 8. Decisions
 
-Open, asked 2027-01-02:
+Answered by the user 2027-01-02:
 
-- **A.** Its own Coach save, or a Career squad after retiring (item 1 below)?
-- **B.** How is a simulated match made: the real engine for yours and a quick
-  score for the rest, the engine for every match, or a quick score only (nothing
-  to watch)?
-- **C.** What should Attacking and Defensive formation do: move players between
-  lines (an extra number behind or ahead of the ball), or slide the whole side?
-- **D.** Opposition tactics: each club has its own play style, or you set them
-  before the match?
+- **Coach save.** Separate from Career; a retired Career can start it with the
+  player's club.
+- **Your match.** From the calendar or fixture screen, either simulate it (as
+  Career does) or watch it. A watched match is played by the real engine. At
+  first it is shown on the field-and-players view of the user's AFL analysis
+  dashboard; later a toggle switches to in-game cameras (such as the fixed
+  computer-vision one). The other matches of a round get a quick score.
+- **Formation.** Attacking: our players are on the attacking goal side of their
+  opponents. Defensive: on the side nearer the goals we defend. It changes the
+  style too: attacking sides commit forward and can be countered, defensive
+  ones stay back. Later: man-to-man or zone for the forward line and defence,
+  midfield ruck set-ups and ruck plays.
+- **Opposition tactics.** Each club has its own style, no extra menu. Examples
+  given: run and carry with handballs and speed; tough, built on tackling and
+  defence; safe, kick and mark to the free man, going backwards to keep it.
 
 Answered by the user 2026-12-27:
 
-1. **Who is coached?** Still open: a separate Coach save with its own squad, or a
-   Career squad after retiring? (The locked button suggests the second.)
+1. **Who is coached?** A separate Coach save (above).
 2. **Play or simulate?** Both, mostly simulated, with a small option to play a
    match yourself.
 3. **Training replaces Career's upgrade points.** Picking a training session
@@ -403,11 +396,11 @@ Answered by the user 2026-12-27:
 |---|---|---|
 | 0 (done) | Data, budget, plan, training sim, headless check | |
 | 1 (done) | Per-brain AI fields for the plan sliders; the A/B harness; sliders measured | |
-| 2 (next) | A plan per team in the match, formation, club play styles, fresh match numbers | C, D |
-| 3 | Match JSON for the dashboard: tactics and clock, then whatever playback needs | the dashboard |
-| 4 | Coach save and season loop: week plan screen, simulated matches, training instead of upgrade points, ageing, recovery and injury joined with Career | A, B |
-| 5 | Tactics screen with the formation board, player instructions, tag | phase 2 |
-| 6 | Dashboard coach report and plan import | phases 3 and 4 |
+| 2 (built) | A plan per team in the match, formation, club styles | match numbers and a playtest |
+| 3 | Watching a match: the dashboard's field view in game, fed live; tactics and clock are in the match JSON | the dashboard, to copy its view |
+| 4 | Coach save and season loop: calendar with simulate or watch, quick scores for the round, week plan screen, training instead of upgrade points, ageing, recovery and injury joined with Career | phase 3 for watching |
+| 5 | Tactics screen with the formation board, player instructions, tag; zone or man-to-man; ruck set-ups and plays | phase 4 |
+| 6 | Dashboard coach report and plan import; in-game camera toggle while watching | phases 3 and 4 |
 | 7 (part) | Endurance and marking hooked, with the stamina bar. Left: acceleration, tackling, strength | a playtest each |
 | 8 | Learned coach (`DQL_PLAN.md` E7; the DQL work's, fed by these plans) | phase 2 |
 | 9 | Staff, bench, chemistry; salary cap and player costs, trading, releasing, free agency, the draft | |
