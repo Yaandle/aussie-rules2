@@ -2523,8 +2523,8 @@ const JOSTLE_PULL_GAIN := 5.0              # 1/s toward the spot
 const JOSTLE_PULL_SPEED := 3.5             # m/s, at most
 const JOSTLE_MOVE_SPEED := 2.2             # m/s the stick adds
 const JOSTLE_CONTACT := 0.95               # m: inside this the push is on
-const JOSTLE_PUSH_SPEED := 1.6             # m/s the pair moves at a total mismatch
-const JOSTLE_STICK_DRIVE := 0.6            # share added by pushing the stick into them
+const JOSTLE_PUSH_SPEED := 2.0             # m/s the pair moves at a total mismatch
+const JOSTLE_STICK_DRIVE := 0.7            # share added by pushing the stick into them
 const JOSTLE_GIVE := 0.5                   # and lost by pulling off
 const JOSTLE_FRONT_LEVERAGE := 1.2         # backed in, low and wide
 const JOSTLE_BEHIND_LEVERAGE := 1.0        # reaching with the hands
@@ -2533,6 +2533,10 @@ const JOSTLE_HOLD := 0.2                   # s the press outlives the last frame
 const JOSTLE_TURN_RATE := 540.0            # deg/s to face the ball
 const JOSTLE_LEAN_DEG := 10.0              # trunk into them
 const JOSTLE_ESCAPE_STICK := 0.85          # sprinting away this hard lets go
+const JOSTLE_DEADZONE := 0.1               # an edge smaller than this moves nobody: both hold
+const JOSTLE_CROUCH_DEG := 20.0
+const JOSTLE_BLEND_RATE := 9.0             # 1/s, the pose easing in and out
+const JOSTLE_POSE_REACH := 1.3             # m apart inside which the arms and crouch are on
 
 # Base reach from the catch point (CarryPoint doubles as the hands here) to
 # the ball's actual position, scaled per tier below. A real arm's-reach

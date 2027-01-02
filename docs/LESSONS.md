@@ -438,6 +438,12 @@ change should fit them.
   normal map, no alpha border fix) needs its `.import` un-ignored. And
   `ArmGuard`'s rings set the pose a tackle ragdoll starts from: re-measuring
   them flipped `ragdoll_joint_check`, so A/B any change to them.
+- **A push added to `velocity` after locomotion piles up on a still body
+  (2027-01-02).** Locomotion rebuilds speed from whatever `velocity` holds and
+  only decelerates `ACCELERATION * delta` a tick, so any bigger per-tick push
+  stays in and grows (the marking jostle walked a standing man 9 m in 2 s).
+  Take last tick's push back out before locomotion reads it
+  (`PlayerController._take_back_jostle_push`).
 
 ## Verification that works here
 

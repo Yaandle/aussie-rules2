@@ -365,6 +365,18 @@ var _intercept_ball: Ball = null
 ## Shepherd stance (LT held, Tuning's "Shepherd stance"), set each physics
 ## frame in _update_locomotion.
 var _shepherding := false
+## Marking jostle (Jostle, LT held by a human): who this body is wrestling, from
+## which side, over what point, and its own velocity through it; and, set by the
+## other body's tick, how much longer this one is being wrestled.
+var _jostle_partner: PlayerController = null
+var _jostle_spot: Jostle.Spot = Jostle.Spot.NONE
+var _jostle_point := Vector3.ZERO
+var _jostle_velocity := Vector3.ZERO
+var _jostled_timer := 0.0
+## The push on this body (either side's tick sets it), and what of it was added
+## to velocity last tick (_take_back_jostle_push).
+var _jostle_walk := Vector3.ZERO
+var _jostle_applied := Vector3.ZERO
 ## Handball charge (Tuning.HANDBALL_CHARGE_*): seconds X has been held (< 0 not
 ## charging), and the power the next handball goes at (< 0 the stock handball,
 ## every brain that doesn't charge).
@@ -767,6 +779,7 @@ func _physics_process(delta: float) -> void:
 		_frozen_face_target = null
 		_frozen_facing = Vector3.ZERO
 	_spoil_cooldown = _tick_down(_spoil_cooldown, delta)
+	_jostled_timer = _tick_down(_jostled_timer, delta)
 	_bump_cooldown = _tick_down(_bump_cooldown, delta)
 	_fend_cooldown = _tick_down(_fend_cooldown, delta)
 	_fend_timer = _tick_down(_fend_timer, delta)
@@ -843,6 +856,7 @@ func _physics_process(delta: float) -> void:
 	_update_locomotion(delta)
 	_apply_protected_zone(delta)
 	_apply_shove(delta)
+	_apply_jostle_push()
 	_apply_recovery_step(delta)
 	_apply_fend_hold(delta)
 	_update_stamina(delta)
@@ -885,6 +899,11 @@ func _physics_process(delta: float) -> void:
 # ── Locomotion ───────────────────────────────────────────────────────
 
 func _update_locomotion(delta: float) -> void:
+	# Set again by _step_jostle further down if it still holds; any branch that
+	# owns the body before then has broken it.
+	var held_jostle := _jostle_spot
+	_jostle_spot = Jostle.Spot.NONE
+	_take_back_jostle_push()
 	# Shepherd stance (LT held; Tuning's "Shepherd stance"): only free, on
 	# the feet, without the ball, outside an action and the kick stance.
 	_shepherding = _brain.wants_shepherd() and not is_carrying() and _action == Tuning.Action.NONE \
@@ -1202,6 +1221,9 @@ func _update_locomotion(delta: float) -> void:
 		velocity.z = 0.0
 		return
 
+	if _step_jostle(held_jostle, delta):
+		return
+
 	var wish := _brain.wish_direction(self)
 	var gait := 0.0 if _stun_timer > 0.0 else stamina_limited_gait(_brain.gait())
 
@@ -1347,6 +1369,9 @@ func _update_locomotion(delta: float) -> void:
 		target_speed *= Tuning.MARK_SAFE_SPEED_SCALE if _mark_safe_planted \
 			else Tuning.MARK_SAFE_APPROACH_SPEED_SCALE
 
+	if _jostled_timer > 0.0:
+		target_speed *= Tuning.JOSTLE_PARTNER_SPEED   # wrestled: not free to run
+
 	var accel: float
 	if _backpedaling:
 		accel = Tuning.BACKPEDAL_ACCELERATION
@@ -1465,6 +1490,16 @@ func charge_for_distance(distance: float) -> float:
 
 
 func _update_facing(delta: float) -> void:
+	# A jostle faces the ball it is being fought over: the back to him when
+	# backed in, the chest into his back when behind.
+	if is_jostling() and not is_ragdolled() and _action == Tuning.Action.NONE:
+		var over := _jostle_point - global_position
+		over.y = 0.0
+		if over.length_squared() > 0.01:
+			_facing_yaw = rotate_toward(_facing_yaw, atan2(-over.x, -over.z),
+				deg_to_rad(Tuning.JOSTLE_TURN_RATE) * delta)
+			rotation.y = _facing_yaw
+			return
 	# The whole backpedal mechanic: the body keeps reading the play instead
 	# of chasing the direction the feet are shuffling in. Facing simply
 	# doesn't move — see _update_locomotion for where the feet do.
@@ -1727,11 +1762,12 @@ func absorb_contact(dv: Vector3) -> void:
 ## (PlayerAnimation.set_press), the contact reaction's own lean. Sets both
 ## players' target, so it doesn't matter which capsule reported the touch.
 func _shoulder_push() -> void:
-	if not Tuning.SHOULDER_PUSH_ENABLED or not _shove_free():
+	if not Tuning.SHOULDER_PUSH_ENABLED or not _shove_free() or is_jostling():
 		return
 	for i in get_slide_collision_count():
 		var other := get_slide_collision(i).get_collider() as PlayerController
-		if other == null or other == _ragdoll_partner or not other._shove_free():
+		if other == null or other == _ragdoll_partner or not other._shove_free() \
+				or other.is_jostling():
 			continue
 		var mine := Vector3(velocity.x, 0.0, velocity.z)
 		var theirs := Vector3(other.velocity.x, 0.0, other.velocity.z)
@@ -1759,6 +1795,128 @@ func _shoulder_push() -> void:
 		if other._animation != null:
 			other._animation.set_press(-to_other, Tuning.SHOULDER_PUSH_LEAN_DEG)
 		return
+
+
+## Wrestling for position, or being wrestled (Jostle).
+func is_jostling() -> bool:
+	return _jostle_spot != Jostle.Spot.NONE or _jostled_timer > 0.0
+
+
+## Where this body is on the man it is wrestling (NONE: not wrestling anyone).
+func jostle_spot() -> Jostle.Spot:
+	return _jostle_spot
+
+
+## LT in a marking contest (Jostle): the body goes to the nearest opponent and
+## fights them for position, and while they're touching the stronger drive walks
+## the pair (the shoulder push's channel, _apply_shove). Returns true when this
+## tick's velocity is the jostle's. `held` is last tick's spot (NONE to start).
+func _step_jostle(held: Jostle.Spot, delta: float) -> bool:
+	if not Tuning.JOSTLE_ENABLED or not _brain.wants_shepherd() or is_carrying() \
+			or _action != Tuning.Action.NONE or _stun_timer > 0.0 or is_kick_aiming() \
+			or not is_on_floor():
+		return false
+	var ball := _live_ball()
+	if ball == null:
+		return false
+	var point: Variant = Jostle.contest_point(global_position, ball, ball.holder() as PlayerController)
+	if point == null:
+		return false
+	var partner := Jostle.pick_partner(self, _jostle_partner if held != Jostle.Spot.NONE else null)
+	if partner == null:
+		return false
+	var to_them := partner.global_position - global_position
+	to_them.y = 0.0
+	var gap := to_them.length()
+	if gap < 0.01:
+		return false
+	var line := to_them / gap
+	var push := _brain.wish_direction(self)
+	push.y = 0.0
+	push = push.limit_length(1.0)
+	if _brain.gait() > Tuning.GAIT_JOG + 0.05 and push.length() > 0.5 \
+			and -push.normalized().dot(line) >= Tuning.JOSTLE_ESCAPE_STICK:
+		return false   # sprinting off them
+
+	if held == Jostle.Spot.NONE or partner != _jostle_partner:
+		_jostle_velocity = Vector3(velocity.x, 0.0, velocity.z) - _shove
+	_jostle_partner = partner
+	_jostle_point = point
+	_jostle_spot = Jostle.classify(global_position, partner.global_position, point, held)
+	var goal := Jostle.stand_at(global_position, partner.global_position, point, _jostle_spot)
+	var pull := goal - global_position
+	pull.y = 0.0
+	pull = (pull * Tuning.JOSTLE_PULL_GAIN).limit_length(Tuning.JOSTLE_PULL_SPEED)
+	var touching := gap < Tuning.JOSTLE_CONTACT
+	var step := push * Tuning.JOSTLE_MOVE_SPEED
+	if touching:
+		step -= line * maxf(step.dot(line), 0.0)   # into them is the push below, not ground gained
+	var their_feet := Vector3(partner.velocity.x, 0.0, partner.velocity.z) - partner._shove \
+		- partner._jostle_applied
+	var top := Tuning.speed_for_gait(stamina_limited_gait(1.0)) * speed_scale
+	_jostle_velocity = _jostle_velocity.move_toward((their_feet + pull + step).limit_length(top),
+		Tuning.ACCELERATION * delta)
+	velocity.x = _jostle_velocity.x
+	velocity.z = _jostle_velocity.z
+	_speed = _jostle_velocity.length()
+	if _speed > Tuning.PIVOT_SPEED_THRESHOLD:
+		_heading = _jostle_velocity / _speed
+	_wish_dir = push.normalized() if push.length_squared() > 0.0001 else Vector3.ZERO
+	# The stance and its backpedal give way to the jostle's own.
+	_shepherding = false
+	_end_backpedal(false)
+	if _animation != null:
+		_animation.set_shepherd(false)
+
+	if gap > Tuning.JOSTLE_POSE_REACH:
+		return true
+	partner._jostled_timer = Tuning.JOSTLE_HOLD
+	if partner._jostle_spot == Jostle.Spot.NONE:
+		partner._jostle_point = point
+	if _animation != null:
+		_animation.set_jostle(_jostle_spot, partner)
+	if partner._animation != null:
+		partner._animation.set_jostle(Jostle.mirror(_jostle_spot), self)
+	if not touching:
+		_jostle_walk = Vector3.ZERO
+		partner._jostle_walk = Vector3.ZERO
+		return true
+	var edge := Jostle.winning(Jostle.drive(self, push, line, _jostle_spot),
+		Jostle.drive(partner, partner._wish_dir, -line, Jostle.mirror(_jostle_spot)))
+	edge = signf(edge) * maxf(absf(edge) - Tuning.JOSTLE_DEADZONE, 0.0) / (1.0 - Tuning.JOSTLE_DEADZONE)
+	var walked := line * edge * Tuning.JOSTLE_PUSH_SPEED
+	_jostle_walk = walked
+	partner._jostle_walk = walked
+	if _animation != null:
+		_animation.set_press(line, Tuning.JOSTLE_LEAN_DEG)
+	if partner._animation != null:
+		partner._animation.set_press(-line, Tuning.JOSTLE_LEAN_DEG)
+	return true
+
+
+## The last tick's push comes back out before locomotion reads the velocity: the
+## speed is rebuilt from whatever is there, so a push left in would pile up on a
+## body standing still. Only what survived the collision is taken back, and the
+## lean goes with the jostle.
+func _take_back_jostle_push() -> void:
+	if _jostle_applied == Vector3.ZERO:
+		return
+	var along := _jostle_applied.normalized()
+	velocity -= along * clampf(velocity.dot(along), 0.0, _jostle_applied.length())
+	_jostle_applied = Vector3.ZERO
+
+
+func _apply_jostle_push() -> void:
+	if _jostle_walk == Vector3.ZERO:
+		return
+	if not is_jostling() or not _shove_free():
+		_jostle_walk = Vector3.ZERO
+		if _animation != null and _wrestle.is_empty():
+			_animation.set_press(Vector3.ZERO, 0.0)
+		return
+	velocity.x += _jostle_walk.x
+	velocity.z += _jostle_walk.z
+	_jostle_applied = _jostle_walk
 
 
 ## Whether this body can take part in a shoulder push: on its feet, not in
@@ -3334,6 +3492,11 @@ func _on_ragdoll_began() -> void:
 		_tackle_wrap = null
 	_action = Tuning.Action.NONE
 	_charging = false
+	_jostle_spot = Jostle.Spot.NONE
+	_jostle_partner = null
+	_jostled_timer = 0.0
+	_jostle_walk = Vector3.ZERO
+	_jostle_applied = Vector3.ZERO
 	_end_tackle_hold()
 	_step_velocity = Vector3.ZERO
 	_step_applied = Vector3.ZERO

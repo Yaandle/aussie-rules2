@@ -66,6 +66,8 @@ About 110 minutes in the order below.
 - [ ] Fist away: in a mark contest tap RB and the ruck-tap leap punches the ball about 9 m/s along the right stick (or on along its line); knee-high balls go under the leap; it reads as a fist, not a ruck palm.
 - [ ] Intercept: with no kicker to smother, RB as an opponent's handball passes within ~3 m steps onto its line, arms out, and takes it if it comes within reach (it isn't a mark); mistimed, it goes by.
 - [ ] A running mark (X) takes the ball in stride and doesn't let it go past; the contested-mark loser's trunk doesn't whip round as they turn away (known: one sweep row snaps).
+- [ ] LT jostle (2027-01-02, `Jostle`, `Tuning` "JOSTLE_*"): with a kick coming (or a teammate or opponent lining up a long one), hold LT near an opponent. You should go to them: shoulder to shoulder beside, hands in their back from behind, backing into them from in front. Stick into them moves them (backed in moves them more); sprint straight away lets go. Does the pull to the opponent feel right or too grabby, and does holding A or pressing Y for the mark still feel natural out of it?
+
 
 ## Tackling and ragdoll (about 18 min)
 

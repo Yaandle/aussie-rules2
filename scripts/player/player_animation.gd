@@ -577,6 +577,12 @@ var _ball_node: Node3D = null
 # 0-1 toward their targets at SHEPHERD_BLEND_RATE.
 var _shepherd := 0.0
 var _shepherd_on := false
+## The marking jostle's pose (set_jostle): how far in, where on him, who, and
+## how much longer without being set again.
+var _jostle := 0.0
+var _jostle_spot: Jostle.Spot = Jostle.Spot.NONE
+var _jostle_other: Node3D = null
+var _jostle_time := 0.0
 var _intercept := 0.0
 var _intercept_on := false
 var _stance_bones := {}
@@ -1310,6 +1316,7 @@ func _process(delta: float) -> void:
 	_apply_contact_reaction(delta)
 	_apply_idle_life(delta)
 	_apply_stance_pose(delta)
+	_apply_jostle_pose(delta)
 	_plant_feet(controller, delta)
 	_apply_brake_pose()
 	_apply_juke_step(controller, delta)
@@ -2168,6 +2175,144 @@ func set_shepherd(on: bool) -> void:
 	_shepherd_on = on
 
 
+## Holds the marking jostle's pose against `other` for a moment (set each tick).
+func set_jostle(spot: Jostle.Spot, other: Node3D) -> void:
+	_jostle_spot = spot
+	_jostle_other = other
+	_jostle_time = Tuning.JOSTLE_HOLD
+
+
+## The marking jostle's body (Jostle, LT; playtest 2027-01-02), post-mix on top
+## of the run: hips low, then the arms by where this body is on him. BEHIND, both
+## palms into the top of his back; FRONT (backed into him), arms out low and back
+## to feel where he is; SIDE, the near arm across his chest and the far one out
+## for balance. The trunk's lean into him is set_press, from the controller.
+func _apply_jostle_pose(delta: float) -> void:
+	var live := not ragdoll_active and current_state() == LOCOMOTION_STATE
+	_jostle_time = maxf(0.0, _jostle_time - delta)
+	var on := _jostle_time > 0.0 and is_instance_valid(_jostle_other)
+	_jostle = lerpf(_jostle, 1.0 if on else 0.0, 1.0 - exp(-Tuning.JOSTLE_BLEND_RATE * delta)) if live else 0.0
+	if _jostle < 0.01 or _rig == null or not is_instance_valid(_jostle_other):
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	var other_rig := _jostle_other.get_node_or_null(^"Rig/Skeleton3D") as Skeleton3D
+	if skeleton == null or body == null or other_rig == null:
+		return
+	_fill_stance_bones()
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	var right := (to_skeleton * body.global_basis.x).normalized()
+	var forward := (to_skeleton * -body.global_basis.z).normalized()
+	var up := (to_skeleton * body.global_basis.y).normalized()
+	_sink_hips(skeleton, up, right, Tuning.JOSTLE_CROUCH_DEG * _jostle * (1.0 - _side_weight()))
+
+	var chest_bone := other_rig.find_bone(&"Chest")
+	if chest_bone < 0:
+		return
+	var chest := other_rig.global_transform * other_rig.get_bone_global_pose(chest_bone).origin
+	var toward := _jostle_other.global_position - body.global_position
+	toward.y = 0.0
+	if toward.length_squared() < 1e-4:
+		return
+	toward = toward.normalized()
+	var body_right := body.global_basis.x.normalized()
+	var body_forward := -body.global_basis.z.normalized()
+	match _jostle_spot:
+		Jostle.Spot.BEHIND:
+			for side: Array in [["Left", -1.0], ["Right", 1.0]]:
+				var at := chest - toward * CONTACT_HANDS_SURFACE + body_right * CONTACT_HANDS_SPREAD * float(side[1]) \
+					+ Vector3.UP * 0.08
+				_palm_on(skeleton, body, side[0], at, toward, _jostle)
+		Jostle.Spot.FRONT:
+			for side: Array in [["Left", -1.0], ["Right", 1.0]]:
+				var out := right * float(side[1])
+				_aim_arm(skeleton, side[0], (out * 0.65 - up * 0.65 - forward * 0.4).normalized(),
+					(out * 0.75 - up * 0.45 - forward * 0.1).normalized(), _jostle)
+		Jostle.Spot.SIDE:
+			var near := "Right" if toward.dot(body_right) > 0.0 else "Left"
+			var far := "Left" if near == "Right" else "Right"
+			var at := chest + body_forward * CONTACT_HANDS_SURFACE - toward * 0.05
+			_palm_on(skeleton, body, near, at, -body_forward, _jostle)
+			var away := right * (1.0 if far == "Right" else -1.0)
+			_aim_arm(skeleton, far, (away * 0.75 - up * 0.66).normalized(),
+				(away * 0.6 - up * 0.4 + forward * 0.5).normalized(), _jostle)
+
+
+## Bends the knees `bend_deg` and brings the hips down by what that lifts the
+## lower foot, as the shepherd stance does.
+func _sink_hips(skeleton: Skeleton3D, up: Vector3, right: Vector3, bend_deg: float) -> void:
+	if bend_deg < 0.1:
+		return
+	for bone_name: StringName in [&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"RightUpperLeg",
+			&"RightLowerLeg", &"RightFoot", &"Hips"]:
+		if int(_stance_bones[bone_name]) < 0:
+			return
+	var before := _lowest_foot(skeleton, up)
+	for side: String in ["Left", "Right"]:
+		_turn_bone(skeleton, int(_stance_bones[StringName(side + "UpperLeg")]), Quaternion(right, deg_to_rad(bend_deg)))
+		_turn_bone(skeleton, int(_stance_bones[StringName(side + "LowerLeg")]), Quaternion(right, deg_to_rad(-2.0 * bend_deg)))
+		_turn_bone(skeleton, int(_stance_bones[StringName(side + "Foot")]), Quaternion(right, deg_to_rad(bend_deg)))
+	if _hips_position_animated < 0:
+		_hips_position_animated = 1 if _position_animated(&"Hips") else 0
+	if _hips_position_animated == 1:
+		var drop := _lowest_foot(skeleton, up) - before
+		if drop > 0.0:
+			var hips := int(_stance_bones[&"Hips"])
+			skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips) - up * drop)
+
+
+## Turns one arm so the upper arm lies along `upper_aim` and the forearm along
+## `lower_aim` (skeleton space), blended in by `weight`.
+func _aim_arm(skeleton: Skeleton3D, side: String, upper_aim: Vector3, lower_aim: Vector3, weight: float) -> void:
+	var chain: Array[int] = [int(_stance_bones[StringName(side + "UpperArm")]),
+		int(_stance_bones[StringName(side + "LowerArm")]), int(_stance_bones[StringName(side + "Hand")])]
+	if chain.has(-1):
+		return
+	var aims: Array[Vector3] = [upper_aim, lower_aim]
+	for link in 2:
+		var now := skeleton.get_bone_global_pose(chain[link + 1]).origin \
+			- skeleton.get_bone_global_pose(chain[link]).origin
+		if now.length_squared() < 1e-8:
+			continue
+		_turn_bone(skeleton, chain[link], Quaternion.IDENTITY.slerp(Quaternion(now.normalized(), aims[link]), weight))
+
+
+## A palm laid on `at` (world) facing `into` (world), fingers up, the arm solved
+## to it (ArmIK) and blended in by `weight`.
+func _palm_on(skeleton: Skeleton3D, body: Node3D, side: String, at: Vector3, into: Vector3, weight: float) -> void:
+	var upper := int(_stance_bones[StringName(side + "UpperArm")])
+	var lower := int(_stance_bones[StringName(side + "LowerArm")])
+	var hand_name := StringName(side + "Hand")
+	var hand := int(_stance_bones[hand_name])
+	if upper < 0 or lower < 0 or hand < 0:
+		return
+	var to_skeleton := skeleton.global_transform.affine_inverse()
+	var to_basis := skeleton.global_basis.orthonormalized().inverse()
+	var wrist := to_skeleton * (at - into * 0.08)
+	var turned := Basis.IDENTITY
+	var flat_palm := _grip.has(hand_name)
+	if flat_palm:
+		var centre: Vector3 = (_grip[hand_name] as Dictionary).centre
+		turned = CatchReach.palm_basis(centre, to_basis * into, to_basis * Vector3.UP)
+		wrist = to_skeleton * at - turned * (Vector3(0.0, CatchReach.PALM_REACH, 0.0)
+			+ CatchReach.palm_normal_local(centre) * Tuning.FEND_PALM_THICK)
+	var outward := body.global_basis.x.normalized() * (-1.0 if side == "Left" else 1.0)
+	ArmIK.solve(skeleton, upper, lower, hand, wrist, (to_basis * (outward * 0.6 + Vector3.DOWN)).normalized(), weight)
+	if flat_palm:
+		var now := skeleton.get_bone_global_pose(hand).basis.get_rotation_quaternion()
+		ArmIK.set_global_rotation(skeleton, hand, now.slerp(turned.get_rotation_quaternion(), weight))
+
+
+## The bones the stance, and the jostle after it, turn.
+func _fill_stance_bones() -> void:
+	if not _stance_bones.is_empty():
+		return
+	for bone_name: StringName in [&"Hips", &"Spine", &"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot",
+			&"RightUpperLeg", &"RightLowerLeg", &"RightFoot", &"LeftUpperArm", &"RightUpperArm",
+			&"LeftLowerArm", &"RightLowerArm", &"LeftHand", &"RightHand"]:
+		_stance_bones[bone_name] = _find_animated_bone(bone_name)
+
+
 func set_intercept(on: bool) -> void:
 	_intercept_on = on
 
@@ -2192,11 +2337,7 @@ func _apply_stance_pose(delta: float) -> void:
 	var body := get_parent() as Node3D
 	if skeleton == null or body == null:
 		return
-	if _stance_bones.is_empty():
-		for bone_name: StringName in [&"Hips", &"Spine", &"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot",
-				&"RightUpperLeg", &"RightLowerLeg", &"RightFoot", &"LeftUpperArm", &"RightUpperArm",
-				&"LeftLowerArm", &"RightLowerArm", &"LeftHand", &"RightHand"]:
-			_stance_bones[bone_name] = _find_animated_bone(bone_name)
+	_fill_stance_bones()
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
 	var right := (to_skeleton * body.global_basis.x).normalized()
 	var forward := (to_skeleton * -body.global_basis.z).normalized()

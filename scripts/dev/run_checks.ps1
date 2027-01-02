@@ -59,6 +59,7 @@ $checks = @(
 	@{ Name = "siren_kick";    Scene = "siren_kick_check";    Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "mark_stoppage"; Scene = "mark_stoppage_check"; Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "restart_walk";  Scene = "restart_walk_check";  Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
+	@{ Name = "jostle";        Scene = "jostle_check";        Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "mark_dive";      Scene = "mark_dive_check";      Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "air_steer";      Scene = "air_steer_check";      Engine = @("--fixed-fps", "60");                      User = @();            Must = "all as expected" },
 	@{ Name = "tackle_adjacent"; Scene = "tackle_adjacent_check"; Engine = @("--fixed-fps", "60");                  User = @();            Must = "all as expected" },
