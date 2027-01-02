@@ -158,6 +158,12 @@ change should fit them.
   `AIBrain.pass_released` is what a carrier means to do, not a kick: a stun or
   tackle can stop the ball ever leaving (17 signals for 7 kicks in a match).
   Count a kick at `PlayerController.ball_disposed`.
+- **Judge a learned policy against the best fixed rule too** (2027-01-02, the
+  leading drill). The network beat today's AI (marks a kick 0.60 to 0.74) and
+  lost to "everyone runs deep" on its own reward: a run that is poor alone and
+  best all together is not something separate learners find. It also showed that
+  in matches an AI teammate goes for a kick only if he is closest to where it
+  lands, so a man who led pulls up.
 
 ## Physics and engine gotchas
 

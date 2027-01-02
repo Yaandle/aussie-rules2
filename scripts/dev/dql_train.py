@@ -26,6 +26,7 @@ the same seeds). Judge by eval.csv, not by the loss.
 import argparse
 import concurrent.futures
 import csv
+import hashlib
 import json
 import math
 import shutil
@@ -369,6 +370,16 @@ def names(task):
     return DRILL_CHOICE_NAMES if task == "drill" else CHOICE_NAMES
 
 
+def code_stamp(project):
+    """A short name for the scripts a run plays. A saved baseline is only a fair
+    pair for the code that made it: any edit, even one that changes nothing, can
+    move the players' object ids, and the AI times its pacing off those."""
+    digest = hashlib.sha1()
+    for path in sorted(Path(project, "scripts").rglob("*.gd")):
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:8]
+
+
 def evaluate(args, run, pool, label, baseline_only=False):
     """The learned side against today's AI, the same seeds with and without the
     network, ends swapped on odd seeds. Each number is the learned side's mean
@@ -378,7 +389,8 @@ def evaluate(args, run, pool, label, baseline_only=False):
     seeds = [9000 + i for i in range(args.eval_seeds)]
     drill = args.task == "drill"  # the forwards are always the home side
     side = lambda seed: "home" if drill or seed % 2 == 0 else "away"
-    cache_path = run / (f"baseline_{args.reps}r.json" if drill else f"baseline_{args.seconds:g}s.json")
+    stem = f"baseline_{args.reps}r" if drill else f"baseline_{args.seconds:g}s"
+    cache_path = run / f"{stem}_{code_stamp(args.project)}.json"
     keys = DRILL_EVAL_KEYS if drill else EVAL_KEYS
     cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
     missing = [s for s in seeds if str(s) not in cache]

@@ -20,6 +20,9 @@ extends Node3D
 ## --weights, --epsilon, --force, --margin, --out   as dql_match
 ## --hold     s a forward keeps a choice (0: HOLD_DEFAULT)
 ## --reps     kicks to run
+## --defence  man (default): each minds one forward, on the goal side, --def-lag
+##            seconds behind him. match: the match AI, as it picks for itself.
+##            For asking whether a result is about the forwards or about him.
 ## --run-on   1 (default): the man the kick is meant for runs on to it, as the
 ##            kick-to-kick drill's leader does (LeadBrain). 0: as the match AI,
 ##            where he only goes if he is the closest to where it comes down,
@@ -165,6 +168,7 @@ class ForwardBrain extends AIBrain:
 ## the match AI for the ball once it is loose.
 class DefenderBrain extends AIBrain:
 	var man: PlayerController = null
+	var delay := REACTION   ## s behind his man (--def-lag)
 	var _seen: Array[Vector3] = []
 
 	func _think_defend(controller: PlayerController, _holder: PlayerController, pos: Vector3) -> void:
@@ -175,7 +179,7 @@ class DefenderBrain extends AIBrain:
 
 	func _shadow(controller: PlayerController, who: PlayerController, pos: Vector3) -> void:
 		_seen.append(who.global_position)
-		if _seen.size() > int(REACTION * reaction_scale * Engine.physics_ticks_per_second) + 1:
+		if _seen.size() > int(delay * reaction_scale * Engine.physics_ticks_per_second) + 1:
 			_seen.pop_front()
 		var spot := _inside_ground(_seen[0]
 			- Vector3(attack_direction * flow_mark_gap / maxf(press_intensity, 0.5), 0.0, 0.0))
@@ -199,6 +203,8 @@ var _cue := "shipped"
 var _out := ""
 var _verbose := false
 var _run_on := true
+var _defence := "man"
+var _def_lag := REACTION
 
 var _ball: Ball
 var _policy := DqlPolicy.new()
@@ -252,6 +258,8 @@ func _ready() -> void:
 			"out": _out = kv[1]
 			"verbose": _verbose = int(kv[1]) != 0
 			"run-on": _run_on = int(kv[1]) != 0
+			"defence": _defence = kv[1]
+			"def-lag": _def_lag = float(kv[1])
 	_started = Time.get_ticks_msec()
 	if get_tree().node_added.is_connected(Highlights._on_node_added):
 		get_tree().node_added.disconnect(Highlights._on_node_added)
@@ -359,7 +367,12 @@ func _start_rep() -> void:
 		forward.policy = _policy if _learn != "none" else null
 		var behind := AIBrain._inside_ground(spots[i] + Vector3(Tuning.AI_FLOW_MARK_GAP, 0.0, rng.randf_range(-1.5, 1.5)))
 		_place(_defenders[i], behind, from)
-		(_brain(DefenderBrain.new(), _defenders[i], behind) as DefenderBrain).man = _forwards[i]
+		if _defence == "match":
+			_brain(AIBrain.new(), _defenders[i], behind)
+		else:
+			var minder := _brain(DefenderBrain.new(), _defenders[i], behind) as DefenderBrain
+			minder.man = _forwards[i]
+			minder.delay = _def_lag
 		# Players are on the move when the kicker takes it, as in a match: he
 		# and the man minding him, the same way.
 		var going := Vector3.FORWARD.rotated(Vector3.UP, rng.randf_range(0.0, TAU)) \

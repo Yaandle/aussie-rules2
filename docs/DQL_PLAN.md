@@ -1,9 +1,10 @@
 # Stage 4: deep Q-learning for team positioning (plan, 2026-12-25)
 
-Status (2027-01-02): **D1 to D4 and E3 done. Neither trained network beat
-today's AI** (below). Next proposed: the leading drill (E3b). No match in the
-game uses a network, and nobody has watched one play. Coach mode is being built alongside, by another
-session; what the AI decides on the field is this plan's.
+Status (2027-01-02): **D1 to D4, E3 and E3b done.** In the leading drill the
+trained network beats today's AI, but not a fixed rule, so it has not learned to
+read the play (E3b below). No match in the game uses a network, and nobody has
+watched one play. Coach mode is being built alongside, by another session; what
+the AI decides on the field is this plan's.
 
 Decided by the user: team positioning, reward marks + territory, start from
 today's AI. The extra reward terms below are logged separately, so their weights
@@ -19,6 +20,7 @@ today's AI. The extra reward terms below are logged separately, so their weights
 | One headless training match | `scenes/dev/dql_match.tscn` |
 | Learner and evaluation (numpy) | `scripts/dev/dql_train.py train` / `eval` / `check` |
 | Check | `scenes/dev/dql_check.tscn` (in `run_checks.ps1`) |
+| The leading drill | `scenes/dev/dql_drill.tscn`, `dql_train.py --task drill`; run it with a window to watch |
 
 Train from a copy of the project (`--project`), with its own `config/name`, so
 editing the checkout doesn't change a run half way. Runs go in `userdata/dql/`.
@@ -143,6 +145,58 @@ than today's run on average, and the marked shares are all about 1.0 to 1.4%.
 Whether one is better *in a given situation* is what a network would have to
 learn. The test is a rough one (choices in one possession are not independent).
 
+## E3b: the leading drill (2027-01-02): beat today's AI, not a fixed rule
+
+A kicker, six forwards and six man-marking defenders (0.3 s behind their man),
+reset after every kick. The players, marking and kick are the match's. A
+forward's choices are "today's AI" or a lead at the kick-to-kick tutorial's
+angles (back at the kicker, 40 degrees off it, across, deep, away), one choice a
+lead. The marking-cue MLP only times a press, so it has no part in the choice;
+marking is as in matches (`--cue=mlp` to compare).
+
+**Two things the match AI does that stop a lead paying**, both worked round in
+the drill and unchanged in matches:
+
+- Once the ball is kicked only the teammate closest to where it will come down
+  goes for it. The man who led usually pulls up and the kick sails past: a lead
+  40 degrees back at the kicker was marked 3% of the time, and 16% when he runs
+  on (`--run-on`). Today's AI gets 9%.
+- The kicker judges range to where a man is now, so a kick to one running back
+  at him can land under the 15 m a mark needs.
+
+**Random choices first** (`probe`): held 1 s the nine are alike (chi-squared
+5.3); held for the whole kick they are far apart (679).
+
+**Trained:** 204 runs of 40 kicks, about 80,000 choices and 9,500 learning steps,
+an hour and a half (`userdata/dql/drill1`, not in git). On 960 starts it had not
+trained on, marks a kick went from 0.60 to 0.74 (+0.14 +/- 0.02) and ground a
+kick from 12 to 18.5 m, with intercepts unchanged. It chose: across to the left
+41%, deep left 25%, across right 15%.
+
+**Then against fixed rules**, and other defenders (480 kicks a cell, the same
+starts; `--def-lag`, `--defence=match`; standard errors 0.02 to 0.035):
+
+| marks a kick / ground a kick (m) | man-marking | man-marking, no delay | match AI defenders |
+|---|---|---|---|
+| today's AI | 0.60 / 12 | 0.55 / 11 | 0.63 / 12 |
+| the network | 0.72 / 18 | 0.59 / 17 | 0.88 / 25 |
+| everyone runs across | 0.70 / 20 | 0.64 / 20 | 0.88 / 27 |
+| everyone runs deep | 0.71 / 28 | not run | not run |
+
+**The gain is real and it is not learning to read the play.** Any committed run
+by all six does as well: today's forwards average 3.8 m/s when the kick goes, a
+quarter of them under 2 m/s, against 7.5 m/s on a set run. "Everyone runs deep"
+beats the network on the network's own reward, so it did not even find the best
+fixed choice. The likely reason (not tested): with the others choosing at random,
+a deep run is marked 2% of the time against 9% for today's AI; it pays only when
+all six go, and each forward learns what his own choice is worth with the others
+as they are.
+
+**E3c, next:** one choice for the whole forward line (a set play a kick), so the
+coordination is inside the choice. Judge it against the best fixed rule as well
+as today's AI, and give the drill starts that want different runs (kicker on the
+boundary, defenders bunched or zoned), or a rule will always do.
+
 ## Roadmap (2027-01-02)
 
 The user's aim: learn DQL, apply it to the game, and show results. It should end
@@ -156,16 +210,12 @@ leaves something to post.
 | E1 | Get free (done) | behaviour changed | it did exactly what it was paid to |
 | E2 | Whole side, team reward (done: no) | measured | when everyone is paid, no one learns |
 | E3 | Leading runs, own marks (done: no) | more marks and found kicks than today's AI, 2 standard errors, territory and score not down | credit for your own act |
-| E3b | **Leading drill**, one choice per lead | found more often than today's AI in the drill, then in matches | a choice has to last long enough to matter |
+| E3b | Leading drill, one choice per lead (done: beat today's AI, not a fixed rule) | found more often than today's AI in the drill, then in matches | a choice has to last long enough to matter |
+| E3c | **One run picked for the whole forward line** | beats the best fixed rule on starts it didn't train on | the network reads the play |
 | E4 | Watch it: a switch to play a match with the network | you have watched it | before and after clips, where players lead |
 | E5 | Styles: the plan's numbers as inputs, reward weighted by style | corridor and boundary play measurably differ | one network, two game plans |
 | E6 | Difficulty: decision rate, random choices, older copies | each level beats the one below | the same players, harder to beat |
 | E7 | Coach: pick a plan from the match state (a bandit first) | beats a fixed plan | simulated matches on the dashboard |
-
-**E3b, the leading drill:** a kicker, six forwards, six defenders, reset after
-every kick (as Google Research Football's drills), one choice per lead. It
-should give many times more kicks an hour. Also open: and VDN for the whole-side version. A run from
-nothing rather than from today's AI is a side experiment worth a post.
 
 **E3's reward, per player:** 1 for a mark he takes plus the ground that kick
 gained (per 50 m), -0.5 for a kick meant for him that the other side gets, and a
