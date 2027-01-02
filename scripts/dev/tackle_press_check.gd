@@ -305,6 +305,9 @@ func _outcome(t: Dictionary, bumped: bool) -> String:
 		return "foul"
 	if t.get("missed", false):
 		return "missed"
+	# A contest (TackleContest) has the arms on and no verdict yet.
+	if t.get("contest", false) and not t.get("resolved", false):
+		return "wrapped"
 	return "held" if t.get("held", false) else "broke"
 
 

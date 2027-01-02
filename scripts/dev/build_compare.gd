@@ -11,6 +11,8 @@ extends Node3D
 ##   godot --path . res://scenes/dev/build_compare.tscn -- --models=6thbuild,7thbuild
 ##       --captions="BUILD 6,BUILD 7" --out=res://docs/review/7thbuild/polish/
 ##       --prefix=audit --shots=idle,close_front,broadcast
+## --sun=YAW,PITCH (degrees) moves the sun, to review under other light: 0 yaw
+## is behind the camera of a front-on shot.
 ## It works through the shots, writes OUT/<prefix>_<shot>.png for each and
 ## quits. Existing files are never overwritten: a second run adds a numeric
 ## suffix. A model can be a CHARACTER_MODELS id or a res:// .glb path (a
@@ -39,6 +41,7 @@ var captions: Array = ["BUILD 6", "BUILD 7"]
 var out_dir := "res://docs/review/7thbuild/"
 var prefix := "build6_vs_build7"
 var only_shots: Array = []
+var sun_angles: Array = []
 
 ## [shot name, clip, time as a fraction of the clip, camera]. Camera:
 ## [target height, yaw, pitch, distance, fov, framing]; see _orbit_camera
@@ -78,6 +81,13 @@ const SHOTS := [
 	["legs_front", "idle", 0.30, [0.55, -15.0, 3.0, 2.0, 34.0, "each"]],
 	["full_34", "idle", 0.30, [1.05, -35.0, 4.0, 3.4, 34.0, "each"]],
 	["torso_back", "idle", 0.30, [1.5, 160.0, 6.0, 1.8, 34.0, "each"]],
+	# The joints close up, where a clip bends them hardest.
+	["joint_shoulder", "mark_aggressive", 0.42, [1.80, -35.0, 4.0, 1.7, 34.0, "each"]],
+	["joint_armpit", "mark_safe", 0.45, [1.60, -75.0, -4.0, 1.6, 34.0, "each"]],
+	["joint_elbow", "run_fwd", 0.55, [1.35, 80.0, 2.0, 1.5, 34.0, "each"]],
+	["joint_knee", "tackle_takedown", 0.45, [0.60, 70.0, 6.0, 1.9, 34.0, "each"]],
+	["joint_hip", "kick", 0.55, [1.00, 55.0, 3.0, 2.1, 34.0, "each"]],
+	["joint_hip_back", "tackled", 0.40, [0.60, 140.0, 12.0, 2.1, 34.0, "each"]],
 	["chase", "run_fwd", 0.25, []],
 	["broadcast", "run_fwd", 0.25, []],
 	["ragdoll", "", 0.0, []],
@@ -134,6 +144,8 @@ func _read_args() -> void:
 				prefix = kv[1]
 			"shots":
 				only_shots = Array(kv[1].split(","))
+			"sun":
+				sun_angles = Array(kv[1].split(","))
 	while captions.size() < models.size():
 		captions.append(str(models[captions.size()]).get_file().get_basename().to_upper())
 	left_model = models[0]
@@ -149,6 +161,8 @@ func _build_stage() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.transform = Transform3D(Basis(Vector3(0.8637, 0.0, -0.5039), Vector3(-0.3627, 0.6943, -0.6216),
 		Vector3(0.3499, 0.7197, 0.5998)), Vector3(0.0, 40.0, 0.0))
+	if sun_angles.size() == 2:
+		sun.rotation_degrees = Vector3(-float(sun_angles[1]), 180.0 + float(sun_angles[0]), 0.0)
 	sun.light_energy = 1.05
 	sun.light_angular_distance = 2.2
 	sun.shadow_opacity = 0.72

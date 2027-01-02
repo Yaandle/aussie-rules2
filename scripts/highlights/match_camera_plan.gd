@@ -44,6 +44,26 @@ static func from_moments(moments: Array[Dictionary], default_preset: String) -> 
 	return plan
 
 
+## The plan an exported folder was rendered with, rebuilt from its
+## moments.json and each moment's own .replay header (focus and attack
+## direction), for dev tools that render the folder again.
+static func from_export(folder: String, default_preset: String) -> MatchCameraPlan:
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("moments.json")))
+	var moments: Array[Dictionary] = []
+	if doc is Dictionary:
+		var rows: Array = doc.moments
+		rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.rank) < int(b.rank))
+		for row: Dictionary in rows:
+			var moment := row.duplicate(true)
+			var file := FileAccess.open(folder.path_join(String(row.files.replay)), FileAccess.READ)
+			if file != null:
+				var header := ReplayClip.new()
+				header.meta = file.get_var()
+				moment["clip"] = header
+			moments.append(moment)
+	return from_moments(moments, default_preset)
+
+
 ## The stretch filming recording frame `frame`: an index into `stretches`,
 ## or -1 for the match camera.
 func at(frame: int) -> int:

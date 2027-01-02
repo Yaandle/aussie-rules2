@@ -65,6 +65,10 @@ var _influence: Array = []
 var _started := false
 var _guard_max := 0.0
 var _guard_left := 0.0
+## Build 10's corrective and finger bones are only posed inside the skeleton's
+## modifier pass, so its frames are taken from there.
+var _correctives: BodyCorrectives
+var _due := false
 
 
 func _ready() -> void:
@@ -128,6 +132,9 @@ func _next_move() -> void:
 	_brain = ScriptBrain.new()
 	_player.set_brain(_brain)
 	_skeleton = (_player.get_node("Rig") as HumanoidRig).skeleton()
+	_correctives = _skeleton.get_node_or_null(^"BodyCorrectives") as BodyCorrectives
+	if _correctives != null:
+		_correctives.modification_processed.connect(_write_due)
 	_mesh = _find_body(_player.get_node("Rig"))
 	if _mesh == null:
 		push_error("arm_clearance: no skinned Body mesh on " + model)
@@ -174,7 +181,7 @@ func _read_mesh() -> void:
 				var bind := bones[i * per + k]
 				inf.append([bind, w])
 				var bone_name := _skeleton.get_bone_name(bind_bone[bind])
-				var group: String = GROUP.get(StringName(bone_name), bone_name)
+				var group := _group_of(bone_name)
 				if group.begins_with("upperarm") or group.begins_with("lowerarm") or group.begins_with("hand"):
 					arm += w
 				if w > best_w:
@@ -244,10 +251,9 @@ func _process(delta: float) -> void:
 		_guard_left = maxf(_guard_left, anim.arm_guard_left)
 		_frame += 1
 		if _frame % SAMPLE_EVERY == 0:
-			for p in _skin():
-				_file.store_float(p.x)
-				_file.store_float(p.y)
-				_file.store_float(p.z)
+			_due = true
+			if _correctives == null:
+				_write_due()
 	_t += delta
 	if _t >= float(move[1]):
 		print("ARM_GUARD %-10s deepest the guard pushed out: %.1f mm, left in: %.1f mm" % [move[0], _guard_max * 1000.0, _guard_left * 1000.0])
@@ -256,3 +262,30 @@ func _process(delta: float) -> void:
 		_started = false
 		_move += 1
 		_next_move.call_deferred()
+
+
+func _write_due() -> void:
+	if not _due or _file == null:
+		return
+	_due = false
+	for p in _skin():
+		_file.store_float(p.x)
+		_file.store_float(p.y)
+		_file.store_float(p.z)
+
+
+## GROUP's name for a bone. Build 10's extra bones count as the part of the arm
+## they sit on.
+func _group_of(bone_name: String) -> String:
+	for side: Array in [["Left", ".l"], ["Right", ".r"]]:
+		if not bone_name.begins_with(side[0]):
+			continue
+		var part := bone_name.trim_prefix(side[0])
+		if part == "Biceps":
+			return "upperarm" + String(side[1])
+		if part == "ElbowFix" or part == "ForearmTwist":
+			return "lowerarm" + String(side[1])
+		for finger: String in ["Thumb", "Index", "Middle", "Ring", "Pinky"]:
+			if part.begins_with(finger):
+				return "hand" + String(side[1])
+	return GROUP.get(StringName(bone_name), bone_name)

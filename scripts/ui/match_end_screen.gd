@@ -12,8 +12,8 @@ extends CanvasLayer
 ## screen loading, so there's nothing to lose crossing the scene swap.
 ## No replay/rematch wiring; the only action is returning to the main
 ## menu — and, when MatchRecorder kept the match (Full Game, see its header),
-## EXPORT MATCH DATA and OPEN FOLDER above it: three selectable rows, up/down
-## (D-pad, stick, arrows) to move and A / Enter to press, or a click. The match
+## WATCH ON DASHBOARD, EXPORT MATCH DATA and OPEN FOLDER above it: selectable
+## rows, up/down (D-pad, stick, arrows) to move and A / Enter to press, or a click. The match
 ## was already auto-saved at full time; Export saves it again and the line
 ## under the rows shows the full path of the file.
 ##
@@ -51,8 +51,8 @@ const STATS_AWAY_X := CARD_WIDTH - 64.0 - STATS_COLUMN_WIDTH
 const BUTTON_HEIGHT := 56.0
 const BUTTON_GAP := 28.0
 const ROW_GAP := 8.0
-## With the export rows the card has three rows and must still fit 720 px.
-const COMPACT_ROW_HEIGHT := 44.0
+## With the export rows the card has four rows and must still fit 720 px.
+const COMPACT_ROW_HEIGHT := 38.0
 ## Room for the saved-path line under the rows (up to two wrapped lines).
 const STATUS_HEIGHT := 40.0
 const HINT_GAP := 16.0
@@ -73,7 +73,7 @@ var _awaiting_export := false
 
 
 func _ready() -> void:
-	var export_rows := 2 if MatchRecorder.has_match() else 0
+	var export_rows := 3 if MatchRecorder.has_match() else 0
 	var stats_bottom := STATS_TOP + STATS_HEADER_HEIGHT + STAT_ROWS.size() * STATS_ROW_HEIGHT
 	var button_top := stats_bottom + BUTTON_GAP
 	var row_height := COMPACT_ROW_HEIGHT if export_rows > 0 else BUTTON_HEIGHT
@@ -130,6 +130,7 @@ func _ready() -> void:
 	# is selected by default, so Enter / A still leaves as it always did.
 	var specs: Array[Dictionary] = []
 	if export_rows > 0:
+		specs.append({"text": "WATCH ON DASHBOARD", "action": _watch})
 		specs.append({"text": "EXPORT MATCH DATA", "action": _export})
 		specs.append({"text": "OPEN FOLDER", "action": _open_folder})
 	specs.append({"text": "RETURN TO MENU", "action": _return_to_menu})
@@ -228,6 +229,11 @@ func _export() -> void:
 	_update_status()
 
 
+func _watch() -> void:
+	if MatchRecorder.watch_last() != OK:
+		ExportToast.show_on(self, "COULD NOT OPEN DASHBOARD")
+
+
 func _open_folder() -> void:
 	MatchRecorder.open_folder()
 
@@ -295,13 +301,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if HighlightsScreen.is_open_request(event):
 		_busy = HighlightsScreen.open_from(scene_file_path)
 		return
-	if event.is_action_pressed(&"ui_up"):
+	if event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"move_forward"):
 		_select(maxi(_selected - 1, 0))
-	elif event.is_action_pressed(&"ui_down"):
+	elif event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"move_back"):
 		_select(mini(_selected + 1, _rows.size() - 1))
-	elif event.is_action_pressed(&"ui_accept"):
+	elif CareerMatchEndScreen.is_accept_press(event):
 		(_rows[_selected]["action"] as Callable).call()
-	elif event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
+	elif event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel") \
+			or event.is_action_pressed(&"decline"):
 		_return_to_menu()
 
 

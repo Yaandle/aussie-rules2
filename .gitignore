@@ -43,3 +43,6 @@ __pycache__/
 
 # Godot user data (saves, logs), junctioned from %APPDATA%\Godot\app_userdata
 userdata/
+
+# Build 10's textures need their import settings (mipmaps, normal maps).
+!assets/characters/10thbuild/*.import

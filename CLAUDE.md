@@ -28,6 +28,8 @@ Keep only the `main`, `dev` and `update` branches.
 - `docs/BUILD9_MODEL.md`: Build 9 (2026-12-17), rebuilt from the reference
   turnaround in Blender by generator scripts, its own proportions and a
   Neck bone; ragdoll refitted by `BodyProfile`. Not the default.
+- `docs/BUILD10_MODEL.md`: Build 10 (2027-01-01), a new character (fingers, joint
+  correctives, limb clearance); its rebuild commands and what is left. Not the default.
 - `docs/BUILD6_REWORK.md`: Build 6 (the user's own model) reworked
   2026-11-24: new hands, face, weights, idle, kit-shader export.
 - `docs/ML_AI_AUDIT.md`: the ML ladder (LR, GA, MLP marking cue in §9).
@@ -41,6 +43,9 @@ Keep only the `main`, `dev` and `update` branches.
 - `docs/REAL_AFL_REFERENCE.md`: (2026-12-09) what the 2024-26 Grand Finals show about
   off-ball movement, matchups, stoppages and contests, the stat ratios against AR2, and
   where `AIBrain` differs. Read it before changing AI positioning or movement.
+- `docs/REAL_AFL_CONTACT_2026.md`: (2026-12-30) what the 2026 Grand Final shows of ruck contests, hold-offs, shoves and
+  stumbles (numbers and what was not seen: no front-on fend), and which Tuning constants they set. Read it before
+  changing the fend, ruck contact or generic contact reactions.
 - `docs/GAME_AUDIT.md`: (2026-12-14) the whole-game audit across AI, UI,
   settings, tooling and docs, with the ranked plan and what is built. Read it
   to pick what to work on next. `scripts/dev/run_checks.ps1` runs every

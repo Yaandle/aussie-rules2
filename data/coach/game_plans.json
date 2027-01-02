@@ -1,8 +1,29 @@
 {
 	"version": 1,
-	"note": "Coach mode preset game plans (docs/COACH_MODE_AUDIT.md section 4). Sliders are 0..1; one left out stays at today's behaviour. Every number is an unplaytested feel guess, and none has been tried in a match.",
+	"note": "Coach mode play styles (docs/COACH_MODE_AUDIT.md section 4). Sliders are 0..1; one left out stays at today's behaviour. 'clubs' gives each club (by mascot) the style its side plays. Every number is an unplaytested feel guess.",
+	"clubs": {
+		"Hawks": "possession", "Magpies": "forward_press", "Tigers": "run_and_carry",
+		"Bombers": "corridor_attack", "Saints": "boundary_control", "Demons": "contest",
+		"Blues": "run_and_carry", "Swans": "contest", "Eagles": "kick_long",
+		"Lions": "run_and_carry", "Suns": "possession", "Power": "contest"
+	},
 	"plans": [
 		{"id": "balanced", "name": "Balanced", "sliders": {}},
+		{
+			"id": "run_and_carry",
+			"name": "Run and carry",
+			"sliders": {"run_carry": 1.0, "handball_free": 1.0, "support_pull": 0.75, "lead_runners": 0.5, "formation": 0.75}
+		},
+		{
+			"id": "contest",
+			"name": "Hard at it",
+			"sliders": {"press": 1.0, "man_on_man": 1.0, "support_pull": 0.7, "formation": 0.25}
+		},
+		{
+			"id": "possession",
+			"name": "Keep the ball",
+			"sliders": {"keep_ball": 1.0, "direct_play": 0.0, "handball_free": 0.1, "shot_range": 0.35, "lead_runners": 0.65}
+		},
 		{
 			"id": "corridor_attack",
 			"name": "Corridor attack",

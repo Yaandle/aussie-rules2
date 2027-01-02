@@ -131,12 +131,13 @@ func _advance(job: Dictionary, until: int) -> bool:
 	var clip: ReplayClip = job.clip
 	var n := clip.frame_count()
 	var fps := clip.fps()
+	var stride := _stride(clip)
 	var occ := _stage.occluders()
 	while int(job.frame) < n:
 		var i := int(job.frame)
-		var t := float(i) / fps
+		var t := clip.time_of(i)
 		_stage.apply(t)
-		_stage.frame_camera(_camera, String(job.preset), false, t, 1.0 / fps, i == 0)
+		_stage.frame_camera(_camera, String(job.preset), false, t, float(stride) / fps, i == 0)
 		var cam := _camera.global_transform
 		var ball := clip.ball_position(i)
 		if _in_frame(cam, ball, 1.0):
@@ -146,7 +147,7 @@ func _advance(job: Dictionary, until: int) -> bool:
 		var type := String(job.type)
 		var ball_is_subject := (job.focus as Array).is_empty() \
 			or ((type == "goal" or type == "behind" or type == "long_kick")
-				and int(job.kick) >= 0 and i > int(job.kick) + 10) \
+				and int(job.kick) >= 0 and i > int(job.kick) + roundi(fps / 3.0)) \
 			or ((type == "goal" or type == "behind") and int(job.kick) < 0)
 		var target := ball
 		if not ball_is_subject:
@@ -162,18 +163,23 @@ func _advance(job: Dictionary, until: int) -> bool:
 			(job.px as Array).append(best)
 		if occ.check(cam.origin, target).blocked or _player_in_way(clip, i, cam.origin, target, job.focus):
 			job.blocked = int(job.blocked) + 1
-		if i == int(job.event):
+		if int(job.event) >= i and int(job.event) < i + stride:
 			var key := ball if (type == "goal" or type == "behind" or type == "long_kick" or ball_is_subject) else target
 			job.key_seen = _in_frame(cam, key, KEY_INSET)
-		job.frame = i + 1
+		job.frame = i + stride
 		if Time.get_ticks_usec() >= until:
 			return int(job.frame) >= n
 	return true
 
 
+## Cameras are measured 30 times a second whatever the clip's rate.
+static func _stride(clip: ReplayClip) -> int:
+	return maxi(1, roundi(clip.fps() / 30.0))
+
+
 func _finish(job: Dictionary) -> void:
 	var clip: ReplayClip = job.clip
-	var n := float(maxi(1, clip.frame_count()))
+	var n := float(maxi(1, ceili(float(clip.frame_count()) / _stride(clip))))
 	var px: Array = job.px
 	var sorted := px.duplicate()
 	sorted.sort()

@@ -2,7 +2,8 @@ class_name ReplayClip
 extends RefCounted
 
 ## One highlight's recorded footage: what every body on the ground looked
-## like, 30 times a second, for a few seconds either side of the moment.
+## like, HighlightTable.RECORD_FPS times a second, for a few seconds either side
+## of the moment.
 ## Not a re-simulation. Jolt contacts, ragdolls and AI timing don't replay
 ## bit-identically over a match (docs/LESSONS.md), so the recorder saves
 ## poses, and playback writes them onto puppet rigs (ReplayStage).
@@ -20,12 +21,23 @@ extends RefCounted
 ## Rotations are unit quaternions stored as int16 (×32767): about 1e-4
 ## rad of error, well under anything visible. A .replay file is
 ## `store_var(meta)` then each frame as `store_32(size)` + bytes.
+##
+## Older recordings (no `meta.sampling`, 2026-12-31): 30 fps in name, sampled
+## unevenly (`times`, from match.json), and a body its animation LOD skipped has
+## the same bytes for several frames. `keys_around` finds the real keys either
+## side of such a stretch for ReplayStage to interpolate between.
 
 const VERSION := 1
 const QUAT_SCALE := 32767.0
 
 var meta: Dictionary = {}
 var frames: Array[PackedByteArray] = []
+## Each frame's recorded time (s), for a recording that wasn't sampled evenly
+## and whose match.json says when each frame was taken. Empty: frame i is at
+## i / fps.
+var times := PackedFloat64Array()
+## keys_around()'s last answer per body.
+var _spans := {}
 
 
 func frame_count() -> int:
@@ -37,7 +49,86 @@ func fps() -> float:
 
 
 func duration() -> float:
-	return maxf(0.0, float(frames.size() - 1) / fps())
+	return maxf(0.0, time_of(frames.size() - 1))
+
+
+## Sampled on an exact grid, every body fresh: nothing to fill or resample.
+func even() -> bool:
+	return String(meta.get("sampling", "")) == "even"
+
+
+## Seconds from the first frame to frame `index`.
+func time_of(index: int) -> float:
+	if times.size() != frames.size() or times.is_empty():
+		return float(index) / fps()
+	return times[clampi(index, 0, times.size() - 1)] - times[0]
+
+
+## The (fractional) frame at `t` seconds from the first.
+func frame_at(t: float) -> float:
+	var last := float(maxi(frames.size() - 1, 0))
+	if times.size() != frames.size() or times.is_empty():
+		return clampf(t * fps(), 0.0, last)
+	var at := times[0] + t
+	var i := times.bsearch(at, false) - 1
+	if i < 0:
+		return 0.0
+	if i >= times.size() - 1:
+		return last
+	var span := times[i + 1] - times[i]
+	return float(i) + (clampf((at - times[i]) / span, 0.0, 1.0) if span > 0.0 else 0.0)
+
+
+## The frames to pose body `body` from when showing somewhere between frame
+## `index` and the next: normally those two. In a stale stretch (the same bytes
+## frame after frame), the frame where it began and the first that differs.
+## Identical for longer than STALE_FILL_MAX_S is a body standing still.
+func keys_around(index: int, body: int) -> Vector2i:
+	var last := frames.size() - 1
+	var next := mini(index + 1, last)
+	if even():
+		return Vector2i(index, next)
+	# Every frame of a filled stretch has the same answer.
+	var held: Vector2i = _spans.get(body, Vector2i(-1, -1))
+	if index >= held.x and index < held.y:
+		return held
+	var most := ceili(HighlightTable.STALE_FILL_MAX_S * fps()) + 1
+	var left := index
+	while left > 0 and index - left < most and _same_body(left - 1, left, body):
+		left -= 1
+	var right := next
+	while right < last and right - index < most and _same_body(right, index, body):
+		right += 1
+	var span := time_of(right) - time_of(left)
+	var moved := body_position(left, body).distance_to(body_position(right, body))
+	if span > HighlightTable.STALE_FILL_MAX_S or (moved > HighlightRecorder.TELEPORT
+			and moved > span * HighlightTable.STALE_FILL_TOP_SPEED):
+		return Vector2i(index, next)
+	_spans[body] = Vector2i(left, right)
+	return Vector2i(left, right)
+
+
+func _same_body(a: int, b: int, body: int) -> bool:
+	var at := _offset_of(body)
+	var end := at + _body_size(body)
+	return frames[a].slice(at, end) == frames[b].slice(at, end)
+
+
+func _body_size(body: int) -> int:
+	var entry: Dictionary = meta.bodies[body]
+	return 12 + 8 + int(entry.bones) * 8 + (entry.pos_bones as Array).size() * 12
+
+
+## Where body `body` is shown in frame `index` (its position, or in a stale
+## stretch the place between the keys either side).
+func position_at(index: int, body: int) -> Vector3:
+	var i := clampi(index, 0, frames.size() - 1)
+	var keys := keys_around(i, body)
+	if keys.x == i:
+		return body_position(i, body)
+	var span := time_of(keys.y) - time_of(keys.x)
+	var w := clampf((time_of(i) - time_of(keys.x)) / span, 0.0, 1.0) if span > 0.0 else 0.0
+	return body_position(keys.x, body).lerp(body_position(keys.y, body), w)
 
 
 func save(path: String) -> Error:
@@ -129,6 +220,14 @@ func ball_position(index: int) -> Vector3:
 		buf.decode_float(HEADER_BYTES + 8))
 
 
+func ball_rotation(index: int) -> Quaternion:
+	var buf := frames[clampi(index, 0, frames.size() - 1)]
+	var at := HEADER_BYTES + 12
+	var q := Quaternion(buf.decode_s16(at) / QUAT_SCALE, buf.decode_s16(at + 2) / QUAT_SCALE,
+		buf.decode_s16(at + 4) / QUAT_SCALE, buf.decode_s16(at + 6) / QUAT_SCALE)
+	return q.normalized() if q.length_squared() > 0.0001 else Quaternion.IDENTITY
+
+
 func body_position(index: int, body: int) -> Vector3:
 	var buf := frames[clampi(index, 0, frames.size() - 1)]
 	var at := _offset_of(body)
@@ -161,31 +260,30 @@ func decode(index: int) -> Dictionary:
 	out.ball_rot = get_quat(buf)
 	var bodies: Array = []
 	for body: Dictionary in meta.bodies:
-		var entry := {}
-		entry.pos = get_vec3(buf)
-		entry.rot = get_quat(buf)
-		var bones: Array[Quaternion] = []
-		for b in int(body.bones):
-			bones.append(get_quat(buf))
-		entry.bones = bones
-		var bone_pos: Array[Vector3] = []
-		for b in (body.pos_bones as Array).size():
-			bone_pos.append(get_vec3(buf))
-		entry.bone_pos = bone_pos
-		bodies.append(entry)
+		bodies.append(_get_body(buf, body))
 	out.bodies = bodies
 	return out
 
 
-## Frame `index` with positions only: {index, clock, ball_pos, ball_rot
-## (identity), bodies: [{pos}]}. What ReplayStage's `light` mode poses from:
-## the camera needs where everyone is, not how their bones bend, and this
-## skips decoding ~40 skeletons a frame (HighlightVisibility).
-func decode_light(index: int) -> Dictionary:
-	var buf := frames[clampi(index, 0, frames.size() - 1)]
-	var bodies: Array = []
-	for body in (meta.bodies as Array).size():
-		var at := _offset_of(body)
-		bodies.append({"pos": Vector3(buf.decode_float(at), buf.decode_float(at + 4), buf.decode_float(at + 8))})
-	return {"clock": buf.decode_float(0), "ball_pos": ball_position(index), "ball_rot": Quaternion.IDENTITY,
-		"bodies": bodies}
+## One body of frame `index`: {pos, rot, bones: Array[Quaternion],
+## bone_pos: Array[Vector3]}.
+func decode_body(index: int, body: int) -> Dictionary:
+	var buf := StreamPeerBuffer.new()
+	buf.data_array = frames[clampi(index, 0, frames.size() - 1)]
+	buf.seek(_offset_of(body))
+	return _get_body(buf, meta.bodies[body])
+
+
+static func _get_body(buf: StreamPeerBuffer, body: Dictionary) -> Dictionary:
+	var entry := {}
+	entry.pos = get_vec3(buf)
+	entry.rot = get_quat(buf)
+	var bones: Array[Quaternion] = []
+	for b in int(body.bones):
+		bones.append(get_quat(buf))
+	entry.bones = bones
+	var bone_pos: Array[Vector3] = []
+	for b in (body.pos_bones as Array).size():
+		bone_pos.append(get_vec3(buf))
+	entry.bone_pos = bone_pos
+	return entry

@@ -26,12 +26,15 @@ import time
 BOX = ["kicks", "handballs", "marks", "tackles", "goals", "behinds", "score", "retention",
        "possession_s"]
 BEHAVIOUR = ["width", "kick_dist", "handball_dist", "gain", "shots", "shot_dist",
-             "ball_dist", "marking", "leading", "press_gap"]
+             "ball_dist", "marking", "leading", "press_gap",
+             "up_ground", "in_front", "carry_m", "back", "ran", "ball_width", "crowd"]
 DERIVED = ["handball_share", "margin", "opp_retention", "opp_marks"]
 METRICS = BOX + DERIVED + BEHAVIOUR
 PARAMS = ["boundary_bias", "press", "shot_range", "handball_max", "kick_max",
-          "direct_play", "lead_runners", "support_pull", "man_on_man"]
-PRESETS = ["corridor_attack", "boundary_control", "forward_press", "kick_long"]
+          "direct_play", "lead_runners", "support_pull", "man_on_man",
+          "formation", "run_carry", "handball_free", "keep_ball"]
+PRESETS = ["run_and_carry", "contest", "possession",
+           "corridor_attack", "boundary_control", "forward_press", "kick_long"]
 
 
 def play(args, name, seed, home, away):

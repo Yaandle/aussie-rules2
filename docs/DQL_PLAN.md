@@ -1,6 +1,188 @@
 # Stage 4: deep Q-learning for team positioning (plan, 2026-12-25)
 
-Status: **plan only, no DQL code yet.** It comes before the rest of Coach mode.
+Status (2027-01-02): **D1 to D4 and E3 done. Neither trained network beat
+today's AI** (below). Next proposed: the leading drill (E3b). No match in the
+game uses a network, and nobody has watched one play. Coach mode is being built alongside, by another
+session; what the AI decides on the field is this plan's.
+
+Decided by the user: team positioning, reward marks + territory, start from
+today's AI. The extra reward terms below are logged separately, so their weights
+(`dql_train.py`, `rewards()`) can change without new matches.
+
+## Built
+
+| Piece | Where |
+|---|---|
+| What a player sees (51 numbers) and the nine choices | `scripts/mechanics/dql_state.gd` |
+| Choosing, and the forward pass | `dql_policy.gd`, `dql_net.gd` |
+| Where it acts | `AIBrain._learned_run`, on off-ball runs in live play only; `AIBrain.policy` is null in every real match |
+| One headless training match | `scenes/dev/dql_match.tscn` |
+| Learner and evaluation (numpy) | `scripts/dev/dql_train.py train` / `eval` / `check` |
+| Check | `scenes/dev/dql_check.tscn` (in `run_checks.ps1`) |
+
+Train from a copy of the project (`--project`), with its own `config/name`, so
+editing the checkout doesn't change a run half way. Runs go in `userdata/dql/`.
+A file named `stop` in the run folder ends it cleanly, and the same command
+resumes it.
+
+**Proof that nothing changed:** with `get_instance_id()` uses pinned to player
+numbers in both, the old and new `ai_brain.gd` play four seeds identically; a
+policy forced to KEEP replays a match exactly.
+
+**Speed (D2).** Processor seconds for a 30 s match: 32 as it was, 29.5 with the
+HUD off (same match, so it is off), 20 with animation off (a different match, so
+it stays on). Training uses the game as it plays.
+
+## First practice run (2026-12-30)
+
+The `free` task: a player is paid only for being far from an opponent while his
+side has the ball, 6 to 40 m from the carrier. 240 matches of 90 s, about 590,000
+decisions, five matches at once for about an hour and a half
+(`userdata/dql/free1`, not in git). Then 36 matches against today's AI on the same
+seeds, per side:
+
+| | today's AI | with the network | change, ± standard error |
+|---|---|---|---|
+| metres to nearest opponent, side with ball | 4.7 | 9.2 | +4.57 ± 0.10 |
+| marks | 3.0 | 1.8 | -1.19 ± 0.41 |
+| kicks | 6.5 | 5.2 | -1.36 ± 0.43 |
+| time within 3 m of a man when defending | 36% | 11% | -25 ± 1 points |
+| territory | -0.08 | -0.13 | -0.05 ± 0.29 |
+| score | 1.3 | 0.8 | -0.44 ± 0.52 |
+
+It chose: drop 25%, back 22%, do as the AI would 15%, find space 14%, toward the
+ball 9%, corridor 8%, goal side 5%, forward and wider 3%.
+
+The learning works, and it learned exactly what paid: go behind the play, where
+nobody is, and stop manning up, which was never paid for. **Not for the game.**
+
+The `full` reward, measured over one match as the sum of each part's size per
+player: territory 8.5, marks 6.0, winning and losing the ball 3.0, goals 2.0,
+crowding 1.0, own mark 0.1. No personal term swamps the team's.
+
+## D4: the real reward (2027-01-01)
+
+The `full` reward, one side learning per match against today's AI: 719 matches,
+1.76 million decisions, 110,000 learning steps, four hours
+(`userdata/dql/full1`, not in git). Marks, territory and openness in the training
+matches were flat from the first hundred to the last.
+
+Then 36 matches on the same seeds, per side per 90 s. "Sure only" uses a choice
+when the network rates it more than that far above "do as the AI would"
+(`eval --margin`), so it departs from today's AI less often.
+
+| | today's AI | as trained | sure only, 0.16 | sure only, 0.4 |
+|---|---|---|---|---|
+| departs from today's AI | | 81% | 24% | 9% |
+| marks | 2.8 | 2.3 (-0.50 ± 0.35) | 2.4 (-0.39 ± 0.37) | 2.6 (-0.22 ± 0.30) |
+| territory | 0.04 | -0.06 (-0.10 ± 0.27) | 0.33 (+0.29 ± 0.34) | -0.26 (-0.30 ± 0.24) |
+| score | 2.1 | 0.8 (-1.28 ± 0.57) | 1.3 (-0.81 ± 0.67) | 1.3 (-0.86 ± 0.49) |
+| time within 3 m of a man when defending | 36% | 17% | 32% | 33% |
+| metres to nearest opponent, side with ball | 4.8 | 7.3 | 5.2 | 4.9 |
+
+**Nothing beats today's AI**, its surest choices included. Why:
+
+- **The reward is shared by 18 players**, so one player's choice barely moves it.
+  The network rates the nine choices nearly alike: its favourite beats "keep" by
+  a median of 0.07, where a mark is 1.
+- **The events are rare.** The whole run saw about 4,000 marks.
+- So it overrides a hand-tuned AI on differences that are mostly noise.
+
+More of the same training is not likely to fix that. What might:
+
+1. **Narrow it to leading runs** (recommended): the network drives off-ball
+   players only when their side has the ball, and each is paid for the marks he
+   takes himself and the ground they gain, less turnovers. Defence stays today's
+   AI. The choice then bears directly on the player who made it.
+2. Keep the whole side and learn the team's value as the sum of the players'
+   ([VDN](https://arxiv.org/abs/1706.05296), in the table below).
+
+## E3: leading runs (2027-01-02): did not beat today's AI
+
+The network chose only while a teammate had the ball (reward under Roadmap).
+409 matches, 612,000 choices, 2,343 marks, about four hours
+(`userdata/dql/lead1`, not in git; a video render on the same PC stopped it once).
+Then 72 matches on the same seeds, per side per 90 s:
+
+| | today's AI | with the network | change, ± standard error |
+|---|---|---|---|
+| departs from today's AI | | 76% (corridor 45%, to the ball 20%) | |
+| kicks marked by the man aimed at, or a teammate | 2.25 | 1.76 | -0.49 ± 0.23 |
+| marks | 2.76 | 2.35 | -0.42 ± 0.27 |
+| kicks meant for a man that the other side got | 1.39 | 1.69 | +0.31 ± 0.20 |
+| territory | -0.07 | -0.37 | -0.30 ± 0.24 |
+| score | 1.90 | 1.50 | -0.40 ± 0.50 |
+| metres to nearest opponent, side with ball | 4.87 | 5.55 | +0.68 ± 0.08 |
+
+A 12-match test at the end of training had shown nothing either way: too small.
+
+**Why: it saw no difference between its choices.** Between its favourite and
+"keep" the median gap was 0.005, where a mark is 1; the nine values in one state
+had a spread of 0.004. It learned what a position is worth and not what a choice
+is worth, so its picks were noise.
+
+**Tested, not guessed** (`dql_train.py probe`: every choice at random, both sides,
+60 matches each, on the training copy of the game):
+
+| share of choices after which the ball was kicked to him | held 0.5 s | held 3 s |
+|---|---|---|
+| keep (today's AI) | 0.75% | 2.89% |
+| back | 0.69% | 3.50% |
+| forward | 0.72% | 2.80% |
+| find space | 0.53% | 2.77% |
+| wider | 0.60% | 2.48% |
+| to the ball | 0.81% | 2.46% |
+| drop | 0.51% | 2.36% |
+| corridor | 0.65% | 2.35% |
+| goal side | 0.56% | 1.66% |
+| chi-squared across the nine (15.5 is the 5% line) | 12.8: alike | 20.9: they differ |
+
+Deciding twice a second, each choice is overwritten before it can matter. Held
+for a whole lead the choices do differ, but modestly: nothing is clearly better
+than today's run on average, and the marked shares are all about 1.0 to 1.4%.
+Whether one is better *in a given situation* is what a network would have to
+learn. The test is a rough one (choices in one possession are not independent).
+
+## Roadmap (2027-01-02)
+
+The user's aim: learn DQL, apply it to the game, and show results. It should end
+up under the tactics and coaching (a changed game plan makes the AI play
+differently, later a play style a team), and under difficulty (reactions and
+decisions, not only stats). Each experiment is judged against today's AI and
+leaves something to post.
+
+| | Experiment | Done when | To show |
+|---|---|---|---|
+| E1 | Get free (done) | behaviour changed | it did exactly what it was paid to |
+| E2 | Whole side, team reward (done: no) | measured | when everyone is paid, no one learns |
+| E3 | Leading runs, own marks (done: no) | more marks and found kicks than today's AI, 2 standard errors, territory and score not down | credit for your own act |
+| E3b | **Leading drill**, one choice per lead | found more often than today's AI in the drill, then in matches | a choice has to last long enough to matter |
+| E4 | Watch it: a switch to play a match with the network | you have watched it | before and after clips, where players lead |
+| E5 | Styles: the plan's numbers as inputs, reward weighted by style | corridor and boundary play measurably differ | one network, two game plans |
+| E6 | Difficulty: decision rate, random choices, older copies | each level beats the one below | the same players, harder to beat |
+| E7 | Coach: pick a plan from the match state (a bandit first) | beats a fixed plan | simulated matches on the dashboard |
+
+**E3b, the leading drill:** a kicker, six forwards, six defenders, reset after
+every kick (as Google Research Football's drills), one choice per lead. It
+should give many times more kicks an hour. Also open: and VDN for the whole-side version. A run from
+nothing rather than from today's AI is a side experiment worth a post.
+
+**E3's reward, per player:** 1 for a mark he takes plus the ground that kick
+gained (per 50 m), -0.5 for a kick meant for him that the other side gets, and a
+hint: the change in how much the carrier wants to kick to him
+(`DqlState.pass_score`), as a potential, so it cannot change which lead is best.
+The network is asked only while a teammate has the ball, within 65 m. Judged on
+marks, kicks found and cut off, ground per mark, territory and score.
+
+**What could sink it:** about 3,000 marks a side is still little data; and the
+rule-based AI's own lead-runner count made no certain difference to a match
+(`COACH_MODE_AUDIT.md` section 4).
+
+**What E5 needs from the game.** At first the three pregame tactics barely reached
+play. Since `543ebf7` (2027-01-02, Coach mode) both sides carry a plan, Formation
+works at 18 a side, and `CoachGamePlan.PARAM_NAMES` is 13 numbers: E5's inputs.
+Whether each changes the box score is Coach mode's to show
+(`COACH_MODE_AUDIT.md`). Training matches still give neither side a plan.
 
 ## What was asked for
 
@@ -113,11 +295,11 @@ image for the opposition. The values are first guesses.
 
 ### How much experience we can make
 
-Measured 2026-12-25 on this PC: about 4 match-seconds per second with eight
-headless matches. With one learning side that is about 140 decisions a second:
-**roughly 4 to 5 million in a night.** Making the headless match faster is worth
-doing early; a simpler 2D copy of the game would be far faster but teaches a
-different game, which is the gap that sank the racing run.
+Measured 2026-12-30 on this PC, with other programs running: 4.3 match-seconds
+per second with five headless matches. With one learning side that is about 115
+decisions a second: **roughly 3 million in an 8 hour night.** A simpler 2D copy
+of the game would be far faster but teaches a different game, which is the gap
+that sank the racing run.
 
 ### Judging it
 
@@ -147,14 +329,4 @@ change that only wins by looking broken is a failed run.
 | D6 | DQL tab on the ML page, in-match switch, difficulty levels | Your playtest |
 
 A negative result at D4 is a result: the ladder's other stages were also closed
-on what was measured.
-
-## Decisions for you
-
-1. **Start from today's AI, or from nothing?** From today's AI (above) is
-   recommended. From nothing is closer to "no coach" but, at our volume, would
-   most likely stay poor.
-2. **Positioning only, or the ball carrier too?** Positioning only, recommended.
-3. **Reward:** marks and territory only, or with the score, possession and
-   personal terms above?
-4. **Overnight training on this PC** (all cores busy for hours): fine?
+on what was measured. From E3 on, the roadmap above is the order of work.

@@ -77,6 +77,11 @@ var _ruck_contestants: Array[PlayerController] = []
 
 var _pause_timer := 0.0
 var _pause_callback := Callable()
+## The free kick's taker and spot during its stoppage (_step_restart_walk), and
+## how much longer the stoppage may still wait for them.
+var _pause_taker: PlayerController = null
+var _pause_spot := Vector3.ZERO
+var _pause_wait := 0.0
 
 ## Kick after the siren (playtest: "took a mark before the end of the
 ## quarter but couldn't take the shot"). Set when the clock runs out while
@@ -103,6 +108,16 @@ var _call_for_ball_cooldown := 0.0
 var _defence_switch_down := false
 var _defence_switch_held := 0.0
 var _defence_switch_flicked := false
+
+## FULL_TEAM, a field ball-up or a throw-in: the HOME ruckman the human is about to
+## be handed, and the seconds left before it happens. The ruckmen only walk onto the
+## spot when the contest begins (_begin_ruck_contest), about 2 s after the whistle,
+## so the hand-over waits for that and a beat more (Tuning.RUCK_HANDOVER_DELAY). It
+## used to happen at the whistle: playtest 2026-12-28, "when I tackle a player and it
+## is ball up it randomly switches player ... pre-emptively switching to ruckman too
+## soon". The camera swung to a ruckman standing wherever he had been.
+var _ruck_handover_to: PlayerController = null
+var _ruck_handover_timer := 0.0
 
 ## FULL_TEAM: the human's kicker, kept until their kick has played out
 ## before control moves on (_on_home_kick_disposed), and how long is left.
@@ -142,6 +157,15 @@ signal human_switched(reason: StringName, previous: PlayerController, next: Play
 ## Nothing here listens for it but observers; it changes no play.
 signal match_event(kind: StringName, info: Dictionary)
 var _match_recorder: MatchRecorder
+## Coach mode (docs/COACH_MODE_AUDIT.md section 4): the plan each side plays to,
+## HOME then AWAY; null is today's AI. _choose_team_plans fills them unless
+## whoever made this match set both and team_plans_given before adding it.
+var team_plans: Array[CoachGamePlan] = [null, null]
+var team_plans_given := false
+## The opposition plays its club's style in a real match. Headless runs (the dev
+## checks, their baselines and training) keep today's AI unless they set this,
+## as with MatchRecorder.allow_headless.
+static var club_styles_in_headless := false
 ## The small ring under the player a switch press would pick.
 var _switch_marker: SwitchTargetMarker
 
@@ -167,6 +191,8 @@ func _ready() -> void:
 	Settings.camera_mode_changed.connect(_apply_camera_mode)
 	_camera.zoom = Settings.camera_zoom
 	Settings.camera_zoom_changed.connect(func(zoom: float) -> void: _camera.zoom = zoom)
+	_camera.angle = Settings.camera_angle
+	Settings.camera_angle_changed.connect(func(angle: float) -> void: _camera.angle = angle)
 
 	# Created before _spawn_teams() so the very first ControlMode.
 	# focus_changed emission (fired synchronously by _spawn_teams()'s
@@ -211,6 +237,7 @@ func _physics_process(delta: float) -> void:
 		_police_centre_square()
 	_check_out_of_bounds()
 	_update_kick_switch(delta)
+	_update_ruck_handover(delta)
 	_update_auto_switch(delta)
 	_update_defence_follow(delta)
 	_update_switch_input(delta)
@@ -227,6 +254,7 @@ func _physics_process(delta: float) -> void:
 
 	if _pause_timer > 0.0:
 		_pause_timer = maxf(0.0, _pause_timer - delta)
+		_step_restart_walk(delta)
 		if _pause_timer <= 0.0 and _pause_callback.is_valid():
 			var callback := _pause_callback
 			_pause_callback = Callable()
@@ -253,14 +281,21 @@ func _physics_process(delta: float) -> void:
 # the quarter, there and then. Playtest 2026-12-15: it "keeps coming up", and
 # "should ONLY appear if a player has taken a mark and within set shot range".
 
-## Whoever took a mark and is still holding the ball under its protection inside
-## set-shot range (Tuning.GOAL_KICK_MAX_RANGE, the same gate as the goal-kick
-## prompt) at the siren, or null. Protection alone is not enough: a free kick, a
-## kick-in's goal-square protection and a mark taken out of range all have it.
+## Whoever took a mark and is still holding the ball on it inside set-shot range
+## (Tuning.GOAL_KICK_MAX_RANGE, the same gate as the goal-kick prompt) at the
+## siren, or null. Protection alone is not enough: a free kick, a kick-in's
+## goal-square protection and a mark taken out of range all have it. Nor is it
+## needed (2026-12-28): the mark's 5 s of protection is spent by a shot lined up
+## the way the human does it, so a mark taken before the siren keeps its kick for
+## the set-shot clock (PlayerController.holds_set_shot_mark).
 func _after_siren_candidate() -> PlayerController:
 	for player in _home_players + _away_players:
-		if player.is_carrying() and player.is_protected() \
-				and player.can_take_goal_kick(Tuning.GOAL_KICK_MAX_RANGE):
+		if not player.is_carrying():
+			continue
+		if Tuning.AFTER_SIREN_MARK_ENTITLEMENT:
+			if player.holds_set_shot_mark(Tuning.GOAL_KICK_MAX_RANGE):
+				return player
+		elif player.is_protected() and player.can_take_goal_kick(Tuning.GOAL_KICK_MAX_RANGE):
 			return player
 	return null
 
@@ -424,6 +459,8 @@ func _spawn_teams() -> void:
 	# roster_generator.gd's own header).
 	if GameState.career_active:
 		_away_roster = CareerProfile.opponent_roster()
+	if not team_plans_given:
+		_choose_team_plans()
 	_home_players = _spawn_team(Tuning.Team.HOME, 1.0)
 	_away_players = _spawn_team(Tuning.Team.AWAY, -1.0)
 	# Before the signal wiring below, so the recorder sees a tackle or a gather
@@ -493,24 +530,29 @@ func _spawn_teams() -> void:
 ## picks the scope: every HOME player, or (false) only the pregame
 ## start-position slot — deliberately fixed to that slot, it does NOT
 ## follow the controlled player across FULL_TEAM carrier switches (see
-## _assign_human_to). AWAY is never touched. Mirrors kick_to_kick.gd's
-## per-field assignment.
+## _assign_human_to). From HARD up every HOME player but that slot is also
+## boosted with the level (RosterGenerator.quick_home_stats). AWAY is never
+## touched.
 func _apply_character_profile(start_idx: int) -> void:
+	var club := Settings.quick_home_name()
+	var boost := Settings.quick_difficulty >= Tuning.QUICK_TEAMMATE_BOOST_FROM
 	for i in _home_players.size():
-		if not CharacterProfile.apply_all and i != start_idx:
+		# Nobody's stats to put on him: leave the body as it spawned.
+		if not (CharacterProfile.apply_all or i == start_idx or boost):
 			continue
-		_apply_stats(_home_players[i], CharacterProfile.speed, CharacterProfile.agility,
-			CharacterProfile.kick_power, CharacterProfile.kick_accuracy, CharacterProfile.height,
-			CharacterProfile.jump)
+		var stats := RosterGenerator.quick_home_stats(club, Settings.quick_difficulty, i, start_idx)
+		_apply_stats(_home_players[i], float(stats["speed"]), float(stats["agility"]),
+			float(stats["kick_power"]), float(stats["kick_accuracy"]), float(stats["height"]),
+			float(stats["jump"]))
 
 
 ## Quick play only: the opposition at the pregame DIFFICULTY
 ## (Settings.quick_difficulty). Every AWAY player gets his own random draw of
 ## the attributes (RosterGenerator.difficulty_squad(), seeded off the club and
 ## the difficulty, so it's the side the SIDE SELECT squad table showed).
-## Before this AWAY always played on the Tuning defaults. Only the attributes
-## change: the AI's decisions and tactics are the same at every difficulty
-## (that's the Deep-Q stage to come).
+## Before this AWAY always played on the Tuning defaults. The one decision that
+## changes with it is shooting (_configure_ai_brain's shot_level); the rest of
+## the AI's tactics are the same at every difficulty (the Deep-Q stage to come).
 func _apply_quick_opposition() -> void:
 	var squad := RosterGenerator.difficulty_squad(Settings.quick_away_name(),
 		Settings.quick_difficulty)
@@ -629,6 +671,21 @@ func _spawn_team(team: Tuning.Team, attack_direction: float) -> Array[PlayerCont
 	return players
 
 
+## HOME plays the pregame cards' three tactics, AWAY its club's style.
+func _choose_team_plans() -> void:
+	team_plans[Tuning.Team.HOME] = CoachGamePlan.from_menu(Settings.home_formation_index,
+		Settings.home_ball_movement, Settings.home_defensive_pressure)
+	if DisplayServer.get_name() != "headless" or club_styles_in_headless:
+		team_plans[Tuning.Team.AWAY] = CoachGamePlan.for_club(CareerProfile.current_fixture()
+			if GameState.career_active else Settings.quick_away_name())
+
+
+## 1 for a side set up attacking, -1 defensive, 0 balanced (or no plan).
+func _formation_lean(team: Tuning.Team) -> float:
+	var plan := team_plans[team]
+	return 0.0 if plan == null else float(plan.team_knobs()["formation"])
+
+
 ## Threads Team Edit's ball-movement/defensive-pressure tactics (formation
 ## is handled separately, via _kickoff_slot — this is the other half) into
 ## a freshly-created AIBrain. Used both here and by _switch_human_player()'s
@@ -642,15 +699,24 @@ func _configure_ai_brain(brain: AIBrain, team: Tuning.Team, attack_direction: fl
 	brain.ball = _ball
 	brain.home_position = home_position
 	brain.attack_direction = attack_direction
+	# How keen to shoot, both sides: it's the level of the whole competition.
+	# Career has only EASY and HARD; EASY shoots as quick play's NORMAL.
+	if GameState.career_active:
+		brain.shot_level = Settings.Difficulty.HARD \
+			if CareerProfile.difficulty == CareerProfile.DIFFICULTY_HARD else Settings.Difficulty.NORMAL
+	else:
+		brain.shot_level = Settings.quick_difficulty
 	if team == Tuning.Team.HOME:
 		brain.lateral_bias = Settings.home_lateral_bias()
 		brain.press_intensity = Settings.home_press_intensity()
-	elif GameState.career_active:
+	if team_plans[team] != null:
+		team_plans[team].apply_to(brain)
+	if team == Tuning.Team.AWAY and GameState.career_active:
 		# Career difficulty on the opposition (CareerProfile.ai_press/
-		# ai_reaction_scale): how hard they commit to tackles and how fast
-		# they read a loose ball. Their squad's attributes are the other half
-		# (CareerProfile.opponent_band()).
-		brain.press_intensity = CareerProfile.ai_press()
+		# ai_reaction_scale): how hard they commit to tackles, on top of what
+		# their style asks, and how fast they read a loose ball. Their squad's
+		# attributes are the other half (CareerProfile.opponent_band()).
+		brain.press_intensity *= CareerProfile.ai_press()
 		brain.reaction_scale = CareerProfile.ai_reaction_scale()
 	return brain
 
@@ -669,6 +735,14 @@ func _configure_ai_brain(brain: AIBrain, team: Tuning.Team, attack_direction: fl
 ## even spread 30 m back, a "not stacked on the centre circle" baseline
 ## rather than a real formation.
 func _kickoff_slot(index: int, attack_direction: float, team: Tuning.Team) -> Vector3:
+	var slot := _formation_spot(index, attack_direction, team)
+	# An attacking side lines up in front of its opponents, a defensive one
+	# behind them (Tuning's COACH TACTICS).
+	slot.x += attack_direction * _formation_lean(team) * Tuning.COACH_SIDE_GAP
+	return slot
+
+
+func _formation_spot(index: int, attack_direction: float, team: Tuning.Team) -> Vector3:
 	if Tuning.TEAM_SIZE >= TeamFormation.SLOTS.size():
 		var slot := TeamFormation.world_position(TeamFormation.roster_slot(index), attack_direction)
 		slot.z += attack_direction * FORMATION_TEAM_STAGGER
@@ -895,6 +969,10 @@ func _begin_ruck_contest(spot: Vector3, contestant_a: PlayerController,
 	contestant_b.global_position = spot + Vector3(RUCK_CONTEST_OFFSET, 0.0, 0.0)
 	contestant_a.velocity = Vector3.ZERO
 	contestant_b.velocity = Vector3.ZERO
+	if Tuning.RUCK_FACE_EACH_OTHER:
+		# As at a real ball-up: across the spot at each other, the umpire to one side.
+		contestant_a.face_direction(contestant_b.global_position - contestant_a.global_position)
+		contestant_b.face_direction(contestant_a.global_position - contestant_b.global_position)
 	# Nominated now, at the start of the throw-up, with a window that still
 	# runs RUCK_CONTEST_WINDOW past the release: RB pressed during the toss
 	# latches (PlayerController._update_ruck_contest) and the Chase camera
@@ -903,9 +981,11 @@ func _begin_ruck_contest(spot: Vector3, contestant_a: PlayerController,
 	contestant_a.set_ruck_contestant(true, release + Tuning.RUCK_CONTEST_WINDOW)
 	contestant_b.set_ruck_contestant(true, release + Tuning.RUCK_CONTEST_WINDOW)
 	_ruck_contestants = [contestant_a, contestant_b]
-	# FULL_TEAM: the human takes the HOME ruckman for the contest (normally
-	# already done when the stoppage was called — _hand_human_the_ruck).
-	_hand_human_the_ruck(contestant_a if contestant_a.team == Tuning.Team.HOME else contestant_b)
+	# FULL_TEAM: the human takes the HOME ruckman for the contest. A centre bounce
+	# did that when it was called (_hand_human_the_ruck, everyone is on his slot at
+	# once); a field ball-up and a throw-in do it here, now the ruckmen are on the
+	# spot, after a short beat (_update_ruck_handover).
+	_begin_ruck_handover(contestant_a if contestant_a.team == Tuning.Team.HOME else contestant_b)
 
 	var umpire := _field.field_umpire()
 	if is_instance_valid(umpire):
@@ -972,6 +1052,37 @@ func _hand_human_the_ruck(ruckman: PlayerController = null) -> void:
 	if ruckman == null and not _home_players.is_empty():
 		ruckman = _home_players[0]
 	_assign_human_to(ruckman, &"ruck")
+
+
+## The ruckmen have just been put on the spot: hand the human HOME's ruckman now,
+## or after Tuning.RUCK_HANDOVER_DELAY so the camera does not lurch on the same
+## frame the bodies are placed (and the Jolt same-frame placement race has passed).
+## Nothing to wait for when he is the human already (a centre bounce).
+func _begin_ruck_handover(ruckman: PlayerController) -> void:
+	_ruck_handover_to = null
+	if ControlMode.controlled_player(Tuning.Team.HOME) == ruckman:
+		return
+	if Tuning.RUCK_HANDOVER_DELAY <= 0.0:
+		_hand_human_the_ruck(ruckman)
+		return
+	_ruck_handover_to = ruckman
+	_ruck_handover_timer = Tuning.RUCK_HANDOVER_DELAY
+
+
+func _update_ruck_handover(delta: float) -> void:
+	if _ruck_handover_to == null:
+		return
+	if _ruck_contestants.is_empty() or GameState.phase == GameState.Phase.SCORE \
+			or GameState.phase == GameState.Phase.FINISHED:
+		_ruck_handover_to = null   # the contest is over or play has moved on
+		return
+	_ruck_handover_timer -= delta
+	if _ruck_handover_timer > 0.0:
+		return
+	var ruckman := _ruck_handover_to
+	_ruck_handover_to = null
+	if is_instance_valid(ruckman):
+		_hand_human_the_ruck(ruckman)
 
 
 ## A ruckman has palmed the ball away — the contest is over, so drop the
@@ -1122,6 +1233,8 @@ func _request_goal_kick() -> bool:
 		return false
 	_goal_kick_player = player
 	_goal_kick_pending = true
+	if Tuning.GOAL_KICK_STARTS_SET_SHOT_CLOCK:
+		player.begin_set_shot_clock()   # lining up isn't cut short by the 5 s mark protection
 	return true
 
 
@@ -1167,8 +1280,10 @@ func _on_field_ball_up(tackler: PlayerController, tackled: PlayerController) -> 
 	# hovering over the spot.
 	_rest_ball_at(spot)
 	# Each team's ruckman contests it, not the tackler and tackled (see
-	# _begin_ruck_contest).
-	_hand_human_the_ruck()
+	# _begin_ruck_contest). The human is handed HOME's ruckman there, once he is
+	# on the spot, not at the whistle (Tuning.RUCK_HANDOVER_DELAY).
+	if Tuning.RUCK_HANDOVER_DELAY < 0.0:
+		_hand_human_the_ruck()
 	_start_pause(Tuning.CENTRE_BOUNCE_DELAY,
 		_begin_ruck_contest.bind(spot, _home_players[0], _away_players[0]))
 
@@ -1195,7 +1310,7 @@ func _on_holding_the_ball(tackler: PlayerController) -> void:
 	_scoreboard.flash("HOLDING THE BALL — FREE KICK", Tuning.CENTRE_BOUNCE_DELAY)
 	AudioManager.play_whistle()
 	_dead_ball_at(spot)
-	_start_pause(Tuning.CENTRE_BOUNCE_DELAY, _award_free_kick.bind(spot, tackler))
+	_start_pause(Tuning.CENTRE_BOUNCE_DELAY, _award_free_kick.bind(spot, tackler), tackler, spot)
 
 
 ## The whistle's gone, so nobody may play the ball until the free kick is
@@ -1239,7 +1354,8 @@ func _on_run_too_far(carrier: PlayerController) -> void:
 	_scoreboard.flash("RUNNING TOO FAR — FREE KICK", Tuning.CENTRE_BOUNCE_DELAY)
 	AudioManager.play_whistle()
 	_dead_ball_at(spot)
-	_start_pause(Tuning.CENTRE_BOUNCE_DELAY, _award_possession_at.bind(spot, receiver))
+	_start_pause(Tuning.CENTRE_BOUNCE_DELAY, _award_possession_at.bind(spot, receiver),
+		receiver, spot)
 
 
 ## A tackle or bump that wasn't allowed (PlayerController.infringed):
@@ -1263,7 +1379,8 @@ func _on_infringed(fouled: PlayerController, fifty: bool, offender: PlayerContro
 	# Dead ball for the pause, resting where the kick will be taken, while
 	# the hit itself plays out (the fouled player may be ragdolling).
 	_dead_ball_at(spot)
-	_start_pause(Tuning.INFRINGEMENT_PAUSE_DURATION, _award_infringement.bind(spot, fouled))
+	_start_pause(Tuning.INFRINGEMENT_PAUSE_DURATION, _award_infringement.bind(spot, fouled),
+		fouled, spot)
 
 
 func _award_infringement(spot: Vector3, fouled: PlayerController) -> void:
@@ -1317,6 +1434,7 @@ func _award_possession_at(spot: Vector3, receiver: PlayerController, retreat := 
 	match_event.emit(&"restart", {"source": source})
 	receiver.give_possession(_ball)
 	receiver.grant_protection(Tuning.MARK_HOLD_DURATION)
+	receiver.release_stand_the_mark()   # the walk onto the spot is over
 	if retreat:
 		# 6X: a man on the mark for a free kick too, on its exact spot and
 		# facing the kicker. Not for the goal-square kick-in (retreat false):
@@ -1512,9 +1630,33 @@ func _team_name(team: Tuning.Team) -> String:
 	return "HOME" if team == Tuning.Team.HOME else "AWAY"
 
 
-func _start_pause(duration: float, on_complete: Callable) -> void:
+func _start_pause(duration: float, on_complete: Callable, taker: PlayerController = null,
+		spot := Vector3.ZERO) -> void:
 	_pause_timer = duration
 	_pause_callback = on_complete
+	_pause_taker = taker
+	_pause_spot = spot
+	_pause_wait = Tuning.RESTART_WAIT_MAX if taker != null else 0.0
+
+
+## The free kick's taker gets up and walks to the spot during the stoppage
+## (playtest 2027-01-02: "get up then walk over") instead of being placed on it
+## when it is awarded. The stoppage waits for them, RESTART_WAIT_MAX past its
+## usual length at most. A spot further than RESTART_WALK_MAX (a 50 m penalty)
+## is not walked to: the award places them there, once they are up.
+func _step_restart_walk(delta: float) -> void:
+	if not is_instance_valid(_pause_taker):
+		return
+	var to_spot := _pause_spot - _pause_taker.global_position
+	to_spot.y = 0.0
+	var gap := to_spot.length()
+	var up := _pause_taker.is_on_own_feet()
+	var walking := gap <= Tuning.RESTART_WALK_MAX and gap > Tuning.MARK_STAND_ARRIVE_RADIUS
+	if up and walking:
+		_pause_taker.stand_the_mark(0.2, _pause_spot)
+	if (walking or not up) and _pause_wait > 0.0 and _pause_timer <= delta:
+		_pause_wait -= delta
+		_pause_timer = delta * 2.0
 
 
 # ── Ball out of bounds ───────────────────────────────────────────────
@@ -1654,13 +1796,12 @@ func _trigger_out_on_the_full(pos: Vector3, kicking_team: Tuning.Team) -> void:
 		_ball.set_unplayable(true)
 	else:
 		_ball.lock_at(spot + Vector3.UP * 0.5)
+	var taker := _nearest_player(defenders, spot)
 	_start_pause(Tuning.OUT_OF_BOUNDS_PAUSE_DURATION,
-		_award_out_on_the_full.bind(spot, defenders))
+		_award_out_on_the_full.bind(spot, taker), taker, spot)
 
 
-func _award_out_on_the_full(spot: Vector3, defenders: Array[PlayerController]) -> void:
-	var kicker := _nearest_player(defenders, spot)
-	kicker.global_position = spot
+func _award_out_on_the_full(spot: Vector3, kicker: PlayerController) -> void:
 	_award_possession_at(spot, kicker)
 
 
@@ -1698,7 +1839,8 @@ func _trigger_out_of_bounds(pos: Vector3) -> void:
 	GameState.phase = GameState.Phase.STOPPAGE
 	_scoreboard.flash("OUT OF BOUNDS", Tuning.OUT_OF_BOUNDS_PAUSE_DURATION)
 	AudioManager.play_whistle()
-	_hand_human_the_ruck()
+	if Tuning.RUCK_HANDOVER_DELAY < 0.0:
+		_hand_human_the_ruck()   # else _begin_ruck_contest, once the ruckmen are on the spot
 	_start_pause(Tuning.OUT_OF_BOUNDS_PAUSE_DURATION,
 		_resume_after_out_of_bounds.bind(throw_in_point))
 

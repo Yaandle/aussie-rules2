@@ -28,8 +28,9 @@ extends Node3D
 ## player (posts, fences, players pass through the shot); it only keeps the
 ## lens out of solid things and out from behind big scenery, easing in fast
 ## and out slowly. While the automatic swing is turning the view and the
-## move stick is held steady, the stick keeps the direction it had
-## (steer_forward), so a run doesn't curl as the camera comes round.
+## move stick is held steady, the stick's frame follows the view slowly
+## (steer_forward), so a run bends gently with the camera instead of curling
+## at its speed or staying on the old line.
 
 ## 2026-12-17, "the camera does the work" (Tuning.CAM_AUTO_TARGET, the
 ## playtest: "in 3rd person I'm always turning the camera with the right
@@ -71,6 +72,18 @@ var zoom := Tuning.CAM_ZOOM_DEFAULT:
 		if is_instance_valid(_arm):
 			_arm.spring_length = _chase_arm()
 			_arm_len = _arm.spring_length
+
+## User-adjustable camera angle (Settings.camera_angle), 1.0 = the camera as it
+## was. CHASE: the default look-down pitch is CAM_PITCH_DEFAULT x angle (the
+## lens swings up over the player on the same arm), and the automatic view
+## settles back to that pitch. FULL_SIDE: the mount height is CAM_FULL_SIDE_
+## HEIGHT x angle (never under CAM_FULL_SIDE_ANGLE_MIN, below which the lens is
+## inside the scenery), so the lens sits lower or higher on the same side line.
+## A change takes the view there at once (smoothed by the usual rotate rate).
+var angle := Tuning.CAM_ANGLE_DEFAULT:
+	set(value):
+		angle = clampf(value, Tuning.CAM_ANGLE_MIN, Tuning.CAM_ANGLE_MAX)
+		_pitch = _default_pitch()
 
 @onready var _yaw_pivot: Node3D = $Yaw
 @onready var _pitch_pivot: Node3D = $Yaw/Pitch
@@ -141,7 +154,7 @@ var _occluders: CameraOccluders = null
 var _occluders_looked := false
 var _probe: PhysicsShapeQueryParameters3D
 ## The move stick's frame of reference (steer_forward): the camera's yaw,
-## held while the automatic swing turns and the stick doesn't.
+## followed slowly (CAM_STEER_*) while the stick doesn't turn.
 var _steer_yaw := 0.0
 var _steer_move := Vector2.ZERO
 ## The switch swing's destination frame has been taken (see _update_steer).
@@ -168,6 +181,11 @@ var _glide_timer := 0.0
 ## INF until the mode first runs.
 var _side_focus := Vector3.INF
 var _side_focus_vel := Vector3.ZERO
+
+
+## The CHASE look-down pitch at the current angle, radians.
+func _default_pitch() -> float:
+	return deg_to_rad(Tuning.CAM_PITCH_DEFAULT * angle)
 
 
 ## CHASE's spring-arm length at the current zoom, never under
@@ -308,7 +326,7 @@ func recenter() -> void:
 		return
 	var forward := -target.global_transform.basis.z
 	_yaw = atan2(-forward.x, -forward.z)
-	_pitch = deg_to_rad(Tuning.CAM_PITCH_DEFAULT)
+	_pitch = _default_pitch()
 	_ball_weight = 0.0
 	_yaw_vel = 0.0
 	_focus_vel = Vector3.ZERO
@@ -455,7 +473,7 @@ func _update_goal_kick_sweep(delta: float) -> void:
 	var forward := -target.global_transform.basis.z
 	var desired_yaw := atan2(-forward.x, -forward.z)
 	_yaw = lerp_angle(_goal_kick_start_yaw, desired_yaw, progress)
-	_pitch = lerpf(_goal_kick_start_pitch, deg_to_rad(Tuning.CAM_PITCH_DEFAULT), progress)
+	_pitch = lerpf(_goal_kick_start_pitch, _default_pitch(), progress)
 	_yaw_pivot.rotation.y = _yaw
 	_pitch_pivot.rotation.x = _pitch
 	_focus = _focus.lerp(_target_focus(), progress)
@@ -599,7 +617,7 @@ func _auto_view(delta: float) -> void:
 	var cap := deg_to_rad(Tuning.CAM_AUTO_YAW_MAX_SPEED)
 	_yaw_vel = clampf(_yaw_vel, -cap, cap)
 	_yaw += _yaw_vel * delta
-	_pitch = lerpf(_pitch, deg_to_rad(Tuning.CAM_PITCH_DEFAULT),
+	_pitch = lerpf(_pitch, _default_pitch(),
 		(1.0 - exp(-Tuning.CAM_AUTO_PITCH_RATE * delta)) * weight)
 	_auto_driving = weight > 0.0 and absf(_yaw_vel) > 0.01
 
@@ -681,7 +699,7 @@ func _auto_view_target(delta: float) -> void:
 	if strength > 0.0 and left != 0.0 and signf(leash) == signf(left):
 		leash_step = signf(leash) * minf(absf(leash) * delta, absf(left))
 		_yaw += leash_step
-	_pitch = lerpf(_pitch, deg_to_rad(Tuning.CAM_PITCH_DEFAULT),
+	_pitch = lerpf(_pitch, _default_pitch(),
 		(1.0 - exp(-Tuning.CAM_AUTO_PITCH_RATE * delta)) * weight)
 	_auto_driving = weight > 0.0 and (absf(_yaw_vel) > 0.01 or absf(leash_step) > 0.0002)
 
@@ -703,20 +721,18 @@ func _auto_idle() -> void:
 
 
 ## The forward the move stick is read against (HumanBrain). Normally the
-## camera's. While the automatic swing is turning the view and the stick
-## is held within CAM_STEER_RELOCK_ANGLE of where it was, it keeps the
-## direction it had: holding right, the player keeps running the way they
-## were going as the camera comes round behind them, instead of curling
-## round with it.
+## camera's. While the stick is held within CAM_STEER_RELOCK_ANGLE of where it
+## was, the frame follows the camera at a capped, eased rate (CAM_STEER_*): holding
+## right as the automatic swing turns the view, the run bends round with it
+## slowly, a gentle curve, rather than curling at the camera's own speed.
 ##
-## When the swing ends with the stick still steady, the frame used to snap to the
-## camera in one frame, so the run direction jumped by however far the camera had
-## turned (measured 2026-12-22, scenes/dev/steer_probe: 40-80 degrees at once, and
-## 136-179 when the swing had carried the view round to the goals behind a run). It
-## now closes a modest gap at CAM_STEER_CATCHUP_RATE, a gentle curve, and a gap past
-## CAM_STEER_HOLD_ANGLE is simply held: he keeps running the way the stick was
-## pushed until he lets go or turns it (a run at the lens is his choice, not a
-## reason to reverse him). It re-syncs at once when the move stick is let go or
+## It used to snap to the camera in one frame when the swing ended (a 40-80 degree
+## jump of the run direction, 136-179 when the swing had carried the view round to
+## the goals behind a run, steer_probe 2026-12-22), and then to hold the old frame
+## outright while the swing turned and for any gap past 120 degrees; the 2026-12-28
+## playtest said a run "keeps heading the old way" after the camera turns (steer_
+## probe: the frame sat 130-165 degrees off the lens for the whole run). It now always
+## follows, only slowly. It re-syncs at once when the move stick is let go or
 ## turned past the relock angle (a new intent), when he looks round himself, and on
 ## any real camera cut or swing (a switch, a recentre, the set shot, the goal-kick
 ## sweep: _steer_resync), where the stick must read against what he now sees.
@@ -765,13 +781,14 @@ func _update_steer(delta: float) -> void:
 	_steer_swing_latched = false
 	var steady := mode == Mode.CHASE and not cutting and move.length() > 0.3 and _steer_move.length() > 0.3 \
 		and absf(_steer_move.angle_to(move)) < deg_to_rad(Tuning.CAM_STEER_RELOCK_ANGLE)
-	if steady and _auto_driving:
-		return   # the swing is turning the view: keep the frame he was running in
 	if steady and not _looking_now:
+		# Always follow, slowly: fast for a wide gap, easing off as it closes so the
+		# frame arrives without a kink (a constant rate stops dead at the end), and
+		# never faster than CAM_STEER_CATCHUP_RATE however fast the swing is.
 		var gap := angle_difference(_steer_yaw, cam_yaw)
-		if absf(gap) > deg_to_rad(Tuning.CAM_STEER_HOLD_ANGLE):
-			return   # carried well round: he keeps his line
-		var step := deg_to_rad(Tuning.CAM_STEER_CATCHUP_RATE) * delta
+		var rate := clampf(rad_to_deg(absf(gap)) * Tuning.CAM_STEER_FOLLOW_GAIN,
+			Tuning.CAM_STEER_MIN_RATE, Tuning.CAM_STEER_CATCHUP_RATE)
+		var step := deg_to_rad(rate) * delta
 		_steer_yaw += clampf(gap, -step, step)
 		if absf(angle_difference(_steer_yaw, cam_yaw)) < 0.002:
 			_steer_move = move
@@ -782,7 +799,7 @@ func _update_steer(delta: float) -> void:
 
 func _ease_toward_switch_target(delta: float) -> void:
 	var forward := -target.global_transform.basis.z
-	_spring_view(atan2(-forward.x, -forward.z), deg_to_rad(Tuning.CAM_PITCH_DEFAULT),
+	_spring_view(atan2(-forward.x, -forward.z), _default_pitch(),
 		Tuning.CAM_SWITCH_YAW_RATE, delta)
 
 
@@ -958,8 +975,8 @@ func _update_full_side(delta: float) -> void:
 	# meant the gap collapsed again the moment the reaction eased off;
 	# living outside the fence at all times removes the near-zero-gap
 	# case rather than chasing it).
-	var rig_target := Vector3(
-		focus_point.x, Tuning.CAM_FULL_SIDE_HEIGHT, Tuning.CAM_FULL_SIDE_SIDE_OFFSET)
+	var mount_height := Tuning.CAM_FULL_SIDE_HEIGHT * maxf(angle, Tuning.CAM_FULL_SIDE_ANGLE_MIN)
+	var rig_target := Vector3(focus_point.x, mount_height, Tuning.CAM_FULL_SIDE_SIDE_OFFSET)
 	var rate := 1.0 - exp(-Tuning.CAM_FULL_SIDE_FOLLOW_RATE * delta)
 	_focus = _focus.lerp(rig_target, rate)
 	global_position = _focus
@@ -971,11 +988,13 @@ func _update_full_side(delta: float) -> void:
 		desired_yaw = atan2(-to_play.x, -to_play.z)
 	_yaw = lerp_angle(_yaw, desired_yaw, rate)
 
-	var desired_pitch := -atan2(Tuning.CAM_FULL_SIDE_HEIGHT, maxf(look_dist, 1.0))
+	var desired_pitch := -atan2(mount_height, maxf(look_dist, 1.0))
 	# Cheap backstop, not the primary fix any more — see its own Tuning
 	# comment. The pullback above is what actually keeps this from being
 	# hit in normal play.
-	desired_pitch = maxf(desired_pitch, -deg_to_rad(Tuning.CAM_FULL_SIDE_PITCH_MAX_DOWN))
+	var max_down := Tuning.CAM_FULL_SIDE_PITCH_MAX_DOWN \
+		+ maxf(angle - 1.0, 0.0) * Tuning.CAM_FULL_SIDE_ANGLE_PITCH_GAIN
+	desired_pitch = maxf(desired_pitch, -deg_to_rad(max_down))
 	_pitch = lerpf(_pitch, desired_pitch, rate)
 
 	_yaw_pivot.rotation.y = _yaw
@@ -1012,7 +1031,21 @@ func _update_full_side(delta: float) -> void:
 	_camera.fov = lerpf(_camera.fov, target_fov, 1.0 - exp(-Tuning.CAM_FOV_RATE * delta))
 
 
+## The physics frame the focus spring last ran on (CAM_FOCUS_ON_TICK).
+var _focus_tick := -1
+
+
 func _update_focus(delta: float) -> void:
+	if Tuning.CAM_FOCUS_ON_TICK:
+		# The players move on the physics tick, so the spring that follows them runs
+		# on it too, for the time those ticks covered: on a frame with no tick the
+		# rig stays where it is and the player with it (see CAM_FOCUS_ON_TICK).
+		var tick := Engine.get_physics_frames()
+		if tick == _focus_tick:
+			return
+		var ticks := clampi(tick - _focus_tick, 1, 8) if _focus_tick >= 0 else 1
+		_focus_tick = tick
+		delta = float(ticks) / float(Engine.physics_ticks_per_second)
 	var want := 0.0
 	if is_instance_valid(ball) and ball.is_airborne():
 		var travelled := ball.global_position.distance_to(target.global_position)

@@ -212,6 +212,10 @@ func _check_game_plan() -> void:
 		"lead_runners": Tuning.AI_LEAD_RUNNERS,
 		"support_pull": Tuning.AI_FLOW_ZONE_PULL,
 		"man_on_man": Tuning.AI_FLOW_MATCHUPS,
+		"formation": 0.0,
+		"run_carry": 0.0,
+		"handball_free": Tuning.AI_FLOW_HANDBALL_FREE,
+		"keep_ball": Tuning.AI_DISPOSAL_MIN_FORWARD,
 	}
 	var drifted: Array = []
 	for key: String in today:
@@ -228,7 +232,8 @@ func _check_game_plan() -> void:
 	var touched: Array = []
 	for field: String in ["press_intensity", "shot_range", "handball_max", "kick_max",
 			"disposal_w_forward", "disposal_w_open", "lead_runners", "support_pull", "zone_pull",
-			"carrier_pull", "man_on_man"]:
+			"carrier_pull", "man_on_man", "formation_lean", "run_carry", "effort_eager",
+			"handball_free", "min_forward", "second_press", "press_delay_scale", "width_pref"]:
 		if not is_equal_approx(float(told.get(field)), float(born.get(field))):
 			touched.append("%s %s -> %s" % [field, born.get(field), told.get(field)])
 	_report("a neutral plan leaves a brain as it was made", touched.is_empty()
@@ -247,6 +252,23 @@ func _check_game_plan() -> void:
 			if not is_equal_approx(float(ends[param]), want):
 				out_of_range.append("%s at %s" % [param, extreme])
 	_report("each slider reaches both its ends", out_of_range.is_empty(), ", ".join(out_of_range))
+
+	var menu := CoachGamePlan.from_menu(0, Settings.BallMovementPreference.MUTUAL,
+		Settings.DefensivePressure.BALANCED)
+	_report("the menu's middle cards are no plan", menu.changed_params().is_empty(),
+		str(menu.changed_params()))
+	var attacking := CoachGamePlan.from_menu(1, Settings.BallMovementPreference.BOUNDARY,
+		Settings.DefensivePressure.TIGHT).team_knobs()
+	_report("the menu cards reach the knobs", is_equal_approx(float(attacking["formation"]), 1.0)
+		and is_equal_approx(float(attacking["press"]), 1.3)
+		and is_equal_approx(float(attacking["boundary_bias"]), 0.85), str(attacking))
+
+	var unstyled: Array = []
+	for mascot: String in RosterGenerator.MASCOTS:
+		var style := CoachGamePlan.club_style("Brookfield " + mascot)
+		if not presets.has(style) or style == "balanced":
+			unstyled.append("%s -> %s" % [mascot, style])
+	_report("every club has a style of its own", unstyled.is_empty(), ", ".join(unstyled))
 
 	var press: CoachGamePlan = presets["forward_press"]
 	press.familiarity = 0.0

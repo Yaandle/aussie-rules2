@@ -174,10 +174,21 @@ func _ready() -> void:
 	var free_juke := await _run({"tackler_at": Vector3(60.0, 0.0, 0.0), "charge": false,
 		"flick": RIGHT, "flick_gap": INF, "flick_at_frame": 150, "max_frames": 230})
 	var turned: float = rad_to_deg(free_juke.run_heading.angle_to(free_juke.after_heading))
-	_report("juke: the run turns about EVADE_ANGLE_DEG onto the cut",
-		absf(turned - Tuning.EVADE_ANGLE_DEG) < 12.0 and free_juke.after_heading.x > 0.0,
-		"turned %.0f deg (want about %.0f), pace %.1f -> %.1f m/s" % [turned, Tuning.EVADE_ANGLE_DEG,
-		free_juke.run_speed, free_juke.min_speed_after])
+	var ended: float = rad_to_deg(free_juke.run_heading.angle_to(free_juke.end_heading))
+	if Tuning.JUKE_SIDESTEP:
+		# The side step: the body goes across by about JUKE_STEP_LATERAL and carries on
+		# straight, never turning to face the cut.
+		_report("juke: the side step carries the body JUKE_STEP_LATERAL across, to the right",
+			absf(free_juke.across - Tuning.JUKE_STEP_LATERAL) < 0.4 and free_juke.across > 0.0,
+			"across %.2f m (want about %.2f)" % [free_juke.across, Tuning.JUKE_STEP_LATERAL])
+		_report("juke: the body stays square (the facing never turns to the cut) and the run carries on straight",
+			free_juke.max_face_dev < 6.0 and ended < 8.0 and free_juke.end_face_dev < 6.0,
+			"facing off the run by %.1f deg at most, run heading %.1f deg off the original once it is over" % [free_juke.max_face_dev, ended])
+	else:
+		_report("juke: the run turns about EVADE_ANGLE_DEG onto the cut",
+			absf(turned - Tuning.EVADE_ANGLE_DEG) < 12.0 and free_juke.after_heading.x > 0.0,
+			"turned %.0f deg (want about %.0f), pace %.1f -> %.1f m/s" % [turned, Tuning.EVADE_ANGLE_DEG,
+			free_juke.run_speed, free_juke.min_speed_after])
 	_report("juke: the pace keeps about EVADE_SPEED_KEEP",
 		free_juke.min_speed_after >= free_juke.run_speed * (Tuning.EVADE_SPEED_KEEP - 0.12),
 		"%.1f of %.1f m/s" % [free_juke.min_speed_after, free_juke.run_speed])
@@ -241,9 +252,11 @@ func _run(c: Dictionary) -> Dictionary:
 	var out := {
 		"attempt": {}, "carrying": true, "ragdolled": false, "tackler_stun": 0.0,
 		"ever_evading": false, "ever_spinning": false, "run_speed": 0.0, "min_speed_after": INF,
-		"end_speed": 0.0, "run_heading": Vector3.ZERO, "after_heading": Vector3.ZERO,
+		"end_speed": 0.0, "run_heading": Vector3.ZERO, "after_heading": Vector3.ZERO, "end_heading": Vector3.ZERO,
 		"rig_winding": 0.0, "rig_end": 0.0, "into": -1.0,
+		"start_pos": Vector3.ZERO, "across": 0.0, "max_face_dev": 0.0, "end_face_dev": 0.0,
 	}
+	var face_run := 0.0
 	var flicked := -1
 	var attempt_frame := -1
 	var last_yaw := 0.0
@@ -262,6 +275,8 @@ func _run(c: Dictionary) -> Dictionary:
 			brain.flick_now = flick
 			flicked = f
 			out.run_speed = carrier.speed()
+			out.start_pos = carrier.global_position
+			face_run = carrier.rotation.y
 			out.run_heading = Vector3(carrier.velocity.x, 0.0, carrier.velocity.z).normalized() \
 				if carrier.speed() > 0.5 else Vector3(0.0, 0.0, -1.0)
 		if carrier.is_evading():
@@ -269,11 +284,20 @@ func _run(c: Dictionary) -> Dictionary:
 		if carrier.is_spinning():
 			out.ever_spinning = true
 		if flicked >= 0:
+			# How far the body has gone across the run's own line, and whether it ever
+			# turned its facing away from the run (the side step stays square).
+			if f <= flicked + 30:
+				out.across = (carrier.global_position - out.start_pos).dot(out.run_heading.cross(Vector3.UP))
+				out.max_face_dev = maxf(out.max_face_dev, absf(rad_to_deg(angle_difference(face_run, carrier.rotation.y))))
+				out.end_face_dev = absf(rad_to_deg(angle_difference(face_run, carrier.rotation.y)))
 			if f > flicked + 2:
 				out.min_speed_after = minf(out.min_speed_after, carrier.speed())
 			# The cut's heading is read once the swing is done (EVADE_DURATION is 0.3 s).
 			if f == flicked + 14 and carrier.speed() > 0.5:
 				out.after_heading = Vector3(carrier.velocity.x, 0.0, carrier.velocity.z).normalized()
+			# ...and again once the step is over (0.3 s plus the run settling).
+			if f == flicked + 30 and carrier.speed() > 0.5:
+				out.end_heading = Vector3(carrier.velocity.x, 0.0, carrier.velocity.z).normalized()
 		if anim != null:
 			var yaw: float = anim.spin_yaw_applied()
 			out.rig_winding += wrapf(yaw - last_yaw, -PI, PI)
@@ -285,8 +309,12 @@ func _run(c: Dictionary) -> Dictionary:
 			if flicked >= 0:
 				out.into = float(f - flicked) / 60.0
 		# Stop a little after the first attempt (or at the end of the budget).
-		if attempt_frame >= 0 and f >= attempt_frame + TAIL_FRAMES:
+		# A contest (TackleContest) says held or broken when it ends, not on contact.
+		if attempt_frame >= 0 and f >= attempt_frame + TAIL_FRAMES \
+				and tackler.last_tackle.get("resolved", true):
 			break
+	if out.attempt.get("contest", false):
+		out.attempt = tackler.last_tackle.duplicate()
 	out.carrying = carrier.is_carrying()
 	out.ragdolled = carrier.is_ragdolled()
 	out.end_speed = carrier.speed()

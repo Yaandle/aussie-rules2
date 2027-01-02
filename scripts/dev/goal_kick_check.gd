@@ -25,6 +25,10 @@ extends Node3D
 ##
 ## Written for the 2026-11-21 note "the AI misses even when within range".
 ##
+## --marked stages each shot as a legal mark (2027-01-01): the kicker walks back
+## off it as he shoots. --difficulty=0..3 puts that level's squad draw on both
+## sides and sets the AI's shot_level to it.
+##
 ##   Godot_console.exe --headless --path . res://scenes/dev/goal_kick_check.tscn --fixed-fps 60 -- --rounds=2 --seed=1
 ##   Godot_console.exe --headless --path . res://scenes/dev/goal_kick_check.tscn --fixed-fps 60 -- --live --seconds=600 --seed=1
 
@@ -41,6 +45,8 @@ var _live := false
 var _seconds := 600.0
 var _sim := 0.0
 var _verbose := false
+var _marked := false
+var _difficulty := -1
 var _game: Node
 var _ball: Ball
 var _field: Field
@@ -60,8 +66,17 @@ func _ready() -> void:
 			"verbose": _verbose = true
 			"live": _live = true
 			"seconds": _seconds = float(kv[1])
+			"marked": _marked = true
+			"difficulty": _difficulty = int(kv[1])
 	HighlightPrefs.transient = true
+	# No full-match recording: it would overwrite the player's last match.replay.
+	HighlightPrefs._ensure()
+	HighlightPrefs._full_match = false
 	GameState.career_active = false
+	# The longest quarter, so full time never swaps this scene out mid-run.
+	Settings.quarter_length_index = Tuning.QUARTER_LENGTH_OPTIONS.size() - 1
+	if _difficulty >= 0:
+		Settings.quick_difficulty = _difficulty as Settings.Difficulty
 	Settings.player_control_mode = Settings.PlayerControlMode.SINGLE_PLAYER
 	_game = (load(FULL_GAME) as PackedScene).instantiate()
 	add_child(_game)
@@ -71,6 +86,13 @@ func _ready() -> void:
 		human.set_brain(_game.call("_configure_ai_brain", AIBrain.new(), Tuning.Team.HOME, 1.0,
 			_game.call("_kickoff_slot", slot, 1.0, Tuning.Team.HOME)))
 		ControlMode.set_controlled_player(Tuning.Team.HOME, null)
+	if _difficulty >= 0:
+		var squad := RosterGenerator.difficulty_squad(Settings.quick_away_name(), _difficulty)
+		var home: Array = _game.get("_home_players")
+		for i in mini(home.size(), squad.size()):
+			var e := squad[i]
+			_game.call("_apply_stats", home[i], float(e["speed"]), float(e["agility"]),
+				float(e["kick_power"]), float(e["kick_accuracy"]), float(e["height"]), float(e["jump"]))
 	_ball = _game.get("_ball") as Ball
 	_field = _game.get("_field") as Field
 	_field.scored.connect(_on_scored)
@@ -145,6 +167,9 @@ func _stage() -> void:
 	shooter.velocity = Vector3.ZERO
 	shooter.face_toward(Vector3(line, 0.0, 0.0))
 	_game.call("_award_possession_at", spot, shooter, false)
+	if _marked:
+		shooter.note_legal_mark()
+		shooter._begin_mark_retreat()
 	_shot = {"team": team, "dir": dir, "distance": item[1], "lateral": item[2], "shooter": shooter, "t": 0.0}
 
 
@@ -182,6 +207,9 @@ func _on_disposed(action: Tuning.Action, by: PlayerController) -> void:
 		_finish("no_shot")
 		return
 	_shot.kicked = _shot.t
+	_shot.walking = by.is_retreating_from_mark()
+	_shot.released = Vector2(_field.goal_line_x(int(_shot.dir)) - by.global_position.x,
+		by.global_position.z).length()
 	_shot.charge = by.kick_charge()
 	# The flat line of the kick against the line to the goal's centre.
 	var to_goal := Vector3(_field.goal_line_x(int(dir)), 0.0, 0.0) - by.global_position
@@ -243,6 +271,8 @@ func _report() -> void:
 				total[k] = int(total.get(k, 0)) + int(row[k])
 		line += "  (n %d)" % int(row.get("n", 0))
 		print(line)
+	var walking := _results.filter(func(s: Dictionary) -> bool: return s.get("walking", false)).size()
+	print("GOAL_KICK kicked while walking back: %d" % walking)
 	var n := _results.size()
 	var line := "GOAL_KICK all:"
 	for k in total:

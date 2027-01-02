@@ -32,9 +32,16 @@ extends CanvasLayer
 ## SIT THIS ROUND OUT and the round is simulated without you
 ## (CareerProfile.sim_current_round(true)); treat it first from Edit Player's
 ## Recovery and the same button is START MATCH again.
+##
+## 2026-12-28: CAMERA ANGLE (Settings.camera_angle, CameraAngle's steps) sits under
+## CAMERA ZOOM, and the camera panel shows it as a second ‹ 100% › row. The
+## preview is a native-resolution render (CameraModePreview), the left card takes
+## the whole height of the column, and the formation board uses all of it, with its
+## crowded centre markers spread apart (FormationWhiteboard.spread_markers).
 
 const CAMERA_ROW := 0
 const CAMERA_ZOOM_ROW := 1
+const CAMERA_ANGLE_ROW := 2
 
 const SCREEN_MARGIN_X := SoftBrutalist.SPACE_6
 const SCREEN_MARGIN_Y := SoftBrutalist.SPACE_4
@@ -45,8 +52,17 @@ const SUB_ROW_INDENT := 28.0
 ## 340 wide (it was 380) to leave the match-up card room: the three columns
 ## have 1168 px on the 1280 design width, and the middle one is as wide as its
 ## hint bar (~450 px), so the other two share what is left.
+## 340 wide: the three columns fill the 1168 px exactly (the settings column is as
+## wide as its hint bar, ~448, the match-up card is 316, two 32 px gaps), so the
+## card cannot grow sideways. 2026-12-28: it takes the column's whole height instead
+## (460 is only its minimum) and PREVIEW_PAD is slimmer, so the formation board is
+## about as wide as it can be and its 18 markers do not sit on each other.
 const PREVIEW_SIZE := Vector2(340.0, 460.0)
-const CAMERA_FIELD_HEIGHT := 190.0
+const PREVIEW_PAD := 10
+const CAMERA_FIELD_HEIGHT := 205.0
+## Room the board keeps round the oval: sides tight, top and bottom for the
+## ATTACK / DEFEND captions.
+const BOARD_MARGIN := Vector2(6.0, 44.0)
 ## A real camera's own aspect, not this panel's own wide/short rect — see
 ## the AspectRatioContainer each live preview is wrapped in, in
 ## _build_camera_panel().
@@ -70,6 +86,7 @@ var _camera_panel: PanelContainer
 var _camera_heading: Label
 var _camera_preview: CameraModePreview
 var _zoom_value_label: Label
+var _angle_value_label: Label
 
 var _selected := 0
 var _busy := false
@@ -83,6 +100,8 @@ func _ready() -> void:
 			Settings.full_game_camera_mode, _set_camera_mode),
 		SettingsScreen.Row.new("CAMERA ZOOM", _zoom_options(),
 			_zoom_index(Settings.camera_zoom), _set_camera_zoom),
+		SettingsScreen.Row.new("CAMERA ANGLE", CameraAngle.labels(),
+			CameraAngle.index_of(Settings.camera_angle), _set_camera_angle),
 		SettingsScreen.Row.new("FORMATION", _formation_options(),
 			Settings.home_formation_index, _set_formation),
 		SettingsScreen.Row.new("BALL MOVEMENT", ["CORRIDOR", "MUTUAL", "BOUNDARY"],
@@ -142,9 +161,9 @@ func _move(step: int) -> void:
 func _nudge(direction: int) -> void:
 	if _selected >= _settings.size():
 		return
-	if _selected == CAMERA_ZOOM_ROW:
-		# Clamped, not wrapped: stepping past 140% shouldn't jump to 80%.
-		var row := _settings[CAMERA_ZOOM_ROW]
+	if _selected == CAMERA_ZOOM_ROW or _selected == CAMERA_ANGLE_ROW:
+		# Clamped, not wrapped: stepping past 300% shouldn't jump to 50%.
+		var row := _settings[_selected]
 		if row.index + direction < 0 or row.index + direction >= row.options.size():
 			return
 	_settings[_selected].cycle(direction)
@@ -167,6 +186,11 @@ func _set_camera_mode(index: int) -> void:
 
 func _set_camera_zoom(index: int) -> void:
 	Settings.camera_zoom = float(CameraZoom.STEPS[clampi(index, 0, CameraZoom.STEPS.size() - 1)])
+	Settings.save()
+
+
+func _set_camera_angle(index: int) -> void:
+	Settings.camera_angle = float(CameraAngle.STEPS[clampi(index, 0, CameraAngle.STEPS.size() - 1)])
 	Settings.save()
 
 
@@ -260,7 +284,7 @@ func _build() -> void:
 func _build_preview_panel() -> Control:
 	var panel := Panel.new()
 	panel.custom_minimum_size = PREVIEW_SIZE
-	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override(&"panel", CareerTheme.panel_style())
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -268,11 +292,14 @@ func _build_preview_panel() -> Control:
 	inner.set_anchors_preset(Control.PRESET_FULL_RECT)
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for side in ["left", "right", "top", "bottom"]:
-		inner.add_theme_constant_override(StringName("margin_" + side), 16)
+		inner.add_theme_constant_override(StringName("margin_" + side), PREVIEW_PAD)
 	panel.add_child(inner)
 
 	_whiteboard = FormationWhiteboard.new()
 	_whiteboard.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_whiteboard.margin = BOARD_MARGIN
+	_whiteboard.spread_markers = true
+	_whiteboard.show_defend_caption = true
 	inner.add_child(_whiteboard)
 
 	# Same full-rect inset as _whiteboard above — MarginContainer gives
@@ -282,6 +309,7 @@ func _build_preview_panel() -> Control:
 	_camera_container = VBoxContainer.new()
 	_camera_container.add_theme_constant_override(&"separation", 12)
 	_camera_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_camera_container.alignment = BoxContainer.ALIGNMENT_CENTER
 	_camera_container.visible = false
 	inner.add_child(_camera_container)
 
@@ -482,29 +510,29 @@ static func _area_ratings(roster: Array[Dictionary]) -> Dictionary:
 	return totals
 
 
-## "ZOOM" + "‹  100%  ›" along the bottom of the camera panel, in the tan
-## panel's own dark ink (PANEL_TEXT) rather than the grey TEXT_MUTED it
-## used to sit in on the page background.
-func _build_zoom_row(parent: Control) -> Label:
+## "ZOOM" + "‹  100%  ›" (and, under it, "ANGLE") along the bottom of the camera
+## panel, in the tan panel's own dark ink (PANEL_TEXT) rather than the grey
+## TEXT_MUTED it used to sit in on the page background.
+func _build_step_row(parent: Control, title: String, row_index: int) -> Label:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override(&"separation", 10)
 	parent.add_child(row)
 
-	row.add_child(CareerTheme.label("ZOOM", SoftBrutalist.SIZE_LABEL,
+	row.add_child(CareerTheme.label(title, SoftBrutalist.SIZE_LABEL,
 		CareerTheme.PANEL_TEXT, SoftBrutalist.WEIGHT_BOLD, 1))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
 
-	row.add_child(_build_zoom_arrow("‹", -1))
+	row.add_child(_build_step_arrow("‹", -1, row_index))
 	var value := CareerTheme.label("", SoftBrutalist.SIZE_BODY, CareerTheme.PANEL_TEXT,
 		SoftBrutalist.WEIGHT_BOLD)
-	value.custom_minimum_size.x = 56.0
+	value.custom_minimum_size.x = 112.0
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(value)
-	row.add_child(_build_zoom_arrow("›", 1))
+	row.add_child(_build_step_arrow("›", 1, row_index))
 	return value
 
 
@@ -512,14 +540,14 @@ func _build_zoom_row(parent: Control) -> Label:
 ## Button" shape every interactive element on this screen already uses
 ## (_on_next_game_gui_input and friends over in career_dashboard_screen.gd
 ## follow the identical pattern).
-## Mouse only: keyboard and controller step zoom through the CAMERA ZOOM
-## row instead (see this file's header).
-func _build_zoom_arrow(glyph: String, step: int) -> Control:
+## Mouse only: keyboard and controller step zoom and angle through their own
+## rows in the settings column instead (see this file's header).
+func _build_step_arrow(glyph: String, step: int, row_index: int) -> Control:
 	var hit := Control.new()
 	hit.custom_minimum_size = Vector2(28.0, 28.0)
 	hit.mouse_filter = Control.MOUSE_FILTER_STOP
 	hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	hit.gui_input.connect(_on_zoom_arrow_input.bind(step))
+	hit.gui_input.connect(_on_step_arrow_input.bind(step, row_index))
 
 	var label := CareerTheme.label(glyph, SoftBrutalist.SIZE_BODY, CareerTheme.PANEL_TEXT,
 		SoftBrutalist.WEIGHT_BOLD)
@@ -531,17 +559,17 @@ func _build_zoom_arrow(glyph: String, step: int) -> Control:
 	return hit
 
 
-func _on_zoom_arrow_input(event: InputEvent, step: int) -> void:
+func _on_step_arrow_input(event: InputEvent, step: int, row_index: int) -> void:
 	if not (event is InputEventMouseButton and event.pressed \
 			and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	var row := _settings[CAMERA_ZOOM_ROW]
+	var row := _settings[row_index]
 	var index := clampi(row.index + step, 0, row.options.size() - 1)
 	if index == row.index:
 		return
 	row.index = index
-	_set_camera_zoom(index)
-	_refresh_row(CAMERA_ZOOM_ROW)
+	row.on_change.call(index)
+	_refresh_row(row_index)
 	_sync_camera_preview()
 
 
@@ -580,10 +608,12 @@ func _build_camera_panel(parent: Control) -> void:
 
 	_camera_preview = CameraModePreview.new()
 	_camera_preview.zoom = Settings.camera_zoom
+	_camera_preview.angle = Settings.camera_angle
 	_camera_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	aspect.add_child(_camera_preview)
 
-	_zoom_value_label = _build_zoom_row(col)
+	_zoom_value_label = _build_step_row(col, "ZOOM", CAMERA_ZOOM_ROW)
+	_angle_value_label = _build_step_row(col, "ANGLE", CAMERA_ANGLE_ROW)
 
 
 func _build_settings_column() -> Control:
@@ -595,7 +625,7 @@ func _build_settings_column() -> Control:
 
 	for i in _settings.size():
 		var row_panel := _build_setting_row(_settings[i])
-		if i == CAMERA_ZOOM_ROW:
+		if i == CAMERA_ZOOM_ROW or i == CAMERA_ANGLE_ROW:
 			column.add_child(_indent_sub_row(row_panel, i))
 		else:
 			column.add_child(row_panel)
@@ -670,13 +700,13 @@ func _build_setting_row(row: SettingsScreen.Row) -> Panel:
 	return panel
 
 
-## ZOOM reads as a sub-option of CAMERA (playtest: "an indented smaller
+## ZOOM and ANGLE read as sub-options of CAMERA (playtest: "an indented smaller
 ## option under camera, like a smaller sub header... as large as the other
 ## buttons"): same row height, inset by SUB_ROW_INDENT, with a smaller
 ## title. Navigation is unchanged — it's still an ordinary row index.
 func _indent_sub_row(row_panel: Panel, index: int) -> Control:
 	var title := _row_title_labels[index]
-	title.text = "ZOOM"
+	title.text = _settings[index].title.trim_prefix("CAMERA ")
 	title.add_theme_font_size_override(&"font_size", SoftBrutalist.SIZE_CAPTION)
 	var indent := MarginContainer.new()
 	indent.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -737,16 +767,21 @@ func _sync_camera_preview() -> void:
 	_camera_heading.text = "FULL-SIDE" if full_side else "3RD PERSON"
 	_camera_preview.mode = BroadcastCamera.Mode.FULL_SIDE if full_side else BroadcastCamera.Mode.CHASE
 	_camera_preview.zoom = Settings.camera_zoom
+	_camera_preview.angle = Settings.camera_angle
 	_zoom_value_label.text = CameraZoom.label(Settings.camera_zoom)
+	_angle_value_label.text = CameraAngle.label(Settings.camera_angle)
 	var zoom_selected := _selected == CAMERA_ZOOM_ROW
 	_zoom_value_label.add_theme_color_override(&"font_color",
 		CareerTheme.POSITIVE if zoom_selected else CareerTheme.PANEL_TEXT)
+	var angle_selected := _selected == CAMERA_ANGLE_ROW
+	_angle_value_label.add_theme_color_override(&"font_color",
+		CareerTheme.POSITIVE if angle_selected else CareerTheme.PANEL_TEXT)
 	_camera_panel.add_theme_stylebox_override(&"panel",
 		CareerTheme.panel_style(CareerTheme.PANEL, CareerTheme.POSITIVE, SELECTED_BORDER_WIDTH))
 
 
-## Swaps the left-hand panel to the camera panel while CAMERA or CAMERA
-## ZOOM holds the cursor, and back to the formation whiteboard otherwise
+## Swaps the left-hand panel to the camera panel while CAMERA, CAMERA ZOOM or
+## CAMERA ANGLE holds the cursor, and back to the formation whiteboard otherwise
 ## — same swap full_game_pregame_screen.gd's own _set_camera_preview_
 ## active() does.
 func _set_camera_preview_active(active: bool) -> void:
@@ -763,7 +798,8 @@ func _refresh() -> void:
 	_start_panel.add_theme_stylebox_override(&"panel",
 		CareerTheme.panel_style(_start_fill(), Color.BLACK,
 			SELECTED_BORDER_WIDTH if start_selected else 0))
-	_set_camera_preview_active(_selected == CAMERA_ROW or _selected == CAMERA_ZOOM_ROW)
+	_set_camera_preview_active(_selected == CAMERA_ROW or _selected == CAMERA_ZOOM_ROW
+		or _selected == CAMERA_ANGLE_ROW)
 	_sync_camera_preview()
 
 

@@ -68,7 +68,7 @@ const FOOTER_HEIGHT := 24.0
 ## 10*106 + 9*12 = 1168, against 1280 - 40*2 = 1200 usable. Bigger than
 ## the old 90x96 to hold the match setup reference's layout: an icon on
 ## top, a two-line wrapped title ("DEFENSIVE PRESSURE") and a two-line
-## wrapped value ("FIELD 2 · BUSH") under it.
+## wrapped value ("SMALL STADIUM") under it.
 const CARD_WIDTH := 106.0
 const CARD_HEIGHT := 112.0
 const CARD_SEPARATION := 12
@@ -283,6 +283,16 @@ var _zoom_value_label: Label
 var _zoom_chevron_left: Control
 var _zoom_chevron_right: Control
 var _zoom_row_mouse_over := false
+## CAMERA ANGLE's readout row beside ZOOM's (2026-12-28), built the same way.
+var _angle_readout_column: VBoxContainer
+var _angle_value_label: Label
+var _angle_chevron_left: Control
+var _angle_chevron_right: Control
+var _angle_row_mouse_over := false
+## Which camera option holds the cursor while `_cam_adjust` is on.
+const CAM_ROW_ZOOM := 0
+const CAM_ROW_ANGLE := 1
+var _cam_row := CAM_ROW_ZOOM
 
 
 func _ready() -> void:
@@ -315,13 +325,15 @@ func _ready() -> void:
 		Card.new(SettingsScreen.Row.new("YOUR POSITION",
 			_your_position_options(), Settings.home_human_slot, _set_your_position)),
 		# FIELD was the inert VENUE card (playtest 2026-10-30: "add a field-
-		# select option to the full-game pregame screen"). Same setting and
-		# names as Settings' FIELD row; it applies on the match load.
+		# select option to the full-game pregame screen"). Same setting as
+		# Settings' FIELD row; it applies on the match load. The names drop
+		# that row's "FIELD N ·": the card is titled FIELD, and with it
+		# "SMALL STADIUM" ran to three lines and out of the card.
 		Card.new(SettingsScreen.Row.new("FIELD",
-			["FIELD 1 · PARK", "FIELD 2 · BUSH", "FIELD 3 · REGIONAL", "FIELD 4 · SMALL STADIUM"], Settings.field_style, _set_field_style)),
+			["PARK", "BUSH", "REGIONAL", "SMALL STADIUM"], Settings.field_style, _set_field_style)),
 		# DIFFICULTY and QUARTER LENGTH were inert placeholders until
-		# 2026-12-20. DIFFICULTY only sets the opposition's attributes for
-		# now (Settings.quick_difficulty, RosterGenerator.difficulty_squad());
+		# 2026-12-20. DIFFICULTY sets the players' attributes and how keen the
+		# CPU is to shoot (Settings.quick_difficulty);
 		# QUARTER LENGTH is Tuning.QUARTER_LENGTH_OPTIONS. Both apply on the
 		# match load.
 		Card.new(SettingsScreen.Row.new("DIFFICULTY",
@@ -374,18 +386,25 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	# Camera options (2026-12-07 playtest: the preview's zoom couldn't be
 	# changed from a controller): up from the CAMERA card steps into them,
-	# left/right changes the value, down / A / B steps back out. Zoom is the
-	# only one for now; angle and movement will join it as rows here.
+	# left/right changes the value, A / B steps back out. ZOOM and ANGLE are the
+	# two options (2026-12-28): up / down moves between them, and down from
+	# ANGLE or up from ZOOM steps back out; movement will join them as a row.
 	if _cam_adjust:
+		var down := event.is_action_pressed(&"move_back") or event.is_action_pressed(&"ui_down")
+		var up := event.is_action_pressed(&"move_forward") or event.is_action_pressed(&"ui_up")
 		if event.is_action_pressed(&"move_left") or event.is_action_pressed(&"ui_left"):
-			_step_zoom(-1)
+			_step_camera_option(-1)
 		elif event.is_action_pressed(&"move_right") or event.is_action_pressed(&"ui_right"):
-			_step_zoom(1)
+			_step_camera_option(1)
+		elif down and _cam_row == CAM_ROW_ZOOM:
+			_cam_row = CAM_ROW_ANGLE
+			_refresh()
+		elif up and _cam_row == CAM_ROW_ANGLE:
+			_cam_row = CAM_ROW_ZOOM
+			_refresh()
 		elif event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"confirm") \
 				or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"decline") \
-				or event.is_action_pressed(&"pause") \
-				or event.is_action_pressed(&"move_back") or event.is_action_pressed(&"ui_down") \
-				or event.is_action_pressed(&"move_forward") or event.is_action_pressed(&"ui_up"):
+				or event.is_action_pressed(&"pause") or down or up:
 			_cam_adjust = false
 			_refresh()
 		return
@@ -449,6 +468,7 @@ func _go_to_start() -> void:
 func _leave_start() -> void:
 	if _index == CAMERA_CARD_INDEX:
 		_cam_adjust = true
+		_cam_row = CAM_ROW_ZOOM
 		_refresh()
 		return
 	if _index != _cards.size():
@@ -898,10 +918,18 @@ func _build_readout(panel: Control) -> void:
 		_readout_row_columns.append(row_parts[0] as VBoxContainer)
 		_readout_values.append(row_parts[1] as Label)
 
-	var zoom_parts := _build_zoom_readout_row(strip)
+	var zoom_parts := _build_zoom_readout_row(strip, "ZOOM", CAM_ROW_ZOOM)
 	_zoom_readout_column = zoom_parts[0] as VBoxContainer
 	_zoom_value_label = zoom_parts[1] as Label
+	_zoom_chevron_left = zoom_parts[2] as Control
+	_zoom_chevron_right = zoom_parts[3] as Control
 	_zoom_readout_column.visible = false
+	var angle_parts := _build_zoom_readout_row(strip, "ANGLE", CAM_ROW_ANGLE)
+	_angle_readout_column = angle_parts[0] as VBoxContainer
+	_angle_value_label = angle_parts[1] as Label
+	_angle_chevron_left = angle_parts[2] as Control
+	_angle_chevron_right = angle_parts[3] as Control
+	_angle_readout_column.visible = false
 
 
 ## Returns [column, value_label] — an Array rather than a second out-param,
@@ -933,13 +961,13 @@ func _build_readout_row(parent: Control, title: String) -> Array:
 ## chevrons are real focusable Controls (not mouse-only) so Tab/D-pad
 ## navigation and `confirm` can reach them too — see
 ## _build_zoom_arrow()/_on_zoom_row_focus_changed().
-func _build_zoom_readout_row(parent: Control) -> Array:
+func _build_zoom_readout_row(parent: Control, title: String, cam_row: int) -> Array:
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override(&"separation", 1)
 	parent.add_child(column)
 
-	column.add_child(SoftBrutalist.label("ZOOM", SoftBrutalist.SIZE_LABEL,
+	column.add_child(SoftBrutalist.label(title, SoftBrutalist.SIZE_LABEL,
 		SoftBrutalist.MUTED, SoftBrutalist.WEIGHT_BOLD, SoftBrutalist.TRACK_LABEL))
 
 	var row := HBoxContainer.new()
@@ -948,19 +976,19 @@ func _build_zoom_readout_row(parent: Control) -> Array:
 	# Controls (each their own STOP) need to receive directly.
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_theme_constant_override(&"separation", 6)
-	row.mouse_entered.connect(_on_zoom_row_mouse.bind(true))
-	row.mouse_exited.connect(_on_zoom_row_mouse.bind(false))
+	row.mouse_entered.connect(_on_zoom_row_mouse.bind(true, cam_row))
+	row.mouse_exited.connect(_on_zoom_row_mouse.bind(false, cam_row))
 	column.add_child(row)
 
-	_zoom_chevron_left = _build_zoom_arrow("‹", -1)
-	row.add_child(_zoom_chevron_left)
+	var chevron_left := _build_zoom_arrow("‹", -1, cam_row)
+	row.add_child(chevron_left)
 	var value := SoftBrutalist.label("", SoftBrutalist.SIZE_BODY,
 		RetroWindow.ACCENT, SoftBrutalist.WEIGHT_BOLD, SoftBrutalist.TRACK_NONE)
 	row.add_child(value)
-	_zoom_chevron_right = _build_zoom_arrow("›", 1)
-	row.add_child(_zoom_chevron_right)
+	var chevron_right := _build_zoom_arrow("›", 1, cam_row)
+	row.add_child(chevron_right)
 
-	return [column, value]
+	return [column, value, chevron_left, chevron_right]
 
 
 ## One clickable-or-confirmable chevron. Real Control focus (FOCUS_ALL),
@@ -972,14 +1000,14 @@ func _build_zoom_readout_row(parent: Control) -> Array:
 ## keyboard... and controller"). The default focus stylebox is suppressed
 ## since the reveal-on-focus behaviour below is this control's whole
 ## visible state already.
-func _build_zoom_arrow(glyph: String, step: int) -> Control:
+func _build_zoom_arrow(glyph: String, step: int, cam_row: int) -> Control:
 	var hit := Control.new()
 	hit.custom_minimum_size = Vector2(28.0, 28.0)
 	hit.mouse_filter = Control.MOUSE_FILTER_STOP
 	hit.focus_mode = Control.FOCUS_ALL
 	hit.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
 	hit.modulate.a = 0.0
-	hit.gui_input.connect(_on_zoom_arrow_input.bind(step))
+	hit.gui_input.connect(_on_zoom_arrow_input.bind(step, cam_row))
 	hit.focus_entered.connect(_on_zoom_row_focus_changed)
 	hit.focus_exited.connect(_on_zoom_row_focus_changed)
 
@@ -993,8 +1021,11 @@ func _build_zoom_arrow(glyph: String, step: int) -> Control:
 	return hit
 
 
-func _on_zoom_row_mouse(over: bool) -> void:
-	_zoom_row_mouse_over = over
+func _on_zoom_row_mouse(over: bool, cam_row: int) -> void:
+	if cam_row == CAM_ROW_ANGLE:
+		_angle_row_mouse_over = over
+	else:
+		_zoom_row_mouse_over = over
 	_update_zoom_arrows_visible()
 
 
@@ -1003,17 +1034,24 @@ func _on_zoom_row_focus_changed() -> void:
 
 
 func _update_zoom_arrows_visible() -> void:
-	var show_now := _zoom_row_mouse_over or _cam_adjust \
-		or (is_instance_valid(_zoom_chevron_left) and _zoom_chevron_left.has_focus()) \
-		or (is_instance_valid(_zoom_chevron_right) and _zoom_chevron_right.has_focus())
+	_show_chevrons(_zoom_chevron_left, _zoom_chevron_right,
+		_zoom_row_mouse_over or (_cam_adjust and _cam_row == CAM_ROW_ZOOM))
+	_show_chevrons(_angle_chevron_left, _angle_chevron_right,
+		_angle_row_mouse_over or (_cam_adjust and _cam_row == CAM_ROW_ANGLE))
+
+
+func _show_chevrons(left: Control, right: Control, active: bool) -> void:
+	var show_now := active \
+		or (is_instance_valid(left) and left.has_focus()) \
+		or (is_instance_valid(right) and right.has_focus())
 	var target_alpha := 1.0 if show_now else 0.0
-	if is_instance_valid(_zoom_chevron_left):
-		_zoom_chevron_left.modulate.a = target_alpha
-	if is_instance_valid(_zoom_chevron_right):
-		_zoom_chevron_right.modulate.a = target_alpha
+	if is_instance_valid(left):
+		left.modulate.a = target_alpha
+	if is_instance_valid(right):
+		right.modulate.a = target_alpha
 
 
-func _on_zoom_arrow_input(event: InputEvent, step: int) -> void:
+func _on_zoom_arrow_input(event: InputEvent, step: int, cam_row: int) -> void:
 	var clicked: bool = event is InputEventMouseButton and event.pressed \
 		and event.button_index == MOUSE_BUTTON_LEFT
 	# Control.gui_input also receives key/joypad input once the control has
@@ -1021,7 +1059,10 @@ func _on_zoom_arrow_input(event: InputEvent, step: int) -> void:
 	# for the same "confirm activates a focused control" shape.
 	if not (clicked or event.is_action_pressed(&"confirm")):
 		return
-	_step_zoom(step)
+	if cam_row == CAM_ROW_ANGLE:
+		_step_angle(step)
+	else:
+		_step_zoom(step)
 
 
 ## One notch of the preview's zoom (the chevrons, and left / right while the
@@ -1030,6 +1071,21 @@ func _step_zoom(step: int) -> void:
 	Settings.camera_zoom = CameraZoom.stepped(Settings.camera_zoom, step)
 	Settings.save()
 	_sync_camera_preview()
+
+
+## One notch of the preview's angle, the same way.
+func _step_angle(step: int) -> void:
+	Settings.camera_angle = CameraAngle.stepped(Settings.camera_angle, step)
+	Settings.save()
+	_sync_camera_preview()
+
+
+## Left / right while the camera options are open: whichever has the cursor.
+func _step_camera_option(step: int) -> void:
+	if _cam_row == CAM_ROW_ANGLE:
+		_step_angle(step)
+	else:
+		_step_zoom(step)
 
 
 func _build_card_row(parent: Control) -> void:
@@ -1237,14 +1293,17 @@ func _build_footer(parent: Control) -> void:
 ## actually swaps with the last-used device.
 func _hints_for_state() -> Dictionary:
 	if _cam_adjust:
+		var option := "Angle" if _cam_row == CAM_ROW_ANGLE else "Zoom"
 		return {
 			InputManager.Device.KEYBOARD: [
-				{"keys": "← / →", "label": "Zoom"},
-				{"keys": "↓ / Enter / Esc", "label": "Done"},
+				{"keys": "← / →", "label": option},
+				{"keys": "↑ / ↓", "label": "Zoom / angle"},
+				{"keys": "Enter / Esc", "label": "Done"},
 			],
 			InputManager.Device.GAMEPAD: [
-				{"keys": "D-Pad ↔", "label": "Zoom"},
-				{"keys": "D-Pad ↓ / A / B", "label": "Done"},
+				{"keys": "D-Pad ↔", "label": option},
+				{"keys": "D-Pad ↕", "label": "Zoom / angle"},
+				{"keys": "A / B", "label": "Done"},
 			],
 		}
 	if _open:
@@ -1303,14 +1362,14 @@ func _hints_for_state() -> Dictionary:
 		],
 	}
 	if _index == CAMERA_CARD_INDEX:
-		(sets[InputManager.Device.KEYBOARD] as Array).append({"keys": "↑", "label": "Camera zoom"})
-		(sets[InputManager.Device.GAMEPAD] as Array).append({"keys": "D-Pad ↑", "label": "Camera zoom"})
+		(sets[InputManager.Device.KEYBOARD] as Array).append({"keys": "↑", "label": "Zoom / angle"})
+		(sets[InputManager.Device.GAMEPAD] as Array).append({"keys": "D-Pad ↑", "label": "Zoom / angle"})
 	return sets
 
 
 # ── Refresh ──────────────────────────────────────────────────────────
 
-## A card's value wraps at its spaces ("FIELD 1 · PARK" takes two lines), but
+## A card's value wraps at its spaces ("SMALL STADIUM" takes two lines), but
 ## a single word wider than the label was chopped mid-letter: FORMATION's
 ## "ATTACKING" showed as "ATTACKIN" over "G" at 1280x720. So the value steps
 ## its size down from SIZE_LABEL until its longest word fits the wrap width,
@@ -1454,6 +1513,8 @@ func _set_camera_preview_active(active: bool) -> void:
 		_readout_row_columns[i].visible = not active or i == READOUT_CAMERA_ROW
 	if is_instance_valid(_zoom_readout_column):
 		_zoom_readout_column.visible = active
+	if is_instance_valid(_angle_readout_column):
+		_angle_readout_column.visible = active
 
 
 ## Highlights whichever field panel matches Settings.full_game_camera_mode
@@ -1467,8 +1528,11 @@ func _sync_camera_preview() -> void:
 	_camera_preview_live.mode = BroadcastCamera.Mode.FULL_SIDE if full_side \
 		else BroadcastCamera.Mode.CHASE
 	_camera_preview_live.zoom = Settings.camera_zoom
+	_camera_preview_live.angle = Settings.camera_angle
 	if is_instance_valid(_zoom_value_label):
 		_zoom_value_label.text = CameraZoom.label(Settings.camera_zoom)
+	if is_instance_valid(_angle_value_label):
+		_angle_value_label.text = CameraAngle.label(Settings.camera_angle)
 
 
 ## Pushes the live settings into the preview window. All three board dials

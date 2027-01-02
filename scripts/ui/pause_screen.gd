@@ -50,7 +50,8 @@ class Row:
 ## (playtest 2026-10-29, "ensure the zoom settings updates in game if I
 ## adjust it"). The match camera already follows Settings.camera_zoom live,
 ## but the only place to change it was the pregame screen. Kick-to-Kick
-## doesn't read the zoom, so it doesn't get the row.
+## doesn't read the zoom, so it doesn't get the row. It also gets CAMERA ANGLE
+## (2026-12-28), which the same screens set, so the flag covers both.
 var show_camera_zoom := false
 
 var _rows: Array[Row] = []
@@ -77,6 +78,8 @@ func _ready() -> void:
 		# right step the free zoom between them (CameraZoom).
 		_rows.append(Row.new("CAMERA ZOOM", _next_zoom_preset, _step_zoom,
 			func() -> String: return CameraZoom.label(Settings.camera_zoom)))
+		_rows.append(Row.new("CAMERA ANGLE", _next_angle_preset, _step_angle,
+			func() -> String: return CameraAngle.label(Settings.camera_angle)))
 	_rows.append(Row.new("QUIT TO MENU", _quit_to_menu))
 	# Derived from content (rows + the hint bar under them) rather than a
 	# fixed constant, same reason settings_screen.gd/remap_screen.gd compute
@@ -138,13 +141,13 @@ func _ready() -> void:
 	_hints.set_hint_sets({
 		InputManager.Device.KEYBOARD: [
 			{"keys": "↑ / ↓", "label": "Select"},
-		] + ([{"keys": "← / →", "label": "Zoom"}] if show_camera_zoom else []) + [
+		] + ([{"keys": "← / →", "label": "Adjust"}] if show_camera_zoom else []) + [
 			{"keys": "Enter", "label": "Confirm"},
 			{"keys": "Esc", "label": "Resume"},
 		],
 		InputManager.Device.GAMEPAD: [
 			{"keys": "D-Pad ↕", "label": "Select"},
-		] + ([{"keys": "D-Pad ↔", "label": "Zoom"}] if show_camera_zoom else []) + [
+		] + ([{"keys": "D-Pad ↔", "label": "Adjust"}] if show_camera_zoom else []) + [
 			{"keys": "A", "label": "Confirm"},
 			{"keys": "Start", "label": "Resume"},
 		],
@@ -202,6 +205,19 @@ func _step_zoom(step: int) -> void:
 
 func _next_zoom_preset() -> void:
 	Settings.camera_zoom = CameraZoom.next_preset(Settings.camera_zoom)
+	Settings.save()
+	_refresh()
+
+
+## One CameraAngle step, saved straight away like the zoom's.
+func _step_angle(step: int) -> void:
+	Settings.camera_angle = CameraAngle.stepped(Settings.camera_angle, step)
+	Settings.save()
+	_refresh()
+
+
+func _next_angle_preset() -> void:
+	Settings.camera_angle = CameraAngle.next_preset(Settings.camera_angle)
 	Settings.save()
 	_refresh()
 

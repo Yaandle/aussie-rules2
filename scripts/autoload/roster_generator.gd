@@ -106,20 +106,58 @@ static func difficulty_squad(club: String, difficulty: int) -> Array[Dictionary]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed(club, hash("difficulty%d" % difficulty))
 	for entry: Dictionary in roster:
-		entry["speed"] = _offset(rng, Tuning.CHARACTER_SPEED_DEFAULT,
-			Tuning.CHARACTER_SPEED_MIN, Tuning.CHARACTER_SPEED_MAX, offsets)
-		entry["agility"] = _offset(rng, Tuning.CHARACTER_AGILITY_DEFAULT,
-			Tuning.CHARACTER_AGILITY_MIN, Tuning.CHARACTER_AGILITY_MAX, offsets)
-		entry["jump"] = _offset(rng, Tuning.CHARACTER_JUMP_DEFAULT,
-			Tuning.CHARACTER_JUMP_MIN, Tuning.CHARACTER_JUMP_MAX, offsets)
-		entry["kick_power"] = _offset(rng, Tuning.CHARACTER_KICK_POWER_DEFAULT,
-			Tuning.CHARACTER_KICK_POWER_MIN, Tuning.CHARACTER_KICK_POWER_MAX, offsets)
-		entry["kick_accuracy"] = _offset(rng, Tuning.CHARACTER_KICK_ACCURACY_DEFAULT,
-			Tuning.CHARACTER_KICK_ACCURACY_MIN, Tuning.CHARACTER_KICK_ACCURACY_MAX, offsets)
-		entry["height"] = _offset(rng, Tuning.CHARACTER_HEIGHT_DEFAULT,
-			Tuning.CHARACTER_HEIGHT_MIN, Tuning.CHARACTER_HEIGHT_MAX,
-			offsets * Tuning.QUICK_DIFFICULTY_HEIGHT_SHARE)
+		_offset_attributes(rng, entry, default_stats(), offsets)
 	return roster
+
+
+## The six playing attributes a player nobody has set plays on.
+static func default_stats() -> Dictionary:
+	return {"speed": Tuning.CHARACTER_SPEED_DEFAULT, "agility": Tuning.CHARACTER_AGILITY_DEFAULT,
+		"jump": Tuning.CHARACTER_JUMP_DEFAULT, "kick_power": Tuning.CHARACTER_KICK_POWER_DEFAULT,
+		"kick_accuracy": Tuning.CHARACTER_KICK_ACCURACY_DEFAULT,
+		"height": Tuning.CHARACTER_HEIGHT_DEFAULT}
+
+
+## What HOME's `roster_idx` plays a quick-play match on: CharacterProfile's
+## stats (everyone if apply_all, else only `start_idx`, your own slot) or the
+## defaults. From Tuning.QUICK_TEAMMATE_BOOST_FROM up, everyone but your slot
+## also gets his own draw of the difficulty's offsets on top, so nobody's stats
+## go down. Seeded off the club, level and player. FullGame and the squad table
+## both read this.
+static func quick_home_stats(club: String, difficulty: int, roster_idx: int,
+		start_idx: int) -> Dictionary:
+	var stats := default_stats()
+	if CharacterProfile.apply_all or roster_idx == start_idx:
+		stats = {"speed": CharacterProfile.speed, "agility": CharacterProfile.agility,
+			"jump": CharacterProfile.jump, "kick_power": CharacterProfile.kick_power,
+			"kick_accuracy": CharacterProfile.kick_accuracy, "height": CharacterProfile.height}
+	if roster_idx == start_idx or difficulty < Tuning.QUICK_TEAMMATE_BOOST_FROM:
+		return stats
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed(club, hash("teammate%d_%d" % [difficulty, roster_idx]))
+	_offset_attributes(rng, stats, stats.duplicate(),
+		Tuning.QUICK_DIFFICULTY_OFFSETS[clampi(difficulty, 0,
+			Tuning.QUICK_DIFFICULTY_OFFSETS.size() - 1)])
+	return stats
+
+
+## `base`'s attributes, each plus its own draw between `offsets`, into `entry`.
+## The order of the draws is part of a seeded squad: don't reorder.
+static func _offset_attributes(rng: RandomNumberGenerator, entry: Dictionary, base: Dictionary,
+		offsets: Vector2) -> void:
+	entry["speed"] = _offset(rng, float(base["speed"]),
+		Tuning.CHARACTER_SPEED_MIN, Tuning.CHARACTER_SPEED_MAX, offsets)
+	entry["agility"] = _offset(rng, float(base["agility"]),
+		Tuning.CHARACTER_AGILITY_MIN, Tuning.CHARACTER_AGILITY_MAX, offsets)
+	entry["jump"] = _offset(rng, float(base["jump"]),
+		Tuning.CHARACTER_JUMP_MIN, Tuning.CHARACTER_JUMP_MAX, offsets)
+	entry["kick_power"] = _offset(rng, float(base["kick_power"]),
+		Tuning.CHARACTER_KICK_POWER_MIN, Tuning.CHARACTER_KICK_POWER_MAX, offsets)
+	entry["kick_accuracy"] = _offset(rng, float(base["kick_accuracy"]),
+		Tuning.CHARACTER_KICK_ACCURACY_MIN, Tuning.CHARACTER_KICK_ACCURACY_MAX, offsets)
+	entry["height"] = _offset(rng, float(base["height"]),
+		Tuning.CHARACTER_HEIGHT_MIN, Tuning.CHARACTER_HEIGHT_MAX,
+		offsets * Tuning.QUICK_DIFFICULTY_HEIGHT_SHARE)
 
 
 ## `base` plus a draw between `offsets` (fractions of vmin..vmax), clamped.

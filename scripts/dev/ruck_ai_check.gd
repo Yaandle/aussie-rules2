@@ -18,6 +18,13 @@ func _ready() -> void:
 	HighlightPrefs.transient = true
 	GameState.career_active = false
 	Settings.player_control_mode = Settings.PlayerControlMode.SINGLE_PLAYER
+	# The opposition's stats follow the saved DIFFICULTY card (a HARD side has a
+	# different ruckman), so the check pins NORMAL in memory (never saved).
+	Settings.quick_difficulty = Settings.Difficulty.NORMAL
+	# The AI's aim error and reaction times draw on the global RNG, and "both ruckmen
+	# take a tap" is a property of the draw as much as of the contest, so the run is
+	# seeded: the same numbers every time, on any machine.
+	seed(20261229)
 	var game: Node = (load(FULL_GAME) as PackedScene).instantiate()
 	add_child(game)
 	var away: PlayerController = (game.get("_away_players") as Array)[0]
@@ -34,10 +41,13 @@ func _ready() -> void:
 		frames += 1
 		away_jumped = away_jumped or away._action == Tuning.Action.HIT_OUT
 		home_jumped = home_jumped or home._action == Tuning.Action.HIT_OUT
+	# Read here: where the tap sends the ball (the AI's aim is drawn at random) can make
+	# a stoppage inside the next two seconds, and that is not the bounce failing.
+	var played := GameState.phase == GameState.Phase.PLAY
 	for i in 120:   # the toss, the leap, the tap
 		await get_tree().physics_frame
 		away_jumped = away_jumped or away._action == Tuning.Action.HIT_OUT
-	_report("the centre bounce was played", GameState.phase == GameState.Phase.PLAY, "phase %s" % GameState.phase)
+	_report("the centre bounce was played", played, "phase %s" % GameState.phase)
 	_report("the opposition ruckman leaps for the toss", away_jumped, "never began HIT_OUT")
 	_report("the human's ruckman, who never pressed RB, does not (nobody leaps for him)", not home_jumped, "he jumped")
 	_report("a palm taps the ball", taps[0] >= 1, "taps %d" % taps[0])

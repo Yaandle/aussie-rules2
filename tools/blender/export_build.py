@@ -1,5 +1,5 @@
-"""Export assets/blender/{7,8,9}thbuild.blend's Armature + B<N>_* meshes to
-res://assets/characters/<N>thbuild.glb. One script for Builds 7, 8 and 9:
+"""Export assets/blender/{7,8,9,10}thbuild.blend's Armature + B<N>_* meshes to
+res://assets/characters/<N>thbuild.glb. One script for Builds 7 to 10:
 the build number comes from the open .blend's file name. 7 and 8 share the
 6thbuild rig (a copy of fifthbuild's); 9 is that rig refitted to its own
 proportions with a neck bone added (tools/blender/build_9thbuild_rig.py),
@@ -29,10 +29,12 @@ import re
 import bpy
 
 SOURCE_ARMATURE = "Armature"
-_m = re.match(r"(\d)thbuild", os.path.basename(bpy.data.filepath))
-assert _m and _m.group(1) in ("7", "8", "9"), "open 7thbuild.blend, 8thbuild.blend or 9thbuild.blend"
+_m = re.match(r"(\d+)thbuild", os.path.basename(bpy.data.filepath))
+assert _m and _m.group(1) in ("7", "8", "9", "10"), "open 7thbuild.blend to 10thbuild.blend"
 BUILD = _m.group(1)
-SOURCE_MESHES = ["B%s_%s" % (BUILD, n) for n in ("Body", "Hair", "Guernsey", "Shorts", "Boots")]
+## Build 10's kit is part of its body mesh.
+MESH_PARTS = ("Body", "Hair", "Boots") if BUILD == "10" else ("Body", "Hair", "Guernsey", "Shorts", "Boots")
+SOURCE_MESHES = ["B%s_%s" % (BUILD, n) for n in MESH_PARTS]
 EXPORT_PATH = r"F:\dev\aussie-rules2\assets\characters\%sthbuild.glb" % BUILD
 
 # Same map as export_fifthbuild.py's BONE_RENAME — 6thbuild's Armature is a
@@ -64,6 +66,16 @@ BONE_RENAME = {
 	"lowerleg.r": "RightLowerLeg",
 	"foot.r": "RightFoot",
 }
+## Build 10's fingers (two bones each) and corrective bones.
+BUILD10_BONES = {}
+for _side, _word in ((".l", "Left"), (".r", "Right")):
+	for _finger in ("thumb", "index", "middle", "ring", "pinky"):
+		for _k in "12":
+			BUILD10_BONES[_finger + _k + _side] = _word + _finger.capitalize() + _k
+	for _old, _new in (("elbowfix", "ElbowFix"), ("kneefix", "KneeFix"),
+			("forearmtwist", "ForearmTwist"), ("biceps", "Biceps")):
+		BUILD10_BONES[_old + _side] = _word + _new
+BONE_RENAME.update(BUILD10_BONES)
 
 # Vertex groups skinned to a bone outside the deform chain -> the chain bone
 # that should carry that weight instead. pelvis.001 is a parentless, zero-
@@ -294,6 +306,21 @@ def export_build():
 				bpy.data.meshes.remove(data)
 		dup_mesh_datas = [keep]
 
+	# Build 10 (build_10thbuild_human.py): two surfaces. The hair cards take
+	# HumanoidRig's hair shader, everything else its photographic one; Blender's
+	# many review materials would each become a surface.
+	if BUILD == "10":
+		for dup_obj in dup_mesh_objs:
+			me = dup_obj.data
+			cards = [m is not None and m.name.startswith("B10_Card") for m in me.materials]
+			if not any(cards):
+				continue
+			indices = [1 if cards[p.material_index] else 0 for p in me.polygons]
+			me.materials.clear()
+			for name in ("PhotoBody_Mat", "PhotoHair_Mat"):
+				me.materials.append(bpy.data.materials.get(name) or bpy.data.materials.new(name))
+			me.polygons.foreach_set("material_index", indices)
+
 	# Independent copies of only the wanted actions, stashed onto the
 	# duplicate under their final clip names — same shape as
 	# export_fifthbuild.py's approach, so this exports one glTF animation
@@ -329,7 +356,19 @@ def export_build():
 				vg.name = new
 
 	missing_bones = [old for old, new in BONE_RENAME.items() if new not in renamed
-		and not (old == "neck" and BUILD in ("7", "8"))]
+		and not (old == "neck" and BUILD in ("7", "8"))
+		and not (old in BUILD10_BONES and BUILD != "10")]
+
+	# Build 10's vertex colour "Col" is the kit shader's detail and goes into
+	# the glb; its Blender-only "Preview" colour doesn't.
+	colour_args = {}
+	if BUILD == "10":
+		for dup_obj in dup_mesh_objs:
+			attrs = dup_obj.data.color_attributes
+			if attrs.get("Preview") is not None:
+				attrs.remove(attrs["Preview"])
+			attrs.active_color = attrs["Col"]
+		colour_args = {"export_vertex_color": 'ACTIVE', "export_all_vertex_colors": False}
 
 	# ---- export ----
 	with bpy.context.temp_override(**override):
@@ -356,6 +395,7 @@ def export_build():
 		# glTF always reads joints/weights straight off the mesh's vertex
 		# groups, never off a modifier's evaluated result.
 		export_apply=True,
+		**colour_args,
 	)
 
 	# ---- cleanup: remove every trace of the duplicate ----

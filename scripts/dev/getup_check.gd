@@ -13,7 +13,7 @@ extends Node
 ##
 ## Options: --model=ID, --set=PATH.
 
-const ROLL_MODELS := ["8thbuild", "9thbuild"]
+const ROLL_MODELS := ["8thbuild", "9thbuild", "10thbuild"]
 
 var _model := ""
 var _failures := 0

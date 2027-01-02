@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/dev/tackle_contest_shots.gd" id="1_tcs"]
+
+; Dev-only windowed contact sheets of the tackle contest's endings. See the script header.
+
+[node name="TackleContestShots" type="Node3D"]
+script = ExtResource("1_tcs")

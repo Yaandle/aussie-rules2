@@ -13,7 +13,7 @@ extends Node
 ## also converted to an H.264 .mp4 afterwards.
 ##
 ## Output, per moment NN (its rank, best first):
-##   NN_<type>_16x9.avi, NN_<type>_9x16.avi   MJPEG, 30 fps (the shapes asked for)
+##   NN_<type>_16x9.avi, NN_<type>_9x16.avi   MJPEG, 60 fps (the shapes asked for)
 ##   NN_<type>_16x9.mp4, NN_<type>_9x16.mp4   only when ffmpeg is found
 ##   NN_<type>.replay                          the raw pose data (ReplayClip)
 ##   match.replay, match.json                  the whole match, when recorded
@@ -107,7 +107,8 @@ func export_moments(moments: Array[Dictionary], match_info: Dictionary, options 
 		if want_port:
 			writer_p = MjpegAviWriter.new()
 			writer_p.open(folder.path_join(files.portrait), HighlightTable.EXPORT_PORTRAIT, fps)
-		var total := clip.frame_count()
+		# Video frames by time: an older clip's rate isn't the video's.
+		var total := int(floor(clip.duration() * fps + 0.001)) + 1
 		var written := 0
 		for i in total:
 			if _cancel:
@@ -137,7 +138,9 @@ func export_moments(moments: Array[Dictionary], match_info: Dictionary, options 
 			for key: String in files:
 				DirAccess.remove_absolute(folder.path_join(String(files[key])))
 			continue
-		rows.append(_row(moment, n + 1, files, preset, written))
+		var row := _row(moment, n + 1, files, preset, written)
+		row["complete"] = written >= total
+		rows.append(row)
 
 	if want_land:
 		land.viewport.queue_free()
@@ -219,7 +222,7 @@ static func _row(moment: Dictionary, rank: int, files: Dictionary, camera: Strin
 		"quarter_elapsed_s": elapsed,
 		"match_time_s": moment.match_time_s,
 		"duration_s": snappedf(clip.duration(), 0.01),
-		"event_offset_s": snappedf(float(clip.meta.get("event_frame", 0)) / clip.fps(), 0.01),
+		"event_offset_s": snappedf(clip.time_of(int(clip.meta.get("event_frame", 0))), 0.01),
 		"highlight_score": moment.highlight_score,
 		"human_involved": moment.human,
 		"players": moment.players,
@@ -228,7 +231,8 @@ static func _row(moment: Dictionary, rank: int, files: Dictionary, camera: Strin
 		"facts": moment.facts,
 		"camera": camera,
 		"files": files,
-		# v2
+		# v2 ("fps", the replay's frame rate, added 2026-12-31)
+		"fps": int(clip.fps()),
 		"event_frame": int(clip.meta.get("event_frame", 0)),
 		"frames": written,
 		"replay_frames": clip.frame_count(),
@@ -385,6 +389,9 @@ func export_full_match(folder: String, plan: MatchCameraPlan = null) -> bool:
 		FullMatchCut.protect_moments(rows, float(doc.get("fps", HighlightTable.RECORD_FPS))),
 		FullMatchCut.slow_moments(rows) if HighlightPrefs.slow_motion() else ([] as Array[Dictionary]),
 		not HighlightPrefs.full_match_video())
+	# The stage poses by recorded time, and fills an older recording's stale
+	# frames by it.
+	clip.times = cut.times
 	var ffmpeg := HighlightPaths.ffmpeg()
 	var size := HighlightTable.EXPORT_LANDSCAPE
 	var fps := HighlightTable.EXPORT_FPS
@@ -434,13 +441,13 @@ func export_full_match(folder: String, plan: MatchCameraPlan = null) -> bool:
 				if s != stretch:
 					stage.set_context(plan.context(s))
 					stretch = s
-				stage.apply(source / clip.fps())
+				stage.apply_frame(source)
 				stage.frame_camera(view.camera, plan.preset(s), false, float(written) / fps, 1.0 / fps, snap)
 				_focus_blur(view.camera)
 				await RenderingServer.frame_post_draw
 				_sink_add(sink, view.viewport.get_texture().get_image())
 				written += 1
-				if written % 15 == 0:
+				if written % 30 == 0:
 					progress.emit("Full match: quarter %d, %d of %d frames" % [q, done + written, cut.video_frames],
 						float(done + written) / float(cut.video_frames))
 		await _close_sink(sink)
@@ -591,6 +598,9 @@ func _write_match_video(folder: String, doc: Dictionary, cut: FullMatchCut, part
 	var out := {
 		"format": "aussie-rules-2-match-video", "version": 1,
 		"fps": HighlightTable.EXPORT_FPS,
+		# match.replay's own rate, which `keep`'s from / to count in (added
+		# 2026-12-31; 30 for a match recorded before then).
+		"recording_fps": int(doc.get("fps", HighlightTable.RECORD_FPS)),
 		"size": [HighlightTable.EXPORT_LANDSCAPE.x, HighlightTable.EXPORT_LANDSCAPE.y],
 		"camera": plan.default_preset,
 		"cameras": plan.video_runs(cut),

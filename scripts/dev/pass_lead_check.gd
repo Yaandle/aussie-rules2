@@ -10,6 +10,8 @@ extends Node3D
 ##
 ## Cases:
 ##  - a human handball from a neutral stick (the carrier faces the pass line),
+##  - a charged handball (X held): a tap against a full hold, how far each goes
+##    and which teammate each finds,
 ##  - a human kick in stance on a gamepad (the kick assist),
 ##  - an AI handball (request_handball_to) and an AI kick (a pass pick),
 ##    with AIBrain.pass_lead off and on.
@@ -36,12 +38,21 @@ class ScriptedHuman extends HumanBrain:
 	var charge := -1.0
 	var execute_now := false
 	var handball_now := false
+	var hold := -1.0   ## >= 0: a charged handball, X let go after this many seconds
+	var _held := 0
 
 	func wish_direction(_controller: PlayerController) -> Vector3:
 		return direction
 
 	func gait() -> float:
 		return 0.0
+
+	func charges_handball() -> bool:
+		return hold >= 0.0
+
+	func handball_held() -> bool:
+		_held += 1
+		return float(_held) / 60.0 <= hold
 
 	func wants_kick() -> bool:
 		return stance
@@ -98,6 +109,7 @@ func _ready() -> void:
 
 	_maths()
 	await _human_handball()
+	await _charged_handball()
 	await _human_kick()
 	await _ai_handball()
 	await _ai_kick()
@@ -210,6 +222,52 @@ func _watch(staged: Dictionary) -> Dictionary:
 			break
 	var out := {"closest": closest, "at_hands": at_hands, "gathered": _gatherer == receiver,
 		"released": released}
+	for key: String in ["carrier", "receiver", "ball"]:
+		(staged[key] as Node).queue_free()
+	await get_tree().physics_frame
+	return out
+
+
+## X held: a tap goes short, a full hold goes far, and the assist finds the
+## teammate at the distance the power asks for.
+func _charged_handball() -> void:
+	PassLead.handball_blend = Tuning.PASS_ASSIST_HANDBALL_BLEND
+	PassLead.lead_enabled = true
+	var carry := {}
+	for hold: float in [0.05, 0.33, 1.0]:
+		var brain := ScriptedHuman.new()
+		brain.hold = hold
+		var staged := await _stage(brain, Vector3(30.0, 0.0, 30.0), Vector3.ZERO)
+		brain.handball_now = true
+		carry[hold] = await _carry(staged)
+		print("  charged handball, held %.2f s: first bounce %.1f m" % [hold, carry[hold]])
+	_report("a tap handball is short", float(carry[0.05]) > 3.0 and float(carry[0.05]) < 9.0,
+		"%.1f m" % carry[0.05])
+	_report("a full hold is a far handball", float(carry[1.0]) > 15.0 and float(carry[1.0]) < 26.0,
+		"%.1f m" % carry[1.0])
+	_report("a half hold is between them",
+		float(carry[0.33]) > float(carry[0.05]) + 2.0 and float(carry[0.33]) < float(carry[1.0]) - 2.0,
+		"%.1f m" % carry[0.33])
+	for row: Array in [["tap finds the man at 6 m", 0.05, 6.0], ["full hold finds the man at 18 m", 1.0, 18.0]]:
+		var brain := ScriptedHuman.new()
+		brain.hold = row[1]
+		var staged := await _stage(brain, Vector3(0.0, 0.0, -float(row[2])), Vector3.ZERO)
+		brain.handball_now = true
+		var r := await _watch(staged)
+		_report(row[0], r.gathered or r.closest < 1.2, "closest %.2f m, gathered %s" % [r.closest, r.gathered])
+
+
+## Flat distance from the spot of the press to the ball's first bounce.
+func _carry(staged: Dictionary) -> float:
+	var carrier: PlayerController = staged.carrier
+	var ball: Ball = staged.ball
+	var from := carrier.global_position
+	var out := 0.0
+	for f in WATCH_FRAMES:
+		await get_tree().physics_frame
+		if not carrier.is_carrying() and ball.global_position.y < 0.25:
+			out = Vector2(ball.global_position.x - from.x, ball.global_position.z - from.z).length()
+			break
 	for key: String in ["carrier", "receiver", "ball"]:
 		(staged[key] as Node).queue_free()
 	await get_tree().physics_frame

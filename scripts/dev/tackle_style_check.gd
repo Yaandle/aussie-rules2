@@ -9,7 +9,8 @@ extends Node3D
 ## hold-or-break and miss paths run. It prints, per press:
 ##
 ##   outcome   what the tackle model and the bodies did: wrap / fall / stand /
-##             hold / sling (held), broken, whiff, bump clean / bump glancing,
+##             hold / sling (held), down / held_up / broken (a contest on a
+##             TACKLE_CONTEST_MODELS model, read when it ends), whiff, bump clean / bump glancing,
 ##             a hip-and-shoulder's carrier/bumper (floored, rattled or moved /
 ##             ran, stumbled or fell; Tuning.B_BUTTON_BUMP), or - (nothing came
 ##             of the press)
@@ -279,6 +280,8 @@ func _run(spec: Array, button: String, meet: Vector3) -> void:
 	elif not lt.is_empty():
 		if lt.get("missed", false):
 			outcome = "whiff"
+		elif lt.get("contest", false) and not lt.get("resolved", false):
+			outcome = "wrapped"
 		elif not lt.get("held", false):
 			outcome = "broken"
 		else:

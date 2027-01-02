@@ -322,7 +322,7 @@ def clubhouse(name, P, w=34.0, d=14.0):
     b.box((0, -0.12, 1.15), (3.0, 0.06, 2.3), P["WHITE"])
     b.box((0, -0.16, 1.15), (2.7, 0.05, 2.1), P["WINDOW"])
     # The yellow feature panel and the service end at the west end, full height.
-    b.box((-w * 0.5 + 2.9, -0.7, (g_h + 0.2 + u_h) * 0.5), (5.8, 1.2, g_h + 0.2 + u_h), P["YELLOW"])
+    b.box((-w * 0.5 + 2.88, -0.7, (g_h + 0.2 + u_h) * 0.5), (5.8, 1.2, g_h + 0.2 + u_h), P["YELLOW"])
     b.box((-w * 0.5 + 2.9, -1.32, 1.1), (1.4, 0.05, 2.2), P["CLAD_DARK"])
     # Upper floor, overhanging.
     b.box((0, (d - over) * 0.5, g_h + 0.2 + u_h * 0.5), (w, d + over, u_h), P["CLAD"])
@@ -338,7 +338,8 @@ def clubhouse(name, P, w=34.0, d=14.0):
     b.box(((gx0 + gx1) * 0.5, yf - 0.05, wz - 1.2), (gx1 - gx0 + 1.0, 0.1, 0.5), P["YELLOW"])
     # Roof: slab, deep fascia, plant.
     b.box((0, (d - over) * 0.5, top + 0.15), (w + 1.2, d + over + 1.2, 0.3), P["CLAD_DARK"])
-    b.box((0, yf - 0.5, top + 0.1), (w + 1.2, 0.2, 0.7), P["YELLOW"])
+    # Proud of the slab by 3 cm: flush faces z-fought (the yellow trim flickered up close).
+    b.box((0, yf - 0.53, top + 0.1), (w + 1.26, 0.2, 0.7), P["YELLOW"])
     for x in (4.0, 8.0):
         b.box((x, d * 0.5, top + 0.95), (2.6, 2.0, 1.3), P["GALV_DARK"])
     # Columns under the overhang.

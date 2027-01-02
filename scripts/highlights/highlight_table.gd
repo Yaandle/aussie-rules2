@@ -18,8 +18,18 @@ extends RefCounted
 ## toggle, its default camera and the export format live in HighlightPrefs.
 
 ## Recording rate for the replay buffer, frames per second. Exports render
-## at this rate too (EXPORT_FPS), so a clip's frames map one to one.
-const RECORD_FPS := 30
+## at this rate too (EXPORT_FPS), so a clip's frames map one to one. 30 until
+## 2026-12-31 (the user: highlights looked choppy).
+const RECORD_FPS := 60
+## Playing an older recording back: a body whose saved data doesn't change for
+## up to this long is stale (its animation LOD skipped it), and is filled in
+## from the keys either side (ReplayClip.keys_around). Longer than this it is
+## standing still. In the 31 Dec match stale stretches over running ground ran
+## to about 2.4 s (the recorder could miss every frame a far body's LOD drew).
+const STALE_FILL_MAX_S := 2.5
+## ...unless it would have had to cover more than HighlightRecorder.TELEPORT
+## faster than this (m/s): then it was put there.
+const STALE_FILL_TOP_SPEED := 12.0
 ## Seconds of history the rolling buffer holds. Must cover the longest
 ## lead-in (GOAL_MAX_LEAD) plus a margin.
 const BUFFER_SECONDS := 20.0

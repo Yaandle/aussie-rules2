@@ -305,6 +305,24 @@ const KICK_BACKSPIN := 26.0            # rad/s end-over-end, the drop punt signa
 const HANDBALL_SPEED := 15.0           # m/s (P1: HANDBALL_RANGE = 34 units)
 const HANDBALL_ANGLE := 9.0            # deg elevation — flat and fast
 const HANDBALL_SPIN := 4.0             # rad/s
+# Power from how long X is held (playtest 2027-01-02: "a full longer press is a
+# far handball, a quick tap is for shorter handball"). The ball leaves on the
+# release, or by itself at HANDBALL_FULL_TIME. HANDBALL_SPEED / ANGLE above
+# stay what every brain that doesn't charge throws (the AI). Unplaytested feel
+# guesses; false = the old single handball on the press.
+const HANDBALL_CHARGE_ENABLED := true
+const HANDBALL_TAP_TIME := 0.12        # s: let go inside this is the shortest handball
+const HANDBALL_FULL_TIME := 0.55       # s held for the longest one
+const HANDBALL_SPEED_SHORT := 10.5     # m/s, about 6 m
+const HANDBALL_SPEED_LONG := 19.5      # m/s, about 20 m
+const HANDBALL_ANGLE_SHORT := 8.0      # deg
+const HANDBALL_ANGLE_LONG := 13.0
+# Who the assist picks while charging: the teammate in the cone nearest this
+# distance for the power held, and nobody if the best is further from it than
+# HANDBALL_ASSIST_SLACK (a long hold is not dragged onto a man at your elbow).
+const HANDBALL_RANGE_SHORT := 5.0      # m
+const HANDBALL_RANGE_LONG := 19.0
+const HANDBALL_ASSIST_SLACK := 7.0
 
 # Rulebook §8: the manual bounce should come back up higher than it did.
 # Cranking this 8 -> 17 across playtests never fixed the ball coming up
@@ -598,6 +616,25 @@ const CAM_ZOOM_MIN := 0.5
 const CAM_ZOOM_MAX := 3.0
 const CAM_ZOOM_DEFAULT := 1.0
 
+## Settings.camera_angle's own range (2026-12-28, "an angle option, a higher or
+## lower angle %"): how high the lens looks down from, as a multiple of each
+## mode's own baseline. 1.0 is exactly the old camera. CHASE scales the pitch
+## (CAM_PITCH_DEFAULT x angle: 40% is a near-level look from behind, 250% is
+## a steep look down over the player's shoulder), FULL_SIDE scales the mount
+## height (CAM_FULL_SIDE_HEIGHT x angle: 12 m to 50 m) and, above 100%, the pitch
+## it may tip down to. The steps and names are CameraAngle's. Unplaytested feel guess.
+const CAM_ANGLE_MIN := 0.4
+const CAM_ANGLE_MAX := 2.5
+const CAM_ANGLE_DEFAULT := 1.0
+## FULL_SIDE only: the lowest angle it uses (so the lowest mount, 12 m). Below
+## this the lens is inside the trees and the camera platform on every ground
+## (checked on all four with camera_angle_shots.tscn), so 40% in FULL_SIDE looks
+## the same as 60%. 3RD PERSON uses the whole range.
+const CAM_FULL_SIDE_ANGLE_MIN := 0.6
+## FULL_SIDE only: each 100% above the default lets the lens tip this many
+## more degrees down before CAM_FULL_SIDE_PITCH_MAX_DOWN's backstop catches it.
+const CAM_FULL_SIDE_ANGLE_PITCH_GAIN := 18.0
+
 const CAM_FOCUS_HEIGHT := 1.6          # m up the player's body that the rig frames
 const CAM_PITCH_DEFAULT := -18.0       # deg
 const CAM_PITCH_MIN := -55.0
@@ -739,14 +776,29 @@ const CAM_AUTO_PITCH_RATE := 1.2           # 1/s back to CAM_PITCH_DEFAULT
 const CAM_AUTO_BALL_MIN_DIST := 8.0        # m; a ball coming down nearer isn't looked toward
 const CAM_AUTO_BALL_MAX_ANGLE := 100.0     # deg; nor one coming down behind the view
 const CAM_AUTO_BALL_WEIGHT := 0.7          # share of the look a ball in the air takes
+## 2026-12-28 playtest, "the third-person camera is choppier than the side camera":
+## the rig's focus spring ran every rendered frame while the players only move on
+## the 60 Hz physics tick, so on a faster display the player shivered about the
+## screen (camera_judder_probe at 144 Hz: 4.8 px rms from behind him, 0.07 from the
+## side mount, with 58% of frames having no tick at all). The spring now runs only on
+## frames that had a physics tick, with the time those ticks covered, so the camera
+## and the player step together; the view's yaw, pitch, arm and FOV stay per frame.
+## False restores the per-frame spring.
+const CAM_FOCUS_ON_TICK := true
 const CAM_STEER_RELOCK_ANGLE := 35.0       # deg the move stick turns before it re-reads the camera
-## After the automatic swing ends with the move stick steady, the stick's frame
-## closes on the camera at this rate (deg/s) instead of snapping; a gap over
-## CAM_STEER_HOLD_ANGLE is held. Under the player's own turn
-## cap on purpose: the curve is the camera's doing, so it must be gentler than a
-## deliberate turn. Unplaytested feel guesses.
-const CAM_STEER_CATCHUP_RATE := 70.0
-const CAM_STEER_HOLD_ANGLE := 120.0   # deg; a bigger gap is held (he keeps his line), not eased or snapped
+## While the move stick is steady the stick's frame follows the camera, never
+## snapping: it closes the gap at CAM_STEER_FOLLOW_GAIN per second of the gap,
+## between CAM_STEER_MIN_RATE (so the last few degrees still arrive) and
+## CAM_STEER_CATCHUP_RATE (deg/s). Under the player's own turn cap on purpose:
+## the curve is the camera's doing, so it must be gentler than a deliberate turn.
+## 2026-12-28 playtest, "after the camera turns, your player keeps heading the old
+## way ... the movement with left stick doesn't slowly update when the camera
+## does": it used to hold the old frame outright while the automatic swing turned
+## the view and for any gap over 120 degrees, so a run stayed on its old line for
+## as long as the stick was held. Unplaytested feel guesses.
+const CAM_STEER_CATCHUP_RATE := 55.0
+const CAM_STEER_MIN_RATE := 12.0
+const CAM_STEER_FOLLOW_GAIN := 1.6
 
 ## The target-seeking automatic view (2026-12-17 playtest: "in 3rd person I'm
 ## always turning the camera with the right stick"; BroadcastCamera's
@@ -1038,7 +1090,7 @@ const TACKLE_LUNGE_SURE_RANGE := 1.4         # m (= TACKLE_RADIUS), unplaytested
 # (was 0.02, 52 and down). Unplaytested feel guesses; false = the old
 # cooldown only.
 const LUNGE_COMMIT := true
-const LUNGE_COMMIT_MODELS: Array[String] = ["9thbuild"]
+const LUNGE_COMMIT_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const TACKLE_LUNGE_WHIFF_CARRY := 0.6
 const TACKLE_LUNGE_WHIFF_STUN := 1.0         # s
 const TACKLE_LUNGE_BROKEN_STUN := 0.7        # s
@@ -1138,7 +1190,7 @@ const CONTEST_BUMP_COOLDOWN := 0.8           # s, unplaytested feel guess
 # control, B 0.47 (the Slide was 1.3). Every B arm spin <= 44 rad/s.
 # Unplaytested feel guesses; B_BUTTON_BUMP false = B is the Slide again.
 const B_BUTTON_BUMP := true
-const B_BUTTON_BUMP_MODELS: Array[String] = ["9thbuild"]
+const B_BUTTON_BUMP_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const SHOULDER_BUMP_RANGE := 3.5         # m
 const SHOULDER_BUMP_MIN_DOT := -0.2
 const SHOULDER_BUMP_ACCEL := 14.0        # m/s^2
@@ -1563,7 +1615,7 @@ const BODY_CONTACT_HANDS_DOT := 0.6
 # brace every shove went in full and packs came apart: 35 tackles (0.24).
 # Unplaytested feel guesses; false = the old dead stop.
 const CONTACT_MOMENTUM := true
-const CONTACT_MOMENTUM_MODELS: Array[String] = ["9thbuild"]
+const CONTACT_MOMENTUM_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const CONTACT_MOMENTUM_MIN_CLOSING := 1.0  # m/s
 const CONTACT_MOMENTUM_BRACE := 1.0        # m/s
 ## How far to look for the player a square-on wall stop met (centre to
@@ -2025,6 +2077,142 @@ const FEND_SHOVE_SPEED := 3.0         # m/s back, at even mass
 const FEND_SHOVE_MASS_RATIO := Vector2(0.7, 1.35)
 const FEND_SHOVE_STUN := 0.4          # s
 
+# Fend, second pass (playtest 2026-12-28: "use the left hand if the player is on
+# the left, make it actually push off the player more and we see the defence get
+# pushed back"). Three switches, each back to the 2026-11-16 behaviour when off:
+#  FEND_SIDE_HAND   the hand on the opponent's side goes out (the left arm to a
+#                   man on the left, the right to one on the right) and the ball
+#                   sits in the other. Held for the whole fend, so it can't swap
+#                   hands as the defender swings across.
+#  FEND_STRIKE      the arm no longer just blends in: the palm starts cocked
+#                   FEND_COCK_BACK m from the shoulder and drives out to the
+#                   chest in FEND_STRIKE_TIME, the trunk twisting FEND_TWIST_DEG
+#                   to put that shoulder forward and tipping FEND_LEAN_DEG into
+#                   the man (ease out with the arm), and the shove lands when
+#                   the palm gets there (FEND_SHOVE_AT into the fend) rather
+#                   than on the first frame. Models in FEND_STRIKE_MODELS only
+#                   (8thbuild, 9thbuild: the body work is gated, 2026-12-15).
+#  FEND_SHOVE_STRONG the shove itself: FEND_SHOVE_SPEED_STRONG (not _SPEED) and
+#                   a softer decay (FEND_SHOVE_BRAKE m/s^2 for FEND_SHOVE_PUSH_TIME
+#                   instead of BRAKING 14), so the defender is driven back
+#                   ~1.2 m, not 0.3 m, and off balance FEND_SHOVE_STUN_STRONG.
+#                   Physical and deterministic, still never a roll.
+# All unplaytested feel guesses.
+const FEND_SIDE_HAND := true
+const FEND_STRIKE := true
+const FEND_STRIKE_MODELS: Array[String] = ["8thbuild", "9thbuild", "10thbuild"]
+const FEND_SIDE_LOOK := 4.0           # m: who the hand is chosen by, before the arm's own range reaches him
+const FEND_STRIKE_TIME := 0.12        # s, cocked to locked out
+const FEND_COCK_BACK := 0.42          # m: where the palm starts from the shoulder
+const FEND_TWIST_DEG := 18.0
+const FEND_LEAN_DEG := 9.0
+const FEND_SHOVE_AT := 0.09           # s into the fend the palm lands (FEND_STRIKE)
+const FEND_SHOVE_STRONG := true
+const FEND_SHOVE_SPEED_STRONG := 4.4  # m/s back, at even mass
+const FEND_SHOVE_STUN_STRONG := 0.5   # s
+const FEND_SHOVE_BRAKE := 8.0         # m/s^2: the shove's own decay (BRAKING is 14)
+const FEND_SHOVE_PUSH_TIME := 0.6     # s the softer decay lasts after a shove
+
+# Fend, third pass (2026-12-29, after watching real ones: "the hand goes onto the chest of
+# the man coming at you, it stops him, and sends him back slowly"). The second pass's shove
+# was a pop: the arm drew back, the man was thrown away at 4.4 m/s and the palm was left
+# in the air. FEND_LOCK makes it a hold instead, in three beats:
+#  1. the palm LANDS when the hand is really on his chest (the arm's own reach, FEND_PALM_TOUCH
+#     from the chest surface), not when two body centres happen to be 1.25 m apart, so a
+#     man who is still running in is met by an arm that is out and waiting;
+#  2. he is ARRESTED: the speed he came in at is taken out over FEND_ARREST_TIME (a stop, not a
+#     rebound), his trunk lurching on into the palm and rocking back (take_knock);
+#  3. he is walked BACK, slowly: up to FEND_PUSH_BACK m/s (at even mass) over the rest of
+#     FEND_LOCK_TIME, easing in and out, facing the carrier the whole way, the palm following
+#     his chest. The carrier is held to his back speed plus FEND_CARRIER_CREEP (between
+#     FEND_CARRIER_SPEED_MIN and FEND_CARRIER_SPEED: a straight arm against a running man
+#     costs pace) and the hold lets go when the arm has folded (FEND_LOCK_MIN_GAP) or the
+#     time is up. He is still off balance FEND_AFTER_STUN after.
+# Models in FEND_STRIKE_MODELS only; the others keep the shove above. Physical and
+# deterministic, never a roll. All unplaytested feel guesses.
+const FEND_LOCK := true
+const FEND_LOCK_TIME := 0.95          # s the palm stays on his chest once it lands
+const FEND_PALM_TOUCH := 0.30         # m from the palm to his chest surface: it has landed
+# The wrist is held this far off the chest (on top of CONTACT_HANDS_SURFACE, the chest bone to the
+# shirt) so the hand lies ON the chest and the fingers do not go through it (playtest 2026-12-30,
+# "in the 2nd angle I literally see the hand go inside his chest"): the IK aims the wrist, and the
+# hand is about a hand's length beyond it. Strike models only. Unplaytested feel guess.
+const FEND_PALM_STANDOFF := 0.10
+# Where on him the palm goes: FEND_PALM_DROP below the chest bone (the middle of the chest, not the collarbone)
+# and on the side of him that faces the carrier's body (not toward the carrier's shoulder: a man on one side
+# of the run was being touched on his flank, behind his own arm). Strike models only; unplaytested.
+const FEND_PALM_DROP := 0.12
+const FEND_ARREST_TIME := 0.07        # s to take his closing speed out
+const FEND_PUSH_BACK := 2.4           # m/s, peak, at even mass
+const FEND_CARRIER_SPEED := 2.4       # m/s, the most the carrier's run is held to while the palm is on
+const FEND_CARRIER_SPEED_MIN := 1.4   # m/s, the least: he is held to the man's back speed plus
+const FEND_CARRIER_CREEP := 0.0       # m/s on top of it: he leans on the arm, no more, so he is not walked into the man
+const FEND_CARRIER_BRAKE := 30.0      # m/s^2 he comes down to it at
+const FEND_LOCK_MIN_GAP := 0.66       # m centre to centre: closer and the arm has folded, let go
+const FEND_AFTER_STUN := 0.3          # s he is still off balance after the hold
+const FEND_KNOCK_SPEED := 2.4         # m/s: the trunk's knock at the landing, at even mass
+const FEND_LOCK_LURCH := 0.35         # share of his running pace the trunk carries on at when the legs stop
+# The hold ends with the arm still out and him going back (playtest 2026-12-29, "show the tackler
+# pushed back further, the hand no longer on his chest"): when the time is up the palm lets go and
+# a last shove of FEND_RELEASE_PUSH m/s carries him off it (braked at FEND_RELEASE_BRAKE, about a metre,
+# facing the carrier while it lasts), while the carrier is held to FEND_RELEASE_CARRIER m/s for
+# FEND_RELEASE_TIME so the gap really opens and the arm is clear of his chest, then runs on. Unplaytested
+# feel guesses.
+const FEND_RELEASE_PUSH := 2.6          # m/s
+const FEND_RELEASE_BRAKE := 3.5         # m/s^2: 2.6 m/s stops in about a metre
+const FEND_RELEASE_TIME := 0.7          # s the carrier is held back after the palm lets go
+const FEND_RELEASE_CARRIER := 0.9       # m/s
+
+# Fend, fourth pass (2026-12-30, the playtest note on the Day 23 long video: "the open palm must land
+# on the chest, not the fingertips or the edge of the hand", "fix the hand clipping between players",
+# "the tackler should stumble and fight to regain balance, not just backpedal, with natural forward arm
+# movement as his momentum is interrupted"). fend_contact_probe measured the third pass: the palm's normal
+# was 100 degrees off his chest (the hand edge-on, the fingers 16 cm into the shirt, because the IK
+# only aimed the wrist), his own run-swing arms sat in front of his chest where the palm lands (the
+# 3:22 overlap), and his trunk never rocked back more than 7 degrees: he stopped and walked off
+# upright. Real ones (the 2026 Grand Final highlights, docs/REAL_AFL_CONTACT_2026.md): a shove
+# lands, the receiver's trunk rocks back 15-20 degrees, one or two short steps, the arms come out once,
+# balance back in 0.3-0.5 s. Models in FEND_STRIKE_MODELS only. All unplaytested feel guesses.
+#  FEND_PALM_FLAT        the carrier's hand is turned so the palm's normal faces his chest (fingers straight
+#                        up, like a stop sign) and the wrist is put where that palm lies on the shirt
+#                        FEND_PALM_AIR off it: the whole palm on him, not the fingers or the edge. The
+#                        hand's own thickness is FEND_PALM_THICK (the palm's surface from its centre line).
+#  FEND_STUMBLE          he is walked back in short stepping surges (FEND_STUMBLE_STEPS: [start s, length s,
+#                        share of the push]) with the legs nearly planted between them (FEND_STUMBLE_FLOOR),
+#                        not one smooth back-pedal, about the same distance in all.
+#  FEND_HELD_ROCK_*      his trunk rocks back FEND_HELD_ROCK_DEG (at the full closing speed) as he is stopped:
+#                        up in about FEND_HELD_ROCK_RISE s, gone in about FEND_HELD_ROCK_FALL s more. Animated
+#                        on the spine (the physics trunk's knock only ever moved it 2-4 degrees: the legs
+#                        hold the hips), so it works whether the trunk is on physics or not.
+#  FEND_HELD_ARMS        his arms swing once as he is stopped: the upper arms turned on top of the clip (so
+#                        the elbows keep its bend) FEND_HELD_ARMS_FLEX_DEG forward and FEND_HELD_ARMS_ABDUCT_DEG
+#                        out to the side, scaled by how fast he was running in (full at
+#                        FEND_HELD_ARMS_FULL_SPEED m/s), the forward part shrinking to a tenth as the two
+#                        chests close (full when the carrier's chest is FEND_HELD_ARMS_ROOM_FROM +
+#                        FEND_HELD_ARMS_ROOM_SPAN m ahead of him, a tenth at FEND_HELD_ARMS_ROOM_FROM: the
+#                        carrier's arm is between them). Up in FEND_HELD_ARMS_RISE s, held to
+#                        FEND_HELD_ARMS_HOLD, back down by FEND_HELD_ARMS_END: one swing, no flailing. (An IK
+#                        aimed at points beside the carrier was tried first; it bent the elbows into a
+#                        chicken wing and a clutched chest.)
+const FEND_PALM_FLAT := true
+const FEND_PALM_AIR := 0.02             # m, the palm's surface off his shirt (the chest's pecs stand 1.2 cm proud of the ring)
+const FEND_PALM_THICK := 0.036          # m, the palm's surface from the hand's centre line (ArmGuard's palm sphere)
+const FEND_STUMBLE := true
+const FEND_STUMBLE_STEPS: Array = [[0.06, 0.32, 1.0], [0.40, 0.28, 0.62], [0.70, 0.24, 0.30]]
+const FEND_STUMBLE_FLOOR := 0.22        # share of the push the legs still shuffle at between the surges
+const FEND_HELD_ROCK_DEG := 14.0
+const FEND_HELD_ROCK_RISE := 0.06       # s
+const FEND_HELD_ROCK_FALL := 0.20       # s
+const FEND_HELD_ARMS := true
+const FEND_HELD_ARMS_FLEX_DEG := 30.0
+const FEND_HELD_ARMS_ABDUCT_DEG := 35.0
+const FEND_HELD_ARMS_ROOM_FROM := 0.60  # m
+const FEND_HELD_ARMS_ROOM_SPAN := 0.45  # m
+const FEND_HELD_ARMS_FULL_SPEED := 4.0
+const FEND_HELD_ARMS_RISE := 0.10
+const FEND_HELD_ARMS_HOLD := 0.35
+const FEND_HELD_ARMS_END := 0.70
+
 # Juke and spin (2026-12-09; MECHANICS_AUDIT B3, "Madden's juke"). A carrier
 # flicks the RIGHT stick: sideways to the heading = a juke (a hard cut off
 # the run), back toward where they came from = a spin. Forward does nothing.
@@ -2077,6 +2265,57 @@ const SPIN_ROLL_TO := 0.40
 const SPIN_B_CUT := 0.55
 const SPIN_AWAY_RANGE := 6.0           # m
 const SPIN_YAW_FOLLOW := 30.0          # 1/s: how tightly the rig's yaw follows the spin (PlayerAnimation)
+
+# The juke as a step (playtest 2026-12-28: "make the side step more of a juke/
+# step instead of just a change of direction; one leg should go out further to
+# one side and then step hard; use Madden's juke"). Pure animation on top of the
+# cut above, whose path, pace and slip windows are untouched: the foot on the
+# cut side reaches JUKE_STEP_OUT m out past the line of the run and plants
+# (a lift and a drop, JUKE_STEP_LAND of the way into the cut), holds that spot
+# while the body is driven over it (hips down JUKE_STEP_DROP m and shifted
+# JUKE_STEP_SHIFT m toward it, the trunk banked JUKE_STEP_BANK_DEG and tipped
+# JUKE_STEP_LEAN_DEG into the cut), then lets go, by JUKE_STEP_PUSH of the cut at
+# the latest or as the hips go JUKE_STEP_LET_GO m past it (a fast cut clears the
+# foot sooner), and the leg comes back to the clip over JUKE_STEP_TAIL s (the push-off). Models in
+# JUKE_STEP_MODELS only. All unplaytested feel guesses.
+const JUKE_STEP := true
+# The juke as a real SIDE STEP (playtest 2026-12-29: "it just turns direction; it
+# should step out with one leg far to the opposite side, then push off it,
+# staying straight"). With JUKE_SIDESTEP the cut stops being a turn: the body
+# keeps facing the way it runs, the foot on the side OPPOSITE the cut reaches
+# JUKE_SIDESTEP_OUT out and plants (done by JUKE_STEP_PLANT of EVADE_DURATION),
+# and the push off it carries the body JUKE_STEP_LATERAL m across to the cut
+# side while the run carries on straight ahead at EVADE_SPEED_KEEP, so the line
+# is the run's own, one step over. The animation (JUKE_STEP, the models in
+# JUKE_STEP_MODELS) is the same step: wide opposite foot, hips over it, a trunk
+# that stays square, then the foot drives and lets go as the hips clear it
+# (JUKE_SIDESTEP_LET_GO m from the plant, measured along the cut). The tackler's
+# slip window moves to where the body really is across (JUKE_STEP_SLIP_FROM/TO).
+# false = the 60-degree turn of 2026-12-09 and its same-side step. All
+# unplaytested feel guesses.
+const JUKE_SIDESTEP := true
+const JUKE_STEP_PLANT := 0.37          # share of EVADE_DURATION the foot is down by; the push starts
+const JUKE_STEP_LATERAL := 1.2         # m the push carries the body across
+const JUKE_STEP_SLIP_FROM := 0.08      # s into the step: the foot is out and the body is about to go across
+const JUKE_STEP_SLIP_TO := 0.26
+const JUKE_SIDESTEP_OUT := 0.75        # m the stepping foot reaches out opposite the cut
+const JUKE_SIDESTEP_DROP := 0.12       # m the hips sink over it
+const JUKE_SIDESTEP_SHIFT := 0.18      # m the hips move toward the planted foot
+const JUKE_SIDESTEP_BANK_DEG := 5.0    # the trunk dips toward the plant (never into the cut)
+const JUKE_SIDESTEP_LEAN_DEG := 6.0
+const JUKE_SIDESTEP_LET_GO := Vector2(0.90, 1.30)  # m the hips have gone from the plant: the foot starts / finishes letting go
+const JUKE_STEP_MODELS: Array[String] = ["8thbuild", "9thbuild", "10thbuild"]
+const JUKE_STEP_OUT := 0.55            # m out from the hips, across the run
+const JUKE_STEP_AHEAD := 0.10          # m of the plant ahead of the hips
+const JUKE_STEP_LIFT := 0.14           # m the foot rises on its way out
+const JUKE_STEP_LAND := 0.33           # share of EVADE_DURATION the foot lands by
+const JUKE_STEP_PUSH := 0.70           # share it lets go at, at the latest
+const JUKE_STEP_LET_GO := Vector2(0.10, 0.55)  # m the hips have gone past the plant: foot starts / finishes letting go
+const JUKE_STEP_TAIL := 0.12           # s the pose takes to settle after
+const JUKE_STEP_DROP := 0.09           # m the hips sink
+const JUKE_STEP_SHIFT := 0.14          # m the hips move toward the planted foot
+const JUKE_STEP_BANK_DEG := 9.0
+const JUKE_STEP_LEAN_DEG := 7.0
 
 # Fist the ball away (6Y: "RB in a mark contest you might not win is a
 # fist-away, like the ruck tap"). The ruck tap's own leap (HIT_OUT, with its
@@ -2215,6 +2454,22 @@ const SET_SHOT_CLOCK := 20.0   # s
 # Comfortably longer than any kick's flight.
 const AFTER_SIREN_MAX_FLIGHT := 6.0   # s
 
+# A mark taken before the siren is kicked after it, however long the kick takes
+# to line up (2026-12-28 playtest: "I took a mark before the siren, then it went.
+# I went into the goal kick feature, but it didn't let me take the shot"). The
+# siren kick used to need the mark's 5 s of tackle protection (MARK_HOLD_DURATION)
+# to be running, and a shot lined up with the walk-back, the Y sweep and the aim
+# outlasts it. Now the entitlement is the mark itself, for SET_SHOT_CLOCK, as long
+# as he is still on it (within AFTER_SIREN_MARK_MAX_OFF of where he caught it:
+# the walk-back, its run-on, the set shot's extra step back and its run-up, plus
+# a couple of metres). Pressing Y starts the set-shot clock afresh
+# (GOAL_KICK_STARTS_SET_SHOT_CLOCK), as goal_set_shot always did. false for both
+# = the old protection-only rule. Unplaytested feel guesses.
+const AFTER_SIREN_MARK_ENTITLEMENT := true
+const AFTER_SIREN_MARK_MAX_OFF := MARK_RETREAT_DISTANCE + MARK_RETREAT_MAX_EXTRA \
+	+ SET_SHOT_RETREAT_EXTRA + SET_SHOT_RUN_UP_DISTANCE + 2.0   # m
+const GOAL_KICK_STARTS_SET_SHOT_CLOCK := true
+
 # A legal mark inside this range may be turned into a set-shot presentation.
 # 60m is the requested maximum and is within the measured full-charge range
 # of the physical kick model above; it is a presentation gate, never a
@@ -2237,6 +2492,238 @@ const GOAL_KICK_CAMERA_SWEEP_DURATION := 0.55  # s, wide/match view -> behind-ki
 const MARK_STAND_GOAL_SIDE_OFFSET := 0.0   # m goal-side of the mark; 0 = on it
 const MARK_STAND_JOG_SPEED := JOG_SPEED    # m/s onto the mark — a jog, not a drag
 const MARK_STAND_ARRIVE_RADIUS := 0.3      # m — close enough, snap and hold
+# Playtest 2027-01-02: "they get slid over ... get up then walk over". Nobody
+# goes to the mark until they are on their own feet (PlayerController.
+# is_on_own_feet), and inside MARK_STAND_WALK_WITHIN of it they walk.
+const MARK_STAND_WALK_SPEED := 2.4         # m/s, a brisk walk
+const MARK_STAND_WALK_WITHIN := 6.0        # m; further than this they jog first
+# The same for the free kick's taker (FullGame): the stoppage waits until they
+# are up, up to RESTART_WAIT_MAX past its usual length, and within
+# RESTART_WALK_MAX of the spot they walk onto it. Further (a 50 m penalty)
+# they are placed on it once up.
+const MARK_STAND_UP_GRACE := 2.5           # s the man on the mark still has once up
+const RESTART_WALK_MAX := 9.0              # m
+const RESTART_WAIT_MAX := 5.0              # s
+
+# ── Marking jostle (Jostle; playtest 2027-01-02) ─────────────────────
+# LT held by an opponent in a marking contest: the body goes to them and the two
+# fight for position, shoulder to shoulder, hands in their back, or backing in.
+# All unplaytested feel guesses.
+const JOSTLE_ENABLED := true
+const JOSTLE_BALL_RADIUS := 14.0           # m: a kick coming down this close is a contest
+const JOSTLE_CONTEST_HEIGHT := 2.0         # m, the height the drop point is read at
+const JOSTLE_KICK_MIN_RANGE := MARK_STAND_MIN_DISTANCE   # a kick lined up further off than this
+const JOSTLE_ENGAGE_RANGE := 3.2           # m to an opponent to lock on
+const JOSTLE_BREAK_RANGE := 4.0            # m, and they are clear
+const JOSTLE_BODY_GAP := 0.66              # m front or behind (capsules touch at 0.70)
+const JOSTLE_SHOULDER_GAP := 0.68          # m side by side
+const JOSTLE_FRONT_DOT := 0.55             # how squarely in line counts as front or behind
+const JOSTLE_SPOT_HYSTERESIS := 0.15
+const JOSTLE_PULL_GAIN := 5.0              # 1/s toward the spot
+const JOSTLE_PULL_SPEED := 3.5             # m/s, at most
+const JOSTLE_MOVE_SPEED := 2.2             # m/s the stick adds
+const JOSTLE_CONTACT := 0.95               # m: inside this the push is on
+const JOSTLE_PUSH_SPEED := 2.0             # m/s the pair moves at a total mismatch
+const JOSTLE_STICK_DRIVE := 0.7            # share added by pushing the stick into them
+const JOSTLE_GIVE := 0.5                   # and lost by pulling off
+const JOSTLE_FRONT_LEVERAGE := 1.2         # backed in, low and wide
+const JOSTLE_BEHIND_LEVERAGE := 1.0        # reaching with the hands
+const JOSTLE_PARTNER_SPEED := 0.65         # the other body's run while wrestled
+const JOSTLE_HOLD := 0.2                   # s the press outlives the last frame of it
+const JOSTLE_TURN_RATE := 540.0            # deg/s to face the ball
+const JOSTLE_LEAN_DEG := 10.0              # trunk into them
+const JOSTLE_ESCAPE_STICK := 0.85          # sprinting away this hard lets go
+const JOSTLE_DEADZONE := 0.1               # an edge smaller than this moves nobody: both hold
+const JOSTLE_CROUCH_DEG := 20.0
+const JOSTLE_BLEND_RATE := 9.0             # 1/s, the pose easing in and out
+const JOSTLE_POSE_REACH := 1.3             # m apart inside which the arms and crouch are on
+
+
+# ── The tackle contest (TackleContest; playtest 2027-01-02) ──────────────
+# "every tackle is different ... when using x tackle I should try hugging the
+# player ... players should try and maintain balance being tackled so some
+# tackles don't always go to ground ... some tackles could be broken free".
+# A connected tackle is a short fight, not a verdict on the tick of contact:
+# the arms go on (the grip), the feet try to stay under the trunk (the
+# balance), and it ends taken down, held up, broken free or with the ball got
+# away. Nothing is rolled. Every number here is an unplaytested feel guess.
+# Off TACKLE_CONTEST_MODELS, or with TACKLE_CONTEST_ENABLED false, the old
+# one-tick hold-or-break above runs unchanged.
+static var TACKLE_CONTEST_ENABLED := true   # a static var so a check can read the "before"
+const TACKLE_CONTEST_MODELS: Array[String] = ["9thbuild", "10thbuild"]
+
+# ── The three choices that go past the playtest note, each on its own switch ──
+
+## A low grip (thighs) leaves the carrier's arms free to handball while dragged.
+const TACKLE_CONTEST_LOW_GRIP_FREE_ARMS := true
+## Holding X after contact adds a little tackler effort, and the stick picks
+## which side they are spun down.
+const TACKLE_CONTEST_HOLD_X_EFFORT_ENABLED := true
+## A carrier's stick bends the way their legs drive while they fight.
+const TACKLE_CONTEST_CARRIER_STICK_ENABLED := true
+
+const TACKLE_CONTEST_HOLD_X_EFFORT := 1.15             # × tackler strength at most
+const TACKLE_CONTEST_CARRIER_STICK_MAX_DEG := 45.0     # how far the stick bends the drive
+
+# ── Reading the contact ──
+
+const TACKLE_CONTEST_FRONT_MAX_DEG := 50.0             # tackler's bearing off the carrier's run
+const TACKLE_CONTEST_SIDE_MAX_DEG := 130.0             # past this it is from behind
+const TACKLE_CONTEST_RUN_MIN_SPEED := 1.0              # m/s; under it the facing stands in for the run
+const TACKLE_CONTEST_LOW_GAP := 1.7                    # m at the press: only the legs are in reach
+const TACKLE_CONTEST_LOW_CLOSING := 1.0                # m/s; under it they are pulling away
+const TACKLE_CONTEST_HIGH_BEHIND_GAP := 1.2            # m: close enough behind to get over the arms
+const TACKLE_CONTEST_HIGH_BEHIND_EDGE := 1.0           # m/s faster than the carrier, to do it
+## m/s; a faster front hit drives rather than wrestles. The hit includes the
+## Lunge's own 7 m/s, so two joggers meet at 11.8.
+const TACKLE_CONTEST_DRIVE_CLOSING := 12.5
+
+# ── The grip ──
+
+const TACKLE_CONTEST_GRIP_BASE := 0.45                 # arms on at all
+const TACKLE_CONTEST_GRIP_CLOSING := 0.35              # more for arriving with pace
+const TACKLE_CONTEST_GRIP_CLOSING_FULL := 6.0          # m/s
+const TACKLE_CONTEST_GRIP_SQUARE := 0.2                # more for arriving centred
+const TACKLE_CONTEST_GRIP_SQUARE_LATERAL := 0.4        # m off centre that loses all of it
+const TACKLE_CONTEST_GRIP_TIRED := 0.55                # × on an empty tackler
+const TACKLE_CONTEST_GRIP_REACH_FROM := 1.2            # m at the press; beyond it the arms are stretched
+const TACKLE_CONTEST_GRIP_REACH_CUT := 0.3             # share lost a metre beyond that
+const TACKLE_CONTEST_GRIP_ASSIST := 0.3                # × the wrap assist (PlayerController._wrap_assist)
+const TACKLE_CONTEST_GRIP_BREAK := 0.2                 # under this they are out
+const TACKLE_CONTEST_MIN_ARMS_ON := 0.12               # s: every connected tackle visibly wraps first
+const TACKLE_CONTEST_IMPACT_DRAIN := 0.03              # grip per m/s the arms have to absorb
+const TACKLE_CONTEST_IMPACT_TIME := 0.12               # s over which that lands
+const TACKLE_CONTEST_ESCAPE_DRAIN := 0.06              # grip per m/s of carrier momentum left over
+const TACKLE_CONTEST_ESCAPE_TIME := 0.3                # s: the burst through
+const TACKLE_CONTEST_ESCAPE_SIDE_SHARE := 0.6          # a hook lets some of that momentum carry them round
+const TACKLE_CONTEST_FIGHT_DRAIN := 0.12               # grip per s of a fresh carrier writhing
+const TACKLE_CONTEST_ARMS_TIRED := 0.5                 # × how well an empty tackler holds against it
+
+# ── Effort and fatigue ──
+
+const TACKLE_CONTEST_CARRIER_TIRED_EFFORT := 0.35      # × on an empty carrier
+const TACKLE_CONTEST_TACKLER_TIRED_STRENGTH := 0.55    # × on an empty tackler
+const TACKLE_CONTEST_SPEED_STAT_RANGE := Vector2(0.8, 1.25)
+const TACKLE_CONTEST_STAMINA_COST_CARRIER := 0.10      # per s under a full grip
+const TACKLE_CONTEST_STAMINA_COST_TACKLER := 0.08      # per s of holding on
+
+# ── Balance ──
+
+const TACKLE_CONTEST_LEG_HEIGHT := 1.0                 # m, the pendulum
+const TACKLE_CONTEST_FOOT_RADIUS := 0.12               # m the ankles can push back within
+const TACKLE_CONTEST_IMPACT_ABSORB := 1.5              # m/s of the hit's change of pace the body soaks up
+const TACKLE_CONTEST_IMPACT_TIP := 0.4                 # share of the rest that tips the trunk
+## Hit high the trunk goes with the hit; hit at the legs it goes the other way,
+## over the feet that were stopped.
+const TACKLE_CONTEST_TIP_BY_GRIP := {&"high": 0.7, &"waist": 0.6, &"low": -0.8}
+const TACKLE_CONTEST_PULL_ACCEL := 4.5                 # m/s² of a fresh, firm tackler dragging
+const TACKLE_CONTEST_PULL_RAMP := 0.25                 # s to get their weight into it
+## Then they drop their weight ("drop your weight and spin them to ground"):
+## the extra pull it gives, once they have had time to set.
+const TACKLE_CONTEST_SINK := {&"drop": 0.7, &"hook": 0.65, &"twist": 0.45, &"drive": 0.1, &"drag": 0.9}
+const TACKLE_CONTEST_SINK_AFTER := 0.35                # s
+const TACKLE_CONTEST_SINK_TIME := 0.4                  # s to get all of it down
+## The longer the arms are on, the less the feet can move: the share of the
+## legs a full grip takes away. Held at the thighs, all of it in the end, which
+## is the stumble a few steps and over.
+const TACKLE_CONTEST_TIE := {&"drop": 0.4, &"hook": 0.35, &"twist": 0.35, &"drive": 0.15, &"drag": 0.85}
+const TACKLE_CONTEST_TIE_TIME := 1.2                   # s
+const TACKLE_CONTEST_LEVER := {&"high": 1.25, &"waist": 1.0, &"low": 0.9}
+const TACKLE_CONTEST_LEGS := {&"high": 1.0, &"waist": 0.85, &"low": 0.5}   # how freely the feet move
+const TACKLE_CONTEST_STEP_REACH := 0.55                # m, as Tuning.MUSCLE_STEP_REACH
+const TACKLE_CONTEST_STEP_TIME := 0.22                 # s a catch step takes, fresh
+const TACKLE_CONTEST_STEP_TIRED_REACH := 0.6           # × reach on empty
+const TACKLE_CONTEST_STEP_TIRED_TIME := 1.45           # × step time on empty
+const TACKLE_CONTEST_REACT_TIME := Vector2(0.06, 0.14) # s before the first step: fresh, empty
+const TACKLE_CONTEST_FALL_CAPTURE := 0.62              # m the capture point may get from the feet
+const TACKLE_CONTEST_FALL_TIRED := 0.8                 # × that on empty
+const TACKLE_CONTEST_MIN_FALL_TIME := 0.1              # s: the arms are on before anyone goes
+
+# ── Knees ──
+
+## The share of the tackler's weight each technique hangs on the carrier.
+const TACKLE_CONTEST_LOAD := {&"drop": 1.0, &"hook": 0.7, &"twist": 0.45, &"drive": 0.35, &"drag": 0.4}
+const TACKLE_CONTEST_LOAD_RAMP := 0.35                 # s
+const TACKLE_CONTEST_LEG_CAPACITY := Vector2(0.3, 0.8) # share the legs carry: empty, fresh
+const TACKLE_CONTEST_BUCKLE_RATE := 6.0                # how fast an overload folds them
+
+# ── The pair's travel (PlayerController._step_wrestle's model) ──
+
+const TACKLE_CONTEST_PAIR_SETTLE := {&"drop": 0.35, &"hook": 0.55, &"twist": 0.3, &"drive": 0.3, &"drag": 0.4}
+const TACKLE_CONTEST_TACKLER_DRIVE := {&"drop": 0.1, &"hook": 0.3, &"twist": 0.7, &"drive": 1.0, &"drag": 0.0}
+## rad/s the tackler works round the carrier toward where their technique wants them.
+const TACKLE_CONTEST_BEARING_RATE := {&"drop": 1.8, &"hook": 3.0, &"twist": 1.5, &"drive": 0.0, &"drag": 4.0}
+const TACKLE_CONTEST_TURN_AFTER := 0.5                 # s a front wrestle pushes before the twist
+
+# ── Endings ──
+
+const TACKLE_CONTEST_HOLD_TIME := 1.8                  # s on their feet before the whistle
+const TACKLE_CONTEST_EARLY_CALL_TIME := 1.0            # s; or sooner, once the pair has stopped
+const TACKLE_CONTEST_EARLY_CALL_SPEED := 0.5           # m/s
+const TACKLE_CONTEST_EARLY_CALL_STILL := 0.5           # s stopped and not stepping
+const TACKLE_CONTEST_DISPOSE_AFTER := 0.25             # s to get a handball away
+const TACKLE_CONTEST_BREAK_BURST_TIME := 1.2           # s after which a break has no burst left in it
+const TACKLE_CONTEST_TACKLER_SHED_TIME := 0.25         # s the tackler takes to shed their own pace
+## m/s between the two paces as they part that a fresh tackler has to stumble to
+## stay under, and that puts them over.
+const TACKLE_CONTEST_TACKLER_STUMBLE_MISMATCH := 4.5
+const TACKLE_CONTEST_TACKLER_FALL_MISMATCH := 9.5
+const TACKLE_CONTEST_TACKLER_FATE_TIRED := 0.6         # × both on empty
+
+# ── The bodies, during a contest (PlayerController) ──
+## m from the carrier's centre the tackler is drawn to, by grip.
+const TACKLE_CONTEST_HOLD_DIST := {&"high": 0.46, &"waist": 0.5, &"low": 0.72}
+const TACKLE_CONTEST_SNAP_TIME := 0.08      # s to close what is left of the gap
+const TACKLE_CONTEST_SNAP_SPEED := 6.0      # m/s at most, closing it
+const TACKLE_CONTEST_LOST_RANGE := 2.5      # m apart and it is over (a reset, a wall)
+## What a fend, and a spin timed right, leave of the grip (the old model cut b).
+const TACKLE_CONTEST_FEND_GRIP := 0.45
+const TACKLE_CONTEST_SPIN_GRIP := 0.1
+const TACKLE_CONTEST_SPIN_STICK := 0.5      # stick across the carrier's run that picks a side
+const TACKLE_CONTEST_HELD_RELEASE := 0.8    # s they stay wrapped after a held-up whistle
+const TACKLE_CONTEST_PART_TIME := 0.5       # s the two still pass through each other after a break
+const TACKLE_CONTEST_CONTACT_B := 0.5       # the knock the carrier takes as the arms go on
+## A second tackler on a wrapped carrier adds this share of their pace to the
+## fight, and is not free for PILE_IN_STUN.
+const TACKLE_CONTEST_PILE_IN_SHARE := 0.4
+const TACKLE_CONTEST_PILE_IN_STUN := 0.8
+
+# ── Taken down ──
+const TACKLE_CONTEST_FALL_STRENGTH := 0.35  # carrier's motors, tipped over
+const TACKLE_CONTEST_KNEES_STRENGTH := 0.2  # and with the knees gone
+const TACKLE_CONTEST_FALL_PUSH := 1.6       # m/s of push along the way they were going
+const TACKLE_CONTEST_ROLL_SHARE := 0.4      # of it to the side the tackle spins them
+const TACKLE_CONTEST_RIDE_PUSH := 1.2       # m/s the tackler puts into riding them down
+
+# ── Broken free ──
+const TACKLE_CONTEST_BREAK_TUG := 1.0       # m/s the carrier is tugged as they slip the arms
+const TACKLE_CONTEST_BREAK_TONE := 0.3      # their knock from it (take_knock's b)
+const TACKLE_CONTEST_RECOIL_STUN := 0.5     # s without control, by what became of the tackler
+const TACKLE_CONTEST_STUMBLE_STUN := 0.9
+const TACKLE_CONTEST_FALL_STUN := 1.0
+
+# ── The pose (PlayerAnimation) ──
+const TACKLE_CONTEST_WRAP_RATE := 14.0      # 1/s the arms go round and the crouch comes on
+const TACKLE_CONTEST_WRAP_BEHIND := 0.12    # m past the carrier's centre the wrists reach
+const TACKLE_CONTEST_WRAP_HAND_SPREAD := 0.1
+const TACKLE_CONTEST_ARM_MAX_DEG := 72.0     # deg off rest; the ragdoll's shoulder stops at 75
+const TACKLE_CONTEST_TACKLER_LEAN_DEG := {&"high": 16.0, &"waist": 30.0, &"low": 36.0}
+const TACKLE_CONTEST_CROUCH_DEG := {&"high": 26.0, &"waist": 38.0, &"low": 48.0}
+# Head beside them, not into their face: the tackler sits this far off centre
+# and tips their head away to the same side, the way it is coached.
+const TACKLE_CONTEST_HEAD_SIDE := 0.16        # m
+const TACKLE_CONTEST_HEAD_TILT_DEG := 22.0
+const TACKLE_CONTEST_LOW_HOLD_DROP := 0.22    # m under the hips the arms hold, going down
+const TACKLE_CONTEST_LOW_FALL_PUSH := 2.0     # times FALL_PUSH: legs caught, the trunk goes on
+# What is shown of the model's lean: a few degrees off balance does not read.
+const TACKLE_CONTEST_LEAN_SHOW := 2.5
+const TACKLE_CONTEST_LEAN_MAX_DEG := 35.0   # the carrier's trunk, off the model's lean
+const TACKLE_CONTEST_STEP_LIFT := 0.1       # m a catch step's foot lifts
+## A thigh-high tackle is a dive: the tackler is laid out and dragged. False =
+## they stay on their feet, crouched deep.
+const TACKLE_CONTEST_LOW_DRAG := true
+const TACKLE_CONTEST_DRAG_PITCH_DEG := 68.0
+const TACKLE_CONTEST_DRAG_HIPS_DROP := 0.46 # m
 
 # Base reach from the catch point (CarryPoint doubles as the hands here) to
 # the ball's actual position, scaled per tier below. A real arm's-reach
@@ -2644,7 +3131,7 @@ const RUCK_COLLIDE_SUPPORT := 0.85
 const RUCK_COLLIDE_DRIVE := 1.3         # m/s, unplaytested feel guess
 const RUCK_COLLIDE_BODY_SHARE := 0.3
 const RUCK_COLLIDE_TIME := 0.45         # s
-const RUCK_COLLIDE_PUSH := 1.6          # m/s, unplaytested feel guess
+const RUCK_COLLIDE_PUSH := 0.5          # m/s, was 1.6: the footage has them stay together (docs/REAL_AFL_CONTACT_2026.md 2.4). unplaytested feel guess
 ## How far out a hit-out attempt can even be committed from — tighter than
 ## MARK_CONTEST_RANGE, since a ruck contest is point-blank by nature (two
 ## players standing either side of where the ball is about to come down),
@@ -2665,12 +3152,97 @@ const RUCK_HIT_OUT_UP_SPEED := 1.5      # m/s of lift, so it reads as a palm, no
 ## height, and a human reacting to the visible throw-up rather than a
 ## frame-perfect input still gets a genuine shot at it.
 const RUCK_CONTEST_WINDOW := 2.0        # s
+## A field ball-up or a throw-in hands the human HOME's ruckman this long after the
+## ruckmen are put on the spot (FullGame._begin_ruck_contest), not at the whistle:
+## they only walk onto it ~2 s later, and the camera swung to a ruckman standing
+## wherever he had been (playtest 2026-12-28, "pre-emptively switching to ruckman
+## too soon"). 0 = the moment they are placed; < 0 = the old hand-over at the whistle.
+## A centre bounce is unchanged (everyone is on his slot at once). Unplaytested feel guess.
+const RUCK_HANDOVER_DELAY := 0.4        # s
 ## An RB press made early (during the throw-up, or with the ball out of
 ## RUCK_CONTEST_JUMP_RANGE) is latched rather than dropped, and leaps once
 ## the ball is in range and rising slower than this — near the toss's peak
 ## (BALL_UP_TOSS_SPEED 5 m/s), so the leap's contact lands around the top.
 ## Unplaytested feel guess.
 const RUCK_ARMED_FIRE_MAX_RISE := 1.5   # m/s
+## An early (latched) press fires when the ball is HIT_OUT's contact time from topping out
+## (g x 0.4 s, 3.9 m/s of climb left) instead, so its palm arrives as the ball does and the
+## human's latched press meets the AI ruckman's, who leaps at the same instant. At
+## RUCK_ARMED_FIRE_MAX_RISE it fired a quarter-second late, after the ball had topped out.
+## false = that. Unplaytested feel guess.
+const RUCK_ARMED_FIRE_AT_TOP := true
+## Two ruckmen on the same ball (playtest 2026-12-28: the opposition did not compete for
+## the tap). Both leap for it, and each resolves at his own contact instant; the first palm
+## used to take the ball whatever the other's was doing. Now a tap is beaten when the rival
+## is in his own leap, resolves within RUCK_CONTEST_OVERLAP of this instant and will have his
+## palm closer to the ball than mine is now by more than RUCK_CONTEST_MARGIN: the palm that
+## is on the ball wins it, by who jumped on the toss, how high each reaches and where each
+## stands, never a roll. false = the first palm to resolve takes it.
+const RUCK_CONTEST_BY_PALM := true
+const RUCK_CONTEST_OVERLAP := 0.15      # s, unplaytested feel guess
+const RUCK_CONTEST_MARGIN := 0.05       # m, unplaytested feel guess
+
+# The ruckmen come at each other (playtest 2026-12-29, after watching real ruck work:
+# "both players coming at each other, leaping and colliding, one winning and getting a
+# hand on the ball, tapping it in a direction"). Until now they stood side by side facing
+# the same way (nobody turned them) and leapt straight up under the ball, so the contest
+# was two palms and a jostle after the tap. Now:
+#  RUCK_FACE_EACH_OTHER  placed on the spot facing across it, as they stand at a real ball-up
+#                        (an unaimed tap then goes the way he attacks, not along the boundary);
+#  RUCK_MEET             each leap also drives RUCK_MEET_SPEED m/s at the other ruckman, on top
+#                        of the drift that puts the palm under the ball, and the moment the two
+#                        bodies are within RUCK_MEET_CONTACT (centre to centre, both in the air)
+#                        they collide: each is thrown back RUCK_MEET_PUSH m/s (the heavier man
+#                        moves the lighter one more; it dies away at RUCK_MEET_RECOIL_BRAKE) and the
+#                        trunk takes the hit on physics (the partial ragdoll, RUCK_MEET_REACT times
+#                        the push, so it rocks and the shoulders give), and they come down apart. The
+#                        tap is still the palm that is on the ball (RUCK_CONTEST_BY_PALM), never a roll.
+# The body stays facing the other man for the whole leap (his heading is held: the drift under
+# the ball used to turn it, spinning the black ruckman through 180 degrees in the air). The
+# hit is on the physics trunk with the arms kept on the hit-out clip (take_knock's arms false):
+# it was first put on the whole ragdoll, whose loose arms swung through the trunk and behind
+# the back (ruck_contest_check measures this), then on the animation's contact sway only, which
+# read as no collision at all (playtest 2026-12-30: "the rucks look like they do not collide").
+# All unplaytested feel guesses.
+const RUCK_FACE_EACH_OTHER := true
+const RUCK_MEET := true
+const RUCK_MEET_SPEED := 3.0            # m/s
+const RUCK_MEET_CONTACT := 0.85         # m
+const RUCK_MEET_PUSH := 0.0             # m/s, a recoil off the common velocity (before the mass ratio): none, they close instead (RUCK_MEET_CLOSE)
+const RUCK_MEET_REACT := 3.0            # the trunk's physics hit is this many times the speed he gave up along the line (the tilt is mostly the animation, below)
+const RUCK_MEET_RECOIL_BRAKE := 5.0     # m/s^2: that recoil is gone in about a tenth of a second, so they come down engaged, not apart
+const RUCK_MEET_BRAKE := 6.0            # m/s^2 on his drift in the air once the reach is over
+
+# The ruck meeting, second pass (2026-12-30, from docs/REAL_AFL_CONTACT_2026.md section 2.1 and 2.4: the
+# 2026 Grand Final highlights). The first pass threw each man back at 2.0 m/s, so the pair came down 1.75 m
+# apart a quarter second after they met (ruck_contact_probe; the footage has them at about 0.65 m, hands on
+# each other's chest, "they stay together") and the trunk tilted 0-5 degrees (the footage: 10-15, peaking
+# about 0.1 s after the contact and gone by the landing). Now:
+#  RUCK_MEET_COMMON      at the contact each man's horizontal velocity becomes the (capped, RUCK_MEET_COMMON_MAX)
+#                        mass-weighted common velocity of the pair (perfectly inelastic, the capsule contact's own rule,
+#                        PlayerController._exchange_contact_momentum):
+#                        the closing speed is given away and not reversed. false = the old reversal.
+#  RUCK_MEET_CLOSE       the pair then close a little, RUCK_MEET_CLOSE m/s each toward the other (about 0.1 m in all, the
+#                        braking cuts it): in the footage the centres go from about 0.8 m at the contact to 0.65 m, which
+#                        is what puts the palms on the chest (at 0.85 m the arm does not reach: ruck_contact_probe).
+#  RUCK_MEET_TILT_*      the trunk tips RUCK_MEET_TILT_DEG away from the other man (full when he gave up
+#                        RUCK_MEET_TILT_FULL_SPEED m/s along the line, a third of it at the least): up in
+#                        about RUCK_MEET_TILT_RISE s, gone in about RUCK_MEET_TILT_FALL s more, on the
+#                        spine (the physics trunk alone gave 0-5 degrees, the legs hold the hips);
+#  RUCK_MEET_PALM*       the free (left) hand goes flat onto the other man's near shoulder and flank for RUCK_MEET_PALM_HOLD s
+#                        (the tapping arm is never touched), the palm RUCK_MEET_PALM_AIR m off his shirt, on
+#                        the models in FEND_STRIKE_MODELS (the tilt too). All unplaytested feel guesses.
+const RUCK_MEET_COMMON := true
+const RUCK_MEET_COMMON_MAX := 0.8       # m/s, the most the pair drifts on after the meeting (arms and knees take the rest)
+const RUCK_MEET_CLOSE := 0.7            # m/s, each is also given this toward the other (before the mass ratio): a squeeze of about 0.1 m, so the palms reach (kept under BODY_CONTACT_REACT_SPEED 1.5 between them, or the capsules react twice)
+const RUCK_MEET_TILT_DEG := 18.0
+const RUCK_MEET_TILT_FULL_SPEED := 3.0  # m/s
+const RUCK_MEET_TILT_RISE := 0.08       # s
+const RUCK_MEET_TILT_FALL := 0.20       # s
+const RUCK_MEET_PALM := true
+const RUCK_MEET_PALM_HOLD := 0.30       # s
+const RUCK_MEET_PALM_AIR := 0.02        # m
+const RUCK_MEET_PALM_DEPTH := 0.10      # m, the front of his shoulder and flank from the line of his joints (the deltoid and lats)
 
 # The same A press that attempts a Safe Mark becomes this once the ball
 # isn't in the air (design brief: the action comes from "ball state +
@@ -2799,10 +3371,11 @@ const MARK_CONTEST_BODY_MIN_SPEED := 2.0   # m/s
 ## linear between. Must match StatRow.SEGMENTS so a level is a square.
 const CAREER_ATTRIBUTE_LEVELS := 9
 
-## Career HEIGHT comes from position, not a slider or an upgrade: under the
-## "every attribute starts on one square" rule a ruckman would be 169 cm.
-## Changing position re-sets it. Inside CHARACTER_HEIGHT_MIN..MAX; the
-## groupings are CareerProfile.height_for_role()'s.
+## Career HEIGHT is picked once, on the create screen (CHARACTER_HEIGHT_MIN..MAX,
+## default CHARACTER_HEIGHT_DEFAULT) and is fixed for the career: it is not an
+## attribute or an upgrade, and since 2026-12-28 changing position no longer
+## changes it. These per-position heights are only what a save from before then
+## is pinned to when it first loads (CareerProfile.height_for_role()).
 const CAREER_HEIGHT_RUCK := 200.0      # cm, unplaytested feel guess
 const CAREER_HEIGHT_KEY := 193.0       # cm — FB/CHB/CHF/FF, unplaytested feel guess
 const CAREER_HEIGHT_MEDIUM := 185.0    # cm — flanks, wings, centre, ruck rover; unplaytested feel guess
@@ -2819,6 +3392,13 @@ const CAREER_START_LEVEL_HARD := 0
 ## earlier "3 for now" came before difficulty existed.
 const CAREER_UPGRADES_PER_GAME_EASY := 5
 const CAREER_UPGRADES_PER_GAME_HARD := 2
+## A game you sim (CareerProfile.sim_current_round(), the dashboard's F8 / F9)
+## earns this share of a played one's upgrades: 2026-12-28 playtest, "simming gives
+## no upgrades, change this to just give a quarter as much as playing the full
+## game". The fraction is carried between sims (CareerProfile.upgrade_credit), so
+## five a game is 1.25 a sim: 1, 1, 1, 2 over four. A round you sit out injured
+## still earns nothing, you weren't there. Unplaytested feel guess.
+const CAREER_SIM_UPGRADE_SHARE := 0.25
 ## Highest level an attribute can reach in league tier 0 (Juniors); each
 ## league up allows one more, to CAREER_ATTRIBUTE_LEVELS at the top.
 ## Unspent upgrades bank, so promotion is what unlocks growth — without a
@@ -2919,7 +3499,8 @@ const CAREER_INJURY_SURGERY_GAMES := 4         ## the same injury after surgery
 const CAREER_INJURY_OFFSEASON_GAMES := 4       ## games of an injury the off-season heals
 
 ## Quick-play difficulty (Settings.quick_difficulty, the FULL GAME pregame
-## DIFFICULTY card). For now it only moves the opposition's attributes: every
+## DIFFICULTY card). It moves the opposition's attributes, and from
+## QUICK_TEAMMATE_BOOST_FROM your teammates' too: every
 ## AWAY player gets his own random draw (RosterGenerator.difficulty_squad())
 ## of speed, agility, jump, kick power, kick accuracy and height, each as the
 ## Tuning default plus an offset drawn between the two fractions below of
@@ -2928,9 +3509,9 @@ const CAREER_INJURY_OFFSEASON_GAMES := 4       ## games of an injury the off-sea
 ## EASY sits below, HARD above. Offsets from the default rather than Career's
 ## level bands because the defaults sit at different points of their ranges
 ## (KICK_ACCURACY 0.8 is near the top, JUMP 1.0 near the bottom): a band of
-## levels would make a NORMAL side kick worse than yours. The AI's decisions
-## and tactics don't change; that's the later Deep-Q stage. Unplaytested
-## feel guess.
+## levels would make a NORMAL side kick worse than yours. The only decision a
+## level changes is how keen the AI is to shoot (AI_SHOT_*, below); the rest of
+## the AI's tactics are the later Deep-Q stage. Unplaytested feel guess.
 const QUICK_DIFFICULTY_OFFSETS: Array[Vector2] = [
 	Vector2(-0.30, -0.05),   # EASY
 	Vector2(-0.10, 0.10),    # NORMAL
@@ -2940,11 +3521,21 @@ const QUICK_DIFFICULTY_OFFSETS: Array[Vector2] = [
 ## Height's offset is this share of the others': height also scales the rig,
 ## so a HARD side shouldn't be a team of giants. Unplaytested feel guess.
 const QUICK_DIFFICULTY_HEIGHT_SHARE := 0.5
+## From this level (Settings.Difficulty.HARD) your CPU teammates get the same
+## offsets, added to what they already play on (RosterGenerator.quick_home_stats);
+## your own slot never does. 2027-01-01: "boost teammates too", so HARD and ELITE
+## are a better competition rather than a better opposition.
+const QUICK_TEAMMATE_BOOST_FROM := 2
 
 ## FULL GAME pregame QUARTER LENGTH options (Settings.quarter_length_index),
-## in seconds. 2 MIN is the old fixed QUARTER_LENGTH and stays the default;
-## 20 MIN is a real AFL quarter without time-on. Career keeps QUARTER_LENGTH.
-const QUARTER_LENGTH_OPTIONS: Array[float] = [120.0, 300.0, 600.0, 1200.0]
+## in seconds, shortest first. 2 MIN is the old fixed QUARTER_LENGTH and stays
+## the default (index 0); 3 MIN was added 2026-12-29; 20 MIN is a real AFL
+## quarter without time-on. Career keeps QUARTER_LENGTH. Settings saves the
+## length in seconds, not the index, so adding an option never moves a saved one.
+const QUARTER_LENGTH_OPTIONS: Array[float] = [120.0, 180.0, 300.0, 600.0, 1200.0]
+## What the saved index meant before 2026-12-29 (the table without 3 MIN), to
+## read an old settings file once: Settings.quarter_index_from_save.
+const QUARTER_LENGTH_OPTIONS_LEGACY: Array[float] = [120.0, 300.0, 600.0, 1200.0]
 
 ## TeamKit.contrast() score an AWAY preset's jersey must reach against
 ## HOME's before it's used (see team_kit.gd). Default gold vs the red away
@@ -3075,6 +3666,34 @@ const AI_EFFORT_NEAR := 6.0            # m
 const AI_EFFORT_FAR := 16.0            # m
 const AI_EFFORT_SPENT := 0.3           # stamina
 const AI_EFFORT_FRESH := 0.55
+
+# COACH TACTICS (2027-01-02, docs/COACH_MODE_AUDIT.md). What a side's game plan
+# adds to the AI; none of it happens to a side without one. All unplaytested
+# feel guesses.
+#  - FORMATION, the user's definition: an attacking side sets up on the attacking
+#    goal side of its opponents (COACH_SIDE_GAP in front of its opposite number),
+#    a defensive side on the side nearer the goals it defends. It does so at the
+#    bounce and whenever it hasn't the ball, picking up its man as with
+#    AI_FLOW_MATCHUPS; with the ball it keeps that side of him while he is within
+#    COACH_SIDE_RANGE. It also moves with
+#    the ball unevenly: eager the way it leans, reluctant the other way, so an
+#    attacking side is slow back and can be countered.
+const COACH_SIDE_GAP := 2.0             # m; inside 3 m he still counts as marked
+const COACH_SIDE_RANGE := 18.0          # m from his spot to his opposite number
+const COACH_LEAN_EAGER := 1.5           # x the pull to the ball, the way it leans
+const COACH_LEAN_RELUCTANT := 0.5       # x the pull the other way
+const COACH_ATTACK_FORWARD_WEIGHT := 0.08   # disposal: forward over open, attacking
+#  - PRESSURE: from COACH_SECOND_PRESS_AT a second man closes the carrier.
+const COACH_SECOND_PRESS_AT := 1.15     # press_intensity (TIGHT is 1.3)
+const COACH_SECOND_PRESS_RANGE := 20.0  # m
+#  - RUN AND CARRY: an unpressured carrier runs on before he looks for a pass.
+const COACH_CARRY_RUN_MAX := 14.0       # m at the top of the slider
+const COACH_CARRY_SPACE := 2.5          # m: he runs while nobody is closer than this
+const COACH_CARRY_EFFORT := 0.6         # at the top: off-ball sprints start this much sooner
+#  - BALL MOVEMENT also moves where runners lead and support: at the full pull a
+#    corridor side's runs end in the middle, a boundary side's out wide.
+const COACH_WIDTH_PULL := 0.7
+const COACH_WIDE_LANE := 0.75           # share of the half width a boundary lead aims for
 const AI_FLOW_MATCHUPS := false        # the SHADOWS HIS MAN bullet above; see the note on it
 const AI_FLOW_MARK_GAP := 3.5          # m: goal side of the man
 const AI_FLOW_MAN_RANGE := 45.0        # m: the man must be this near the ball to be shadowed
@@ -3092,6 +3711,16 @@ const AI_FLOW_FALL_GAIT := 0.8
 const AI_FLOW_PRESS_DELAY := 0.7       # s a new carrier is left alone by the nearest defender before he tackles
 const AI_FLOW_HANDBALL_FREE := 10.0    # m: an unpressured carrier handballs only inside this
 const AI_FLOW_PRESSURE_RADIUS := 3.0   # m: with the flow a carrier is pressured (hurried into a disposal, shot off) only by a man this close; AI_PRESSURE_RADIUS is 4
+
+# ── Learned positioning (DQL, docs/DQL_PLAN.md) ──────────────────────
+# What a choice of the learned network means on the ground (DqlState). The
+# first three are unplaytested feel guesses; changing any of them changes what
+# a trained network was trained on, so train again after.
+const AI_DQL_INTERVAL := 0.5        # s between one off-ball player's choices
+const AI_DQL_STEP := 12.0           # m a choice moves him from where the AI would send him
+const AI_DQL_GOAL_SIDE_GAP := 2.5   # m goal side of his man for GOAL_SIDE
+const AI_DQL_GAIT := 0.85           # pace of a chosen run (effort runs may make it a sprint)
+const AI_DQL_LEAD_RANGE := 65.0     # m: leading runs only, and only this near the teammate with the ball
 
 ## Off by default, and not to be turned on in real matches without the
 ## user's say-so. On, AIBrain
@@ -3137,6 +3766,16 @@ const AI_LOOSE_BALL_REACTION_MAX := 0.40   # s
 ## The AI ruckman's reaction to the toss (AIBrain.wants_hit_out): seconds from the ball
 ## being in the air to his tap, scaled by reaction_scale. Unplaytested feel guess.
 const AI_RUCK_REACTION := 0.12
+## The two nominated AI ruckmen stand where FullGame placed them and face the ball while the
+## contest lasts, instead of being walked back to their slots and sent after the loose ball
+## (AIBrain._think_ruck_contest; playtest 2026-12-28, "the opposition ruckman ... just goes
+## for the ball/player and doesn't compete for the ruck tap"). And his leap is timed from the
+## ball's own climb (the palm arrives as it tops out), not a fixed delay. false = the old
+## behaviour. Unplaytested feel guesses.
+const AI_RUCK_HOLDS_SPOT := true
+const AI_RUCK_TIMES_THE_TOP := true
+## How far an AI ruckman steps in under the toss from where he was put (m).
+const AI_RUCK_STEP := 1.0
 
 # ── AI disposal target selection (ai_brain.gd _best_disposal_target / _think_carrying) ──
 # Feel-tuned AI judgement, the same standing as AI_KICK_RANGE / AI_SUPPORT_
@@ -3190,7 +3829,32 @@ const AI_SHOT_AIM_SD_PER_10M_DEG := 2.0
 const AI_SHOT_AIM_SD_FROM := 15.0      # m from goal where the extra spread starts
 const AI_SHOT_AIM_SKILL_SCALE := Vector2(1.6, 0.6)
 const AI_SHOT_AIM_PRESSURE_SCALE := 1.5
-const AI_SHOT_MIN_MOUTH_DEG := 5.0
+
+# How keen a CPU carrier is to have a shot, by level (AIBrain.shot_level, in
+# Settings.Difficulty order: EASY, NORMAL, HARD, ELITE). 2027-01-01 playtest:
+# "sometimes it is within range but won't kick for goal ... go for goal
+# slightly more on higher difficulty". Before this every level shot from 45 m
+# at most, never with the mouth under 5 deg (the boundary side) and never with
+# a man inside AI_FLOW_PRESSURE_RADIUS if any teammate was on, so an ELITE
+# kicker with a 60 m leg centred it from 50. The longer range is only a limit:
+# AIBrain._shot_charge still refuses a kick this leg can't make (a full kick
+# is about 34-43 m on EASY, 42-49 NORMAL, 48-59 HARD, 55-64 ELITE), and past
+# shot_range wants one that carries it well past the line.
+# Unplaytested feel guesses.
+const AI_SHOT_RANGE_EXTRA: Array[float] = [0.0, 0.0, 3.0, 7.0]       # m past shot_range (AI_KICK_RANGE)
+const AI_SHOT_MIN_MOUTH_DEG: Array[float] = [5.0, 4.5, 3.8, 3.4]     # goal mouth a shot needs
+const AI_SHOT_CLOSED_RADIUS: Array[float] = [3.0, 3.0, 2.8, 2.5]     # m: a man this close stops a set-up shot
+const AI_SNAP_RANGE: Array[float] = [0.0, 22.0, 27.0, 32.0]          # m: closed down this near goal, snap it rather than give it off
+# Centre it or have the shot. A hard one (a mouth under AI_SHOT_TIGHT_MOUTH_DEG,
+# further out than shot_range, or closed down) goes to a teammate clearly better
+# placed if there is one (AIBrain._centre_option): AI_CENTRE_BETTER times his
+# view of the goal and at least AI_CENTRE_MIN_MOUTH_DEG (about 45 m straight in
+# front), with nobody inside AI_CENTRE_FREE. None: he shoots. Unplaytested feel
+# guesses.
+const AI_SHOT_TIGHT_MOUTH_DEG := 5.0
+const AI_CENTRE_BETTER := 1.5
+const AI_CENTRE_MIN_MOUTH_DEG := 8.0
+const AI_CENTRE_FREE := 5.0
 
 # A carrying AI bounces at this fraction of BOUNCE_INTERVAL, so it disposes
 # or bounces before ever conceding the 15 m free kick
@@ -3548,11 +4212,23 @@ static func action_speed_scale(action: Action) -> float:
 # locomotion (not the human's, not carrying, not in an action or ragdoll).
 # All three are unplaytested feel guesses, in metres from the camera.
 ## Past this, update every 2nd frame.
-const ANIM_LOD_NEAR_DISTANCE := 35.0
+const ANIM_LOD_NEAR_DISTANCE := 24.0
 ## Past this, every 4th.
-const ANIM_LOD_FAR_DISTANCE := 70.0
+const ANIM_LOD_FAR_DISTANCE := 55.0
 ## Master switch, so a playtest can compare.
 const ANIM_LOD_ENABLED := true
+## 2026-12-28 playtest, "3rd person camera is lower fps than full side": the two
+## distances above were tuned for the FULL_SIDE mount, 25-60 m from everyone. A chase
+## camera sits on the ground beside the human, so nearly all 35 others are inside
+## ANIM_LOD_NEAR_DISTANCE and animate at the full rate although only a handful are in
+## shot (camera_judder_probe --noanim: about 16-22 ms of a 40 ms chase frame, against
+## 7 ms from the side mount; bodies updated per frame about 27 against 10). NEAR / FAR
+## are now 24 / 55 (they were 35 / 70), and a runner outside the view (or behind the
+## lens) also updates every 4th frame, past ANIM_LOD_OFFSCREEN_MIN_DISTANCE so one who
+## is about to step into shot never holds a stale pose: about 15 body-updates a frame.
+## Unplaytested feel guess.
+const ANIM_LOD_OFFSCREEN := true
+const ANIM_LOD_OFFSCREEN_MIN_DISTANCE := 8.0
 
 
 # ── Foot planting (2026-12-11, MOTOR_CONTROL_AUDIT Phase 3 / task 6AG-b) ──
@@ -3564,7 +4240,7 @@ const ANIM_LOD_ENABLED := true
 const FOOT_PLANT_ENABLED := true
 ## Models it runs on. Build 6 stays off so the tackle sweep's baseline holds
 ## (its clips and the ragdoll hand-off were tuned without it).
-const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
+const FOOT_PLANT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild", "10thbuild"]
 ## Most a planted ankle is pulled back to its spot, in metres (xz). A stance
 ## foot at a sprint wants ~0.25 m.
 const FOOT_PLANT_REACH := 0.32
@@ -3604,8 +4280,22 @@ const FOOT_PLANT_SETTLE_DISTANCE := 0.07
 # Cosmetic only; the switch turns it off. Measured clear in the game
 # (scenes/dev/arm_clearance.tscn); how the eased turn looks is an
 # unplaytested feel guess (ArmGuard.FOLLOW_RATE).
-const ARM_GUARD := true
-const ARM_GUARD_MODELS: Array[String] = ["9thbuild"]
+static var ARM_GUARD := true   # a static var so perf_probe can time a frame without it
+const ARM_GUARD_MODELS: Array[String] = ["9thbuild", "10thbuild"]
+# The same against other players (LimbClearance, Build 10, docs/
+# BUILD10_MODEL.md): a hand, forearm or elbow inside another player's trunk,
+# head or thigh is moved out to the surface, the arm bending to it. Cosmetic:
+# no body moves and no contest reads it. Unplaytested feel guess.
+const LIMB_CLEARANCE := true
+const LIMB_CLEARANCE_MODELS: Array[String] = ["10thbuild"]
+# Hands on the football, not in it (Build 10). The carry clip holds the hand
+# bones 13 cm apart and the ball is 17.5 cm across, so both palms sank 4 cm
+# into it (scenes/dev/build10_check.tscn). With this on, each hand's grip puts
+# the ball's centre BALL_GRIP_OFF from the hand bone (the ball's half width
+# and the palm's thickness), and a two-handed hold spreads the wrists to match.
+const BALL_GRIP_FIT := true
+const BALL_GRIP_FIT_MODELS: Array[String] = ["10thbuild"]
+const BALL_GRIP_OFF := BALL_SEMI_MINOR + 0.019
 
 # ── Catch reach (2026-12-22, the Build 9 brief: "the ball must actually meet
 # the player's hands") ───────────────────────────────────────────────────
@@ -3626,7 +4316,7 @@ const ARM_GUARD_MODELS: Array[String] = ["9thbuild"]
 # is still decided by the reach tests and MarkContest, so catch rates don't
 # move. Unplaytested feel guesses; false is the old hands.
 const CATCH_REACH := true
-const CATCH_REACH_MODELS: Array[String] = ["9thbuild"]
+const CATCH_REACH_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const CATCH_REACH_LEAD := 0.5        # s before the ball meets the hands
 const CATCH_REACH_FULL := 0.12       # s before: all the way
 ## The hands wait where the ball first comes inside this share of the arms'
@@ -3657,7 +4347,7 @@ const CATCH_REACH_SECURE_FOLLOW := 9.0
 # taken at the chest does none of it. Visual only; Build 9. Unplaytested feel
 # guesses; false is the old snap.
 const GATHER_SCOOP := true
-const GATHER_SCOOP_MODELS: Array[String] = ["9thbuild"]
+const GATHER_SCOOP_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 const GATHER_SCOOP_TIME := 0.38      # s, down, hands on it, up
 const GATHER_SCOOP_DOWN := 0.35      # share of the time spent going down
 const GATHER_SCOOP_DROP := 0.30      # m the hips drop at full depth
@@ -3687,7 +4377,7 @@ const GATHER_SCOOP_MIN_SPEED := 6.0
 # was (the user's call, 2026-12-15) and Build 6 is the tackle baseline.
 # Unplaytested feel guesses; the switch turns it off.
 const BRAKE_POSE := true
-const BRAKE_POSE_MODELS: Array[String] = ["8thbuild", "9thbuild"]
+const BRAKE_POSE_MODELS: Array[String] = ["8thbuild", "9thbuild", "10thbuild"]
 ## Deceleration (m/s^2) along the facing under which nothing is shown.
 const BRAKE_DECEL_MIN := 4.0
 ## At full posture (a full BRAKING stop begun at SPRINT_SPEED): trunk tipped
@@ -3733,7 +4423,7 @@ const BRAKE_CONTACT_HOLD := 0.5
 # Builds 7 and 8 only: Build 6's clips are the tackle sweep's baseline.
 # Unplaytested feel guesses; the switch turns it all off.
 const LOCO_SIDE_GAITS := true
-const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
+const LOCO_SIDE_GAIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild", "10thbuild"]
 ## Most the back and side clips are played faster than authored (cadence of
 ## 3 steps/s x this): 1.5 is 4.5 steps/s, a quick backpedal or side shuffle.
 const LOCO_SIDE_MAX_RATE := 1.5
@@ -3762,7 +4452,7 @@ const LOCO_SIDE_SHEPHERD_DROP := 0.28
 ## authored on the hinge; its baseline must not move). Margin is degrees kept
 ## off the stop. Unplaytested feel guesses; the switch turns it off.
 const RAGDOLL_HINGE_FIT := true
-const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
+const RAGDOLL_HINGE_FIT_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild", "10thbuild"]
 const RAGDOLL_HINGE_FIT_MARGIN := 4.0
 ## Limb velocity at the hand-off: a ragdoll's bodies start with the velocity
 ## and spin their animated limbs had (relative to the hips), not all at the
@@ -3771,7 +4461,7 @@ const RAGDOLL_HINGE_FIT_MARGIN := 4.0
 ## MOTOR_CONTROL_AUDIT 7b), capped in spin and in speed against the hips.
 ## Builds 7 and 8 only; unplaytested feel guesses.
 const RAGDOLL_LIMB_HANDOFF := true
-const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild"]
+const RAGDOLL_LIMB_HANDOFF_MODELS: Array[String] = ["7thbuild", "8thbuild", "9thbuild", "10thbuild"]
 const RAGDOLL_LIMB_HANDOFF_RANGE := 7.0      ## m to the nearest opponent to sample at all
 const RAGDOLL_LIMB_HANDOFF_SHARE := 1.0
 const RAGDOLL_LIMB_HANDOFF_MAX_SPIN := 20.0   ## rad/s
@@ -3783,7 +4473,7 @@ const RAGDOLL_LIMB_HANDOFF_MAX_SPEED := 4.0  ## m/s relative to the hips
 ## Build 9 takes Build 8's foot planter, braking posture, side gaits and
 ## ragdoll hand-off (the *_MODELS lists above): same clips, refitted.
 const RAGDOLL_BODY_FIT := true
-const RAGDOLL_BODY_FIT_MODELS: Array[String] = ["9thbuild"]
+const RAGDOLL_BODY_FIT_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 
 # ── Muscles and honest balance (2026-12-17, MOTOR_CONTROL_AUDIT Phase 2) ──
 # MuscleModel behind the ragdoll's joint motors, a balance bounded by what the
@@ -3794,7 +4484,7 @@ const RAGDOLL_BODY_FIT_MODELS: Array[String] = ["9thbuild"]
 # a knock's trunk, the stagger and the stagger's fall. docs/MOTOR_CONTROL_AUDIT.md
 # section 13. False on MUSCLE_MODEL is the old behaviour on all of it.
 const MUSCLE_MODEL := true
-const MUSCLE_MODEL_MODELS: Array[String] = ["9thbuild"]
+const MUSCLE_MODEL_MODELS: Array[String] = ["9thbuild", "10thbuild"]
 ## Peak joint torque per muscle group (N·m, one joint's worth, an 86 kg body;
 ## scaled by mass). Rough adult figures for a strong athlete: neck extensors
 ## 40-60, trunk extension 250-350, hip extension 250-350, knee extension

@@ -84,6 +84,12 @@ func tackle_button_bumps() -> bool:
 	return false
 
 
+## Held: the tackle button is still down, for a little more effort once the
+## arms are on (Tuning's "The tackle contest"). AI never holds it.
+func tackle_held() -> bool:
+	return false
+
+
 ## Edge-triggered: true for the one frame a Lunge tackle should be attempted
 ## (Q/X tap, not carrying) — see PlayerController._try_lunge_tackle. Shares
 ## its physical binding with wants_handball()/wants_mark_running()/
@@ -188,6 +194,18 @@ func wants_bump_stance() -> bool:
 ## it would be hard to tackle for the human).
 func evade_flick() -> Vector2:
 	return Vector2.ZERO
+
+
+## Whether this brain's handball takes its power from how long the button is
+## held (Tuning.HANDBALL_CHARGE_*). Only a human's: everyone else's handball
+## goes at Tuning.HANDBALL_SPEED on the press.
+func charges_handball() -> bool:
+	return false
+
+
+## Held: the handball button is still down (read only while charging).
+func handball_held() -> bool:
+	return false
 
 
 ## Held: the shepherd stance (LT, not carrying). AI never shepherds.

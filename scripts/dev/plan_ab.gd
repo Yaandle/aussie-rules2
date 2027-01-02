@@ -26,6 +26,7 @@ const FULL_GAME := "res://scenes/modes/full_game.tscn"
 const FOLLOW_SECONDS := 6.0
 const SAMPLE_SECONDS := 0.5
 const MARKED_WITHIN := 3.0     # m: an opponent this close is "on" a player
+const CROWD_WITHIN := 6.0      # m around the carrier
 const SHOT_RANGE := 65.0       # m from goal: an unaimed kick inside this is a shot
 const TEAMS: Array[Tuning.Team] = [Tuning.Team.HOME, Tuning.Team.AWAY]
 
@@ -43,6 +44,8 @@ var _counts: Array[Dictionary] = [{}, {}]
 ## The targeted pass in flight, and the receiver each brain has just named.
 var _pending := {}
 var _named := {}
+## Where each ball carrier got it.
+var _got_at := {}
 
 
 func _ready() -> void:
@@ -63,11 +66,22 @@ func _ready() -> void:
 	var random := RandomNumberGenerator.new()
 	for side in 2:
 		_plans[side] = _plan_from(_specs[side], side, presets, random)
+	# No highlight recorder. Only one process at a time gets its full-match file,
+	# so runs side by side would not be the same match (docs/LESSONS.md).
+	if get_tree().node_added.is_connected(Highlights._on_node_added):
+		get_tree().node_added.disconnect(Highlights._on_node_added)
 	seed(_seed)
 	HighlightPrefs.transient = true
 	GameState.career_active = false
 	Settings.player_control_mode = Settings.PlayerControlMode.SINGLE_PLAYER
 	_game = (load(FULL_GAME) as PackedScene).instantiate()
+	# The match sets up with these plans (formation moves the starting spots).
+	_game.set("team_plans_given", true)
+	var playing: Array[CoachGamePlan] = [null, null]
+	for side in 2:
+		if _specs[side] != "none":
+			playing[side] = _plans[side]
+	_game.set("team_plans", playing)
 	add_child(_game)
 	# The same quarter whoever's settings file this reads.
 	MatchState.quarter_length = Tuning.QUARTER_LENGTH
@@ -95,6 +109,7 @@ func _prepare(p: PlayerController) -> void:
 	brain.lateral_bias = Settings.BALL_MOVEMENT_BIAS[Settings.BallMovementPreference.MUTUAL]
 	brain.press_intensity = Settings.DEFENSIVE_PRESSURE_INTENSITY[Settings.DefensivePressure.BALANCED]
 	brain.reaction_scale = 1.0
+	brain.shot_level = Settings.Difficulty.NORMAL   # not the saved pregame card
 	var knobs := _plans[p.team].team_knobs()
 	if _specs[p.team] != "none":
 		CoachGamePlan.apply_knobs(brain, knobs)
@@ -143,6 +158,10 @@ func _on_disposed(action: Tuning.Action, by: PlayerController) -> void:
 	var pos := by.global_position
 	var dir := 1.0 if team == Tuning.Team.HOME else -1.0
 	_add(team, "width", absf(pos.z) / Tuning.FIELD_HALF_WIDTH)
+	if _got_at.has(by):
+		_add(team, "carry_m", pos.distance_to(_got_at[by]))
+		_add(team, "ran", 1.0 if pos.distance_to(_got_at[by]) > 8.0 else 0.0)
+		_got_at.erase(by)
 	_pending = {}
 	var named: Variant = _named.get(by)
 	_named.erase(by)
@@ -154,10 +173,13 @@ func _on_disposed(action: Tuning.Action, by: PlayerController) -> void:
 	var to := (named.receiver as PlayerController).global_position
 	_add(team, "kick_dist" if action == Tuning.Action.KICK else "handball_dist", pos.distance_to(to))
 	_add(team, "gain", (to.x - pos.x) * dir)
+	_add(team, "back", 1.0 if (to.x - pos.x) * dir < -2.0 else 0.0)
 	_pending = {"team": team, "t": _sim}
 
 
 func _on_gathered(by: Node3D) -> void:
+	if by is PlayerController:
+		_got_at[by] = by.global_position
 	if _pending.is_empty() or not (by is PlayerController):
 		return
 	_add(_pending.team, "retention", 1.0 if int((by as PlayerController).team) == _pending.team else 0.0)
@@ -189,12 +211,29 @@ func _physics_process(delta: float) -> void:
 func _sample(holder: PlayerController) -> void:
 	var players := PlayerRegistry.all()
 	var press_gap := [INF, INF]
+	if holder != null:
+		_add(int(holder.team), "ball_width", absf(_ball.global_position.z) / Tuning.FIELD_HALF_WIDTH)
+		# Opponents around the carrier.
+		var crowd := 0
+		for p: PlayerController in players:
+			if p.team != holder.team \
+					and p.global_position.distance_to(holder.global_position) <= CROWD_WITHIN:
+				crowd += 1
+		_add(1 - int(holder.team), "crowd", float(crowd))
 	for p: PlayerController in players:
 		if p == holder:
 			continue
 		var team := int(p.team)
 		var pos := p.global_position
 		_add(team, "ball_dist", pos.distance_to(_ball.global_position))
+		var dir := 1.0 if team == Tuning.Team.HOME else -1.0
+		# Metres up the ground of the ball, and the share in front of his man.
+		_add(team, "up_ground", (pos.x - _ball.global_position.x) * dir)
+		var other_team: Tuning.Team = Tuning.Team.AWAY if team == Tuning.Team.HOME else Tuning.Team.HOME
+		var man := PlayerRegistry.by_formation(other_team,
+			TeamFormation.mirror_roster_index(p.formation_index))
+		if man != null:
+			_add(team, "in_front", 1.0 if (pos.x - man.global_position.x) * dir > 0.0 else 0.0)
 		if holder == null:
 			continue
 		if int(holder.team) == team:
@@ -234,7 +273,8 @@ func _report() -> void:
 			"shots": shots,
 		}
 		for key: String in ["retention", "width", "kick_dist", "handball_dist", "gain",
-				"shot_dist", "ball_dist", "marking", "leading", "press_gap"]:
+				"shot_dist", "ball_dist", "marking", "leading", "press_gap",
+			"up_ground", "in_front", "carry_m", "back", "ran", "ball_width", "crowd"]:
 			row[key] = _mean(t, key)
 		# Lead runners at once, not the share of samples.
 		if row["leading"] != null:

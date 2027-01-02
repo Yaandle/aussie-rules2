@@ -452,8 +452,18 @@ var _tree: AnimationTree
 ## for the match's life only: the dev sweeps and viewers run the full rate,
 ## so their tables don't depend on where a camera happens to sit.
 static var lod_enabled := false
+## Set by HighlightRecorder before the players process: this frame's poses go
+## into the recording, so a LOD body is advanced now rather than left holding
+## its last one.
+static var record_frame := false
+## How many times a tree has been switched between the engine's own processing and
+## manual advance (each switch rebuilds the tree's track caches). Dev probes read it.
+static var lod_mode_flips := 0
 var _lod_manual := false
 var _lod_owed := 0.0
+## The time the post-mix passes just run cover: this frame's delta at full rate, the whole owed run of
+## skipped frames on a LOD frame (the contact envelopes would otherwise run 2-4 times slow on a far body).
+var _lod_pass_delta := 0.0
 var _lod_frame := 0
 var _playback: AnimationNodeStateMachinePlayback
 var _blend := Vector2.ZERO
@@ -567,6 +577,12 @@ var _ball_node: Node3D = null
 # 0-1 toward their targets at SHEPHERD_BLEND_RATE.
 var _shepherd := 0.0
 var _shepherd_on := false
+## The marking jostle's pose (set_jostle): how far in, where on him, who, and
+## how much longer without being set again.
+var _jostle := 0.0
+var _jostle_spot: Jostle.Spot = Jostle.Spot.NONE
+var _jostle_other: Node3D = null
+var _jostle_time := 0.0
 var _intercept := 0.0
 var _intercept_on := false
 var _stance_bones := {}
@@ -974,6 +990,90 @@ func _apply_arm_guard(controller: PlayerController, delta: float) -> void:
 	arm_guard_left = _arm_guard.left
 
 
+## Both wrists spread so a two-handed hold has the football between the palms
+## (Tuning.BALL_GRIP_FIT). The clip's own hands, and anything layered on them
+## since, are only ever moved apart, each by half of what is missing.
+var _grip_fit_w := 0.0
+## How far each wrist was moved on the last frame (m), for checks.
+var grip_fit_spread := 0.0
+
+
+func _apply_grip_fit(controller: PlayerController, delta: float) -> void:
+	grip_fit_spread = 0.0
+	if not Tuning.BALL_GRIP_FIT or _rig == null or controller == null or _grip.is_empty() \
+			or ragdoll_active or not Tuning.BALL_GRIP_FIT_MODELS.has(_model_key()):
+		_grip_fit_w = 0.0
+		return
+	# Two hands on it: carried, not a one-handed clip or the fend, and not yet
+	# dropped to the boot.
+	var both := controller.is_carrying() and not ONE_HAND_STATES.has(current_state()) and _fend <= 0.01 \
+		and not (controller.current_action() == Tuning.Action.KICK and controller.action_elapsed() >= KICK_RELEASE_TIME)
+	# In fast: until the wrists are apart the two grips disagree, and the ball
+	# leans toward one hand (GRIP_SPLIT). Out gently, for a hand-off.
+	_grip_fit_w = lerpf(_grip_fit_w, 1.0 if both else 0.0, 1.0 - exp(-(60.0 if both else 14.0) * delta))
+	if _grip_fit_w < 0.01:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		return
+	var chains: Array = []
+	var palms: Array[Vector3] = []
+	var along := Vector3.ZERO
+	for side: String in ["Left", "Right"]:
+		var chain := [skeleton.find_bone(side + "UpperArm"), skeleton.find_bone(side + "LowerArm"),
+			skeleton.find_bone(side + "Hand")]
+		if chain.has(-1):
+			return
+		var pose := skeleton.get_bone_global_pose(chain[2])
+		chains.append(chain)
+		palms.append(pose.origin + pose.basis.y.normalized() * PALM_REACH)
+		along += pose.basis.y.normalized()
+	var gap := palms[0] - palms[1]
+	# Across the ball only: one hand further down the fingers than the other
+	# isn't room between them.
+	along = along.normalized()
+	gap -= along * gap.dot(along)
+	var missing := 2.0 * Tuning.BALL_GRIP_OFF - gap.length()
+	if missing <= 0.002 or gap.length() < 0.02 or palms[0].distance_to(palms[1]) > 0.34:
+		return
+	grip_fit_spread = missing * 0.5 * _grip_fit_w
+	for i in 2:
+		var chain: Array = chains[i]
+		var root := skeleton.get_bone_global_pose(chain[0]).origin
+		var wrist := skeleton.get_bone_global_pose(chain[2])
+		var pole := skeleton.get_bone_global_pose(chain[1]).origin - root
+		var keep := wrist.basis.get_rotation_quaternion()
+		ArmIK.solve(skeleton, chain[0], chain[1], chain[2],
+			wrist.origin + gap.normalized() * (grip_fit_spread if i == 0 else -grip_fit_spread), pole.normalized())
+		ArmIK.set_global_rotation(skeleton, chain[2], keep)
+
+
+## Arms out of other players (LimbClearance; Tuning's "Arm guard"). After the
+## catch reach, which aims both hands at the ball without knowing whose chest
+## is in the way, and before BallHold reads the hands.
+var _limb_clearance: LimbClearance
+var _limb_clearance_skeleton: Skeleton3D
+## How far inside another player an arm was on the last frame (m), for checks.
+var limb_clearance_depth := 0.0
+
+
+func _apply_limb_clearance(controller: PlayerController, delta: float) -> void:
+	limb_clearance_depth = 0.0
+	if not Tuning.LIMB_CLEARANCE or _rig == null or controller == null or ragdoll_active \
+			or not Tuning.LIMB_CLEARANCE_MODELS.has(_model_key()):
+		if _limb_clearance != null:
+			_limb_clearance.reset()
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		return
+	if _limb_clearance == null or _limb_clearance_skeleton != skeleton:
+		_limb_clearance = LimbClearance.new(skeleton)
+		_limb_clearance_skeleton = skeleton
+	_limb_clearance.apply(skeleton, LimbClearance.capsules_near(controller), delta)
+	limb_clearance_depth = _limb_clearance.depth
+
+
 ## ── Catch reach ─────────────────────────────────────────────────────
 ## Both arms aimed at the ball while this player is going for it, and then
 ## held on it while the take is secured (CatchReach; Tuning's "Catch reach").
@@ -1216,12 +1316,19 @@ func _process(delta: float) -> void:
 	_apply_contact_reaction(delta)
 	_apply_idle_life(delta)
 	_apply_stance_pose(delta)
+	_apply_jostle_pose(delta)
+	_apply_wrap_body(delta)
 	_plant_feet(controller, delta)
+	_apply_catch_step(delta)
 	_apply_brake_pose()
+	_apply_juke_step(controller, delta)
 	_apply_gather_scoop(controller, delta)
 	_apply_arm_guard(controller, delta)
+	_apply_wrap_arms()
 	_clamp_feet_to_ground()
 	_apply_catch_reach(controller, delta)
+	_apply_limb_clearance(controller, delta)
+	_apply_grip_fit(controller, delta)
 	if controller != null:
 		controller.apply_ragdoll_handback()
 	_update_ball_hold()
@@ -1240,21 +1347,41 @@ func _lod_update(controller: PlayerController, delta: float) -> bool:
 	if step <= 1:
 		if _lod_manual:
 			_lod_manual = false
+			lod_mode_flips += 1
 			_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 			_lod_owed = 0.0
 			_lod_frame = 0
+		_lod_pass_delta = delta
 		return true
 	if not _lod_manual:
 		_lod_manual = true
+		lod_mode_flips += 1
 		_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_lod_owed += delta
 	_lod_frame += 1
-	if _lod_frame < step:
+	if _lod_frame < step and not record_frame:
 		return false
 	_lod_frame = 0
+	_lod_pass_delta = _lod_owed
 	_tree.advance(_lod_owed)
 	_lod_owed = 0.0
 	return true
+
+
+## Back to the full rate now. Switching the tree's callback mode resets it to its start
+## state (AnimationMixer re-activates itself), so this has to come BEFORE a travel, never
+## after: a far body whose action was travelled while the tree was still in manual mode
+## had it wiped by the next frame's wake-up and stood in `locomotion` for the whole
+## action (2026-12-29: the AI ruckman's hit-out never raised its arm, ruck_ai_check and
+## ruck_contest_check, and any far kick, mark or tackle played no clip at all).
+func _lod_wake() -> void:
+	if not _lod_manual or _tree == null:
+		return
+	_lod_manual = false
+	lod_mode_flips += 1
+	_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	_lod_owed = 0.0
+	_lod_frame = 0
 
 
 ## 1 for full rate, else how many frames between updates.
@@ -1267,9 +1394,23 @@ func _lod_step(controller: PlayerController) -> int:
 	var d := camera.global_position.distance_to(controller.global_position)
 	if d > Tuning.ANIM_LOD_FAR_DISTANCE:
 		return 4
+	# Nobody sees a runner who is outside the shot (a chase camera sees a small
+	# slice of the ground, and everyone is within ANIM_LOD_NEAR_DISTANCE of it).
+	if Tuning.ANIM_LOD_OFFSCREEN and d > Tuning.ANIM_LOD_OFFSCREEN_MIN_DISTANCE \
+			and not _in_shot(camera, controller.global_position):
+		return 4
 	if d > Tuning.ANIM_LOD_NEAR_DISTANCE:
 		return 2
 	return 1
+
+
+## Whether a body standing at `at` is, or is about to be, in `camera`'s shot: the
+## centre, the head, and a metre to either side, so one half in at the edge counts.
+func _in_shot(camera: Camera3D, at: Vector3) -> bool:
+	var side := camera.global_transform.basis.x * 1.2
+	var chest := at + Vector3.UP * 0.9
+	return camera.is_position_in_frustum(chest) or camera.is_position_in_frustum(chest + side) \
+		or camera.is_position_in_frustum(chest - side) or camera.is_position_in_frustum(at + Vector3.UP * 1.9)
 
 
 ## Tips the Spine by _lean_deg about the body's own left-right axis and
@@ -1374,9 +1515,15 @@ func _apply_contact_reaction(delta: float) -> void:
 	if ragdoll_active:
 		clear_contact_reaction()
 		_fend = 0.0
+		_ruck_age = -1.0
+		_ruck_tilt = 0.0
+		_ruck_palm = 0.0
+		_ruck_palm_hold = 0.0
 		return
 	_apply_contact_sway(delta)
 	_apply_fend(delta)
+	_apply_fend_held(_lod_pass_delta)
+	_apply_ruck_contact(_lod_pass_delta)
 
 
 func _apply_contact_sway(delta: float) -> void:
@@ -1421,23 +1568,140 @@ func _apply_contact_sway(delta: float) -> void:
 ## The other body a brace's hands go to (set_hands_target), if any.
 var _hands_target: Node3D = null
 
-## Fend-off (6Y): the left arm's blend (0-1) and who it's aimed at. The
-## ball stays in the right hand (_hands_hold), the left goes out straight.
+## Fend-off (6Y): the arm's blend (0-1) and who it's aimed at. The ball stays
+## in the other hand (_hands_hold), the fend hand goes out straight.
 var _fend := 0.0
 var _fend_target: Node3D = null
 const FEND_REACH := 0.75   ## m ahead of the shoulder when there's nobody to push
+## Which hand: -1 the left, +1 the right (Tuning.FEND_SIDE_HAND: the one on the
+## opponent's side, chosen as the fend starts and held until it is let go).
+var _fend_side := -1.0
+var _fend_side_set := false
+var _fend_side_firm := false   ## chosen with an opponent in view (or the arm is committed)
+var _fend_age := -1.0          ## s into the fend (PlayerController.fend_age), -1 when none
+var _fend_model := -1
+## Where the palm is going on the man's chest this frame (the surface point the arm's IK is
+## aimed at), INF when the arm is not on a man. fend_palm_gap measures against it.
+var _fend_chest := Vector3.INF
+## The flat palm's surface point in the fending hand's own frame (Tuning.FEND_PALM_FLAT), INF when the
+## arm is not laid on a man that way. fend_palm_gap measures this point against _fend_chest.
+var _fend_palm_local := Vector3.INF
+## How far the arms are out for a man being held off (_apply_fend_held), 0-1.
+var _held_arms := 0.0
+## How far the trunk is rocked back for a man being held off (_apply_fend_held), degrees.
+var _held_rock := 0.0
+## The ruck meeting (start_ruck_contact / _apply_ruck_contact): seconds since it, -1 when none; the
+## flat world direction off the other man; the peak tilt (degrees); the tilt now; the man he met; how
+## long the free palm is still held on his chest; and how far it is on, 0-1.
+var _ruck_age := -1.0
+var _ruck_away := Vector3.ZERO
+var _ruck_tilt_deg := 0.0
+var _ruck_tilt := 0.0
+var _ruck_rival: Node3D = null
+var _ruck_palm_hold := 0.0
+var _ruck_palm := 0.0
 
 
 func set_fend_target(other: Node3D) -> void:
 	_fend_target = other
 
 
+## How far the fending palm is from the spot on his chest it is going to, in metres, INF
+## when the arm is not out or not on a man. The controller lands the palm (Tuning.FEND_LOCK)
+## when this is under FEND_PALM_TOUCH: the hand really is on him.
+func fend_palm_gap() -> float:
+	if _fend <= 0.5 or not _fend_chest.is_finite():
+		return INF
+	if _fend_palm_local.is_finite():
+		# The flat palm (Tuning.FEND_PALM_FLAT): its surface point, against the spot on his shirt.
+		var skeleton := _skeleton_or_null()
+		var hand := skeleton.find_bone(StringName(String(fend_hand()))) if skeleton != null else -1
+		if hand < 0:
+			return INF
+		return (skeleton.global_transform * (skeleton.get_bone_global_pose(hand) * _fend_palm_local)).distance_to(_fend_chest)
+	var palm := hand_world_position(fend_hand())
+	return palm.distance_to(_fend_chest) if palm.is_finite() else INF
+
+
+## The carrier's fending arm as world points [shoulder, elbow, hand], empty when it is not out:
+## the man being held off keeps his own hands clear of it (_apply_fend_held).
+func fend_arm_points() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if _fend <= 0.3:
+		return out
+	var skeleton := _skeleton_or_null()
+	if skeleton == null:
+		return out
+	var prefix := "Left" if _fend_hand_side() < 0.0 else "Right"
+	for bone_name in ["UpperArm", "LowerArm", "Hand"]:
+		var bone := skeleton.find_bone(StringName(prefix + bone_name))
+		if bone < 0:
+			return PackedVector3Array()
+		out.append(skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin)
+	# Then the axis of his trunk: the hips and the top of the chest.
+	var hips := skeleton.find_bone(&"Hips")
+	var chest := skeleton.find_bone(&"Chest")
+	if hips < 0 or chest < 0:
+		return out
+	out.append(skeleton.global_transform * skeleton.get_bone_global_pose(hips).origin)
+	out.append(skeleton.global_transform * skeleton.get_bone_global_pose(chest).origin + Vector3.UP * 0.15)
+	return out
+
+
+## Whether this model has the strike (and so the fend lock): Tuning.FEND_STRIKE_MODELS.
+func fend_strike_model() -> bool:
+	return _fend_strike_ok()
+
+
+## Whether this model gets the second-pass fend (the hand on the opponent's
+## side, the strike, the trunk into it): Tuning.FEND_STRIKE_MODELS.
+func _fend_strike_ok() -> bool:
+	if _fend_model < 0:
+		_fend_model = 1 if Tuning.FEND_STRIKE_MODELS.has(_model_key()) else 0
+	return _fend_model == 1 and (Tuning.FEND_STRIKE or Tuning.FEND_SIDE_HAND)
+
+
+## The hand that fends now (-1 left, +1 right): the one on the opponent's side
+## on a model that has it, else the left, as it always was.
+func _fend_hand_side() -> float:
+	return _fend_side if _fend_strike_ok() and Tuning.FEND_SIDE_HAND else -1.0
+
+
+## Which of the two the opponent is on, from the carrier's own right: the left
+## hand for a man on the left. Dead ahead keeps the left.
+func _pick_fend_side(body: Node3D) -> float:
+	var other: Node3D = _fend_target if _fend_target != null and is_instance_valid(_fend_target) else null
+	if other == null and body is PlayerController:
+		other = (body as PlayerController).fend_look_target()
+	if other == null:
+		return -1.0
+	var lateral := (other.global_position - body.global_position).dot(body.global_basis.x)
+	return 1.0 if lateral > 0.05 else -1.0
+
+
 ## The fend arm's blend in and out, and the arm itself (_fend_arm).
 func _apply_fend(delta: float) -> void:
 	var body := get_parent() as Node3D
-	var fending := body is PlayerController and (body as PlayerController).is_fending()
+	var controller := body as PlayerController
+	var fending := controller != null and controller.is_fending()
+	_fend_age = controller.fend_age() if controller != null else -1.0
+	if fending and _fend_strike_ok():
+		var have_target := _fend_target != null and is_instance_valid(_fend_target)
+		if not _fend_side_set or (not _fend_side_firm and have_target):
+			_fend_side = _pick_fend_side(body)
+			_fend_side_set = true
+			# Chosen with somebody in view: that's the hand, for this fend.
+			if have_target or controller.fend_look_target() != null:
+				_fend_side_firm = true
+		if have_target or _fend_age >= Tuning.FEND_STRIKE_TIME:
+			_fend_side_firm = true
 	_fend = lerpf(_fend, 1.0 if fending else 0.0,
 		1.0 - exp(-(CONTACT_HANDS_RISE if fending else CONTACT_HANDS_FALL) * delta))
+	if _fend <= 0.01:
+		_fend_side_set = false
+		_fend_side_firm = false
+		_fend_chest = Vector3.INF
+		_fend_palm_local = Vector3.INF
 	if _fend <= 0.01 or _rig == null:
 		return
 	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
@@ -1452,29 +1716,285 @@ func fend_blend() -> float:
 	return _fend
 
 
-## The fend's straight left arm (ArmIK): onto the nearest opponent's chest
-## when one is close, else out ahead of the shoulder at FEND_REACH, which is
-## past the arm's length, so it locks straight.
+## Which hand is out (&"LeftHand" / &"RightHand") while the arm is, else &"".
+func fend_hand() -> StringName:
+	if _fend <= 0.01:
+		return &""
+	return &"LeftHand" if _fend_hand_side() < 0.0 else &"RightHand"
+
+
+## The fend's straight arm (ArmIK): onto the nearest opponent's chest when one
+## is close, else out ahead of the shoulder at FEND_REACH, which is past the
+## arm's length, so it locks straight. On a FEND_STRIKE model the palm starts
+## cocked near the shoulder and drives out over FEND_STRIKE_TIME while the
+## trunk twists that shoulder through and tips into the man, so it reads as a
+## push and not an arm that fades in.
 func _fend_arm(skeleton: Skeleton3D, body: Node3D, right: Vector3) -> void:
-	var upper := skeleton.find_bone(&"LeftUpperArm")
-	var lower := skeleton.find_bone(&"LeftLowerArm")
-	var hand := skeleton.find_bone(&"LeftHand")
+	var strike := _fend_strike_ok() and Tuning.FEND_STRIKE
+	var side := _fend_hand_side()
+	var prefix := "Left" if side < 0.0 else "Right"
+	var upper := skeleton.find_bone(StringName(prefix + "UpperArm"))
+	var lower := skeleton.find_bone(StringName(prefix + "LowerArm"))
+	var hand := skeleton.find_bone(StringName(prefix + "Hand"))
 	if upper < 0 or lower < 0 or hand < 0:
 		return
+	var ext := 1.0
+	if strike and _fend_age >= 0.0:
+		ext = smoothstep(0.0, 1.0, clampf(_fend_age / Tuning.FEND_STRIKE_TIME, 0.0, 1.0))
+	if strike and _lean_bone >= 0:
+		var up_s := (skeleton.global_basis.orthonormalized().inverse() * body.global_basis.y).normalized()
+		var twist := deg_to_rad(Tuning.FEND_TWIST_DEG) * ext * _fend * side
+		_turn_bone(skeleton, _lean_bone, Quaternion(up_s, twist)
+			* Quaternion(right, -deg_to_rad(Tuning.FEND_LEAN_DEG) * ext * _fend))
+		# The eyes stay on the man: most of the twist comes back out of the head.
+		var head := skeleton.find_bone(&"head")
+		if head < 0:
+			head = skeleton.find_bone(&"Head")
+		if head >= 0:
+			_turn_bone(skeleton, head, Quaternion(up_s, -twist * 0.7))
 	var shoulder := skeleton.global_transform * skeleton.get_bone_global_pose(upper).origin
 	var ahead := -body.global_basis.z
 	ahead.y = 0.0
-	var target_world := shoulder + ahead.normalized() * FEND_REACH
+	ahead = ahead.normalized()
+	var target_world := shoulder + ahead * FEND_REACH
+	_fend_chest = Vector3.INF
+	_fend_palm_local = Vector3.INF
+	# The flat palm (Tuning.FEND_PALM_FLAT): the hand turned to face his chest, set after the IK below.
+	var turned := Basis.IDENTITY
+	var flat_palm := false
 	if _fend_target != null and is_instance_valid(_fend_target):
 		var other_rig := _fend_target.get_node_or_null(^"Rig/Skeleton3D") as Skeleton3D
 		var chest_bone := other_rig.find_bone(&"Chest") if other_rig != null else -1
 		if chest_bone >= 0:
 			var chest := other_rig.global_transform * other_rig.get_bone_global_pose(chest_bone).origin
 			if chest.distance_to(shoulder) < FEND_REACH * 2.0:
-				target_world = chest + (shoulder - chest).normalized() * CONTACT_HANDS_SURFACE
-	var pole := (-right * 0.6 + Vector3.DOWN).normalized()
+				var toward := (shoulder - chest).normalized()
+				var standoff := 0.0
+				if strike:
+					# The middle of his chest, on the side of him that faces the carrier's body, the wrist held off the
+					# shirt by a hand's length (Tuning's FEND_PALM_*).
+					standoff = Tuning.FEND_PALM_STANDOFF
+					var facing := body.global_position - _fend_target.global_position
+					facing.y = 0.0
+					if facing.length_squared() > 0.0001:
+						toward = facing.normalized()
+					chest += Vector3.DOWN * Tuning.FEND_PALM_DROP
+				target_world = chest + toward * (CONTACT_HANDS_SURFACE + standoff)
+				_fend_chest = target_world
+				var hand_name := StringName(prefix + "Hand")
+				if strike and Tuning.FEND_PALM_FLAT and _grip.has(hand_name):
+					# The whole palm on his shirt: the hand turned so its normal faces him (fingers up, a stop
+					# sign), the wrist put where that turned hand has its palm surface FEND_PALM_AIR off the
+					# chest. The IK only aims the wrist, so before this the hand was left edge-on with the
+					# fingertips 16 cm inside him (fend_contact_probe).
+					var centre: Vector3 = (_grip[hand_name] as Dictionary).centre
+					var to_skeleton_basis := skeleton.global_basis.orthonormalized().inverse()
+					var flat_toward := toward
+					flat_toward.y = 0.0
+					flat_toward = flat_toward.normalized()
+					turned = CatchReach.palm_basis(centre, to_skeleton_basis * -flat_toward,
+						to_skeleton_basis * Vector3.UP)
+					_fend_palm_local = Vector3(0.0, CatchReach.PALM_REACH, 0.0) \
+						+ CatchReach.palm_normal_local(centre) * Tuning.FEND_PALM_THICK
+					var surface := chest + flat_toward * (CONTACT_HANDS_SURFACE + Tuning.FEND_PALM_AIR)
+					_fend_chest = surface
+					var wrist_s := skeleton.global_transform.affine_inverse() * surface - turned * _fend_palm_local
+					target_world = skeleton.global_transform * wrist_s
+					flat_palm = true
+	if strike:
+		# Cocked: the palm in front of the chest, the elbow back and bent.
+		var drop := 0.2
+		var cocked := shoulder + ahead * sqrt(maxf(Tuning.FEND_COCK_BACK * Tuning.FEND_COCK_BACK - drop * drop, 0.0)) \
+			+ Vector3.DOWN * drop
+		target_world = cocked.lerp(target_world, ext)
+	var pole := (right * side * 0.6 + Vector3.DOWN).normalized()
 	ArmIK.solve(skeleton, upper, lower, hand,
 		skeleton.global_transform.affine_inverse() * target_world, pole, _fend)
+	if flat_palm:
+		# Turned onto his chest as the arm drives out (ext), not before: the cocked hand stays as it was.
+		var now := skeleton.get_bone_global_pose(hand).basis.get_rotation_quaternion()
+		ArmIK.set_global_rotation(skeleton, hand,
+			now.slerp(turned.get_rotation_quaternion(), _fend * smoothstep(0.2, 1.0, ext)))
+
+
+## The man a palm has stopped (PlayerController.receive_fend_hold; Tuning.FEND_HELD_*, models in
+## FEND_STRIKE_MODELS). Before this he kept the run's arm swing, so his fists sat in front of his chest
+## where the carrier's palm lands and the two pairs of hands overlapped (3:22 of the Day 23 long video),
+## and his trunk stayed upright (fend_contact_probe: 2-4 degrees back at most) while he walked off. Now:
+##  - the trunk rocks back (FEND_HELD_ROCK_*): a spine turn about his right axis, a quick rise and a slower
+##    fall, so it is there whether the trunk is on physics or not (the muscles chase this pose);
+##  - the arms swing once (FEND_HELD_ARMS_*): both upper arms turned forward and out on top of the clip, the
+##    forward part shrinking as the chests close so they never reach into the carrier;
+##  - the legs step in short surges (PlayerController.fend_stumble_speed).
+## One swing, no flailing: real ones (docs/REAL_AFL_CONTACT_2026.md) put the arms out once and have their
+## balance back in 0.3-0.5 s. Visual only; the partial ragdoll's arm motors follow this pose.
+func _apply_fend_held(delta: float) -> void:
+	var body := get_parent() as Node3D
+	var controller := body as PlayerController
+	if not Tuning.FEND_HELD_ARMS or controller == null or _rig == null:
+		return
+	var age := controller.fend_held_age()
+	var want := 0.0
+	var carrier := controller.fend_held_by()
+	var live := age >= 0.0 and carrier != null and not controller.is_carrying() \
+		and Tuning.FEND_STRIKE_MODELS.has(_model_key())
+	if live:
+		want = smoothstep(0.0, Tuning.FEND_HELD_ARMS_RISE, age) \
+			* (1.0 - smoothstep(Tuning.FEND_HELD_ARMS_HOLD, Tuning.FEND_HELD_ARMS_END, age))
+	_held_arms = lerpf(_held_arms, want, 1.0 - exp(-(40.0 if want > _held_arms else 9.0) * delta))
+	var scale := clampf(controller.fend_held_closing() / Tuning.FEND_HELD_ARMS_FULL_SPEED, 0.35, 1.0)
+	# The trunk's rock back: a quick rise and a slower fall, (1 - e^-t/rise) e^-t/fall, normalised to 1 at its peak.
+	var rock_want := 0.0
+	if live:
+		var rise := Tuning.FEND_HELD_ROCK_RISE
+		var fall := Tuning.FEND_HELD_ROCK_FALL
+		var peak_t := rise * log(1.0 + fall / rise)
+		var peak := (1.0 - exp(-peak_t / rise)) * exp(-peak_t / fall)
+		rock_want = Tuning.FEND_HELD_ROCK_DEG * scale * (1.0 - exp(-age / rise)) * exp(-age / fall) / peak
+	_held_rock = lerpf(_held_rock, rock_want, 1.0 - exp(-30.0 * delta))
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	if skeleton == null:
+		return
+	if _held_rock > 0.05 and _lean_bone >= 0:
+		var back_s := (skeleton.global_basis.orthonormalized().inverse() * body.global_basis.x).normalized()
+		_turn_bone(skeleton, _lean_bone, Quaternion(back_s, deg_to_rad(_held_rock)))
+	if _held_arms < 0.01:
+		return
+	var ahead := -body.global_basis.z
+	ahead.y = 0.0
+	ahead = ahead.normalized()
+	# How much room there is ahead: the two chests are about 0.65 m apart in a hold, with the carrier's arm
+	# between them, so the swing forward shrinks as they close (the swing out to the sides does not).
+	var gap := INF
+	var carrier_anim := carrier.get_node_or_null(^"PlayerAnimation") as PlayerAnimation if carrier != null else null
+	var arm := carrier_anim.fend_arm_points() if carrier_anim != null else PackedVector3Array()
+	if arm.size() >= 5:
+		gap = (arm[4] - body.global_position).dot(ahead)
+	var room := clampf((gap - Tuning.FEND_HELD_ARMS_ROOM_FROM) / Tuning.FEND_HELD_ARMS_ROOM_SPAN, 0.1, 1.0)
+	var to_skeleton_basis := skeleton.global_basis.orthonormalized().inverse()
+	var right_s := (to_skeleton_basis * body.global_basis.x).normalized()
+	var ahead_s := (to_skeleton_basis * ahead).normalized()
+	# The upper arms turned on whatever the clip had them doing, so the elbows keep the clip's own bend: up
+	# and forward about the body's right axis, out to the side about its forward axis (a positive turn
+	# about the forward axis takes a hanging arm to the body's left: the right arm takes the minus).
+	for side: float in [-1.0, 1.0]:
+		var upper := skeleton.find_bone(StringName(("Left" if side < 0.0 else "Right") + "UpperArm"))
+		if upper < 0:
+			return
+		# The forward part goes first (by FEND_HELD_ARMS_HOLD + 0.15 s), the sideways part stays to END: a hand
+		# coming back across his body would cross the carrier, who is straight ahead.
+		var flex_k := (1.0 - smoothstep(Tuning.FEND_HELD_ARMS_HOLD - 0.1, Tuning.FEND_HELD_ARMS_HOLD + 0.1, age)) if age >= 0.0 else 0.0
+		var flex := deg_to_rad(Tuning.FEND_HELD_ARMS_FLEX_DEG * room * scale * _held_arms * flex_k)
+		var abduct := deg_to_rad(Tuning.FEND_HELD_ARMS_ABDUCT_DEG * scale * _held_arms)
+		_turn_bone(skeleton, upper, Quaternion(ahead_s, -side * abduct) * Quaternion(right_s, flex))
+
+
+## The two ruckmen have met in the air (PlayerController._ruck_air_knock; Tuning.RUCK_MEET_*, models in
+## FEND_STRIKE_MODELS): the trunk tips `tilt_deg` away from `rival` (`away` is the flat world line off him)
+## and the free hand goes flat onto his chest for RUCK_MEET_PALM_HOLD s. In the footage (docs/
+## REAL_AFL_CONTACT_2026.md 2.1) the trunk goes 10-15 degrees back about 0.1 s after the contact and is
+## upright again by the landing, and one or two palms are on the other man's chest; the physics trunk
+## alone gave 0-5 degrees (the legs hold the hips) and no hand went near him.
+func start_ruck_contact(rival: Node3D, away: Vector3, tilt_deg: float) -> void:
+	if ragdoll_active or not Tuning.FEND_STRIKE_MODELS.has(_model_key()):
+		return
+	away.y = 0.0
+	if away.length_squared() < 0.0001:
+		return
+	_ruck_age = 0.0
+	_ruck_away = away.normalized()
+	_ruck_tilt_deg = tilt_deg
+	_ruck_rival = rival
+	_ruck_palm_hold = Tuning.RUCK_MEET_PALM_HOLD if Tuning.RUCK_MEET_PALM else 0.0
+
+
+## The meeting's trunk tilt (a quick rise and a slower fall, (1 - e^-t/rise) e^-t/fall normalised to 1
+## at its peak) and the free palm on his chest. The tapping (right) arm is never touched.
+func _apply_ruck_contact(delta: float) -> void:
+	if _ruck_age < 0.0 and _ruck_tilt < 0.05 and _ruck_palm < 0.01:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D if _rig != null else null
+	var body := get_parent() as Node3D
+	if skeleton == null or body == null:
+		return
+	var tilt_want := 0.0
+	if _ruck_age >= 0.0:
+		_ruck_age += delta
+		var rise := Tuning.RUCK_MEET_TILT_RISE
+		var fall := Tuning.RUCK_MEET_TILT_FALL
+		var peak_t := rise * log(1.0 + fall / rise)
+		var peak := (1.0 - exp(-peak_t / rise)) * exp(-peak_t / fall)
+		tilt_want = _ruck_tilt_deg * (1.0 - exp(-_ruck_age / rise)) * exp(-_ruck_age / fall) / peak
+		_ruck_palm_hold = maxf(_ruck_palm_hold - delta, 0.0)
+		if _ruck_age > 1.0:
+			_ruck_age = -1.0
+			_ruck_rival = null
+	_ruck_tilt = lerpf(_ruck_tilt, tilt_want, 1.0 - exp(-30.0 * delta))
+	var rate := CONTACT_HANDS_RISE if _ruck_palm_hold > 0.0 else CONTACT_HANDS_FALL
+	_ruck_palm = lerpf(_ruck_palm, 1.0 if _ruck_palm_hold > 0.0 else 0.0, 1.0 - exp(-rate * delta))
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	if _ruck_tilt > 0.05 and _lean_bone >= 0:
+		# About up x away: a positive turn tips the top of the trunk toward `away`.
+		var axis := (to_skeleton * Vector3.UP.cross(_ruck_away)).normalized()
+		_turn_bone(skeleton, _lean_bone, Quaternion(axis, deg_to_rad(_ruck_tilt)))
+	if _ruck_palm > 0.01 and _ruck_rival != null and is_instance_valid(_ruck_rival):
+		_ruck_free_palm(skeleton, body)
+
+
+## The left hand flat on the other ruckman, on the front of the shoulder nearer to it and down that flank
+## ("hands to chest/shoulder" in the footage, docs/REAL_AFL_CONTACT_2026.md 2.1): the wrist put where the
+## turned hand has its palm Tuning.RUCK_MEET_PALM_AIR off his shirt (the same flat-palm geometry as the
+## fend, _fend_arm). Not his chest line: bodies at the capsules' limit (0.70 m) with both trunks tipped back
+## are 0.7-0.9 m chest to chest, which a 0.6 m arm does not span (ruck_contact_probe: the palm was 0.4-0.9 m
+## off him), and the two are often at different heights in the air (up to 0.4 m), so the palm goes to the
+## point of that flank nearest this shoulder, and only where the arm reaches (the weight fades out from the
+## arm's length plus a hand to a third longer), so it never stretches at empty air.
+func _ruck_free_palm(skeleton: Skeleton3D, body: Node3D) -> void:
+	var rival_rig := _ruck_rival.get_node_or_null(^"Rig/Skeleton3D") as Skeleton3D
+	var chest_bone := rival_rig.find_bone(&"Chest") if rival_rig != null else -1
+	var hips_bone := rival_rig.find_bone(&"Hips") if rival_rig != null else -1
+	var their_left := rival_rig.find_bone(&"LeftUpperArm") if rival_rig != null else -1
+	var their_right := rival_rig.find_bone(&"RightUpperArm") if rival_rig != null else -1
+	var upper := skeleton.find_bone(&"LeftUpperArm")
+	var lower := skeleton.find_bone(&"LeftLowerArm")
+	var hand := skeleton.find_bone(&"LeftHand")
+	if chest_bone < 0 or hips_bone < 0 or their_left < 0 or their_right < 0 or upper < 0 or lower < 0 or hand < 0 \
+			or not _grip.has(&"LeftHand"):
+		return
+	var toward := body.global_position - _ruck_rival.global_position
+	toward.y = 0.0
+	if toward.length_squared() < 0.0001 or toward.length() > CONTACT_HANDS_RANGE:
+		return
+	toward = toward.normalized()
+	var chest := rival_rig.global_transform * rival_rig.get_bone_global_pose(chest_bone).origin
+	var hips := rival_rig.global_transform * rival_rig.get_bone_global_pose(hips_bone).origin
+	var shoulder_w := skeleton.global_transform * skeleton.get_bone_global_pose(upper).origin
+	# His shoulder nearer to my left one (facing each other, his right), and the flank below it.
+	var near := rival_rig.global_transform * rival_rig.get_bone_global_pose(their_right).origin
+	var other_side := rival_rig.global_transform * rival_rig.get_bone_global_pose(their_left).origin
+	if other_side.distance_to(shoulder_w) < near.distance_to(shoulder_w):
+		near = other_side
+	var lateral := near - chest
+	lateral.y = 0.0
+	var on_flank := Geometry3D.get_closest_point_to_segment(shoulder_w, near, hips + lateral)
+	var surface := on_flank + toward * (Tuning.RUCK_MEET_PALM_DEPTH + Tuning.RUCK_MEET_PALM_AIR)
+	var to_skeleton_basis := skeleton.global_basis.orthonormalized().inverse()
+	var centre: Vector3 = (_grip[&"LeftHand"] as Dictionary).centre
+	var turned := CatchReach.palm_basis(centre, to_skeleton_basis * -toward, to_skeleton_basis * Vector3.UP)
+	var palm_local := Vector3(0.0, CatchReach.PALM_REACH, 0.0) \
+		+ CatchReach.palm_normal_local(centre) * Tuning.FEND_PALM_THICK
+	var wrist_s := skeleton.global_transform.affine_inverse() * surface - turned * palm_local
+	var upper_s := skeleton.get_bone_global_pose(upper).origin
+	var arm_length := (skeleton.get_bone_global_pose(lower).origin - upper_s).length() \
+		+ (skeleton.get_bone_global_pose(hand).origin - skeleton.get_bone_global_pose(lower).origin).length()
+	var weight := _ruck_palm * (1.0 - smoothstep(arm_length + 0.05, arm_length * 1.33, (wrist_s - upper_s).length()))
+	if weight < 0.01:
+		return
+	# The elbow out to its own side and down, as the brace holds it.
+	var pole := (-body.global_basis.x * 0.6 + Vector3.DOWN).normalized()
+	ArmIK.solve(skeleton, upper, lower, hand, wrist_s, pole, weight)
+	var now := skeleton.get_bone_global_pose(hand).basis.get_rotation_quaternion()
+	ArmIK.set_global_rotation(skeleton, hand, now.slerp(turned.get_rotation_quaternion(), weight))
 
 
 ## Aims the next brace's palms at `other`'s chest (Phase 2 step 4) rather
@@ -1658,6 +2178,350 @@ func set_shepherd(on: bool) -> void:
 	_shepherd_on = on
 
 
+## Holds the marking jostle's pose against `other` for a moment (set each tick).
+func set_jostle(spot: Jostle.Spot, other: Node3D) -> void:
+	_jostle_spot = spot
+	_jostle_other = other
+	_jostle_time = Tuning.JOSTLE_HOLD
+
+
+## The marking jostle's body (Jostle, LT; playtest 2027-01-02), post-mix on top
+## of the run: hips low, then the arms by where this body is on him. BEHIND, both
+## palms into the top of his back; FRONT (backed into him), arms out low and back
+## to feel where he is; SIDE, the near arm across his chest and the far one out
+## for balance. The trunk's lean into him is set_press, from the controller.
+func _apply_jostle_pose(delta: float) -> void:
+	var live := not ragdoll_active and current_state() == LOCOMOTION_STATE
+	_jostle_time = maxf(0.0, _jostle_time - delta)
+	var on := _jostle_time > 0.0 and is_instance_valid(_jostle_other)
+	_jostle = lerpf(_jostle, 1.0 if on else 0.0, 1.0 - exp(-Tuning.JOSTLE_BLEND_RATE * delta)) if live else 0.0
+	if _jostle < 0.01 or _rig == null or not is_instance_valid(_jostle_other):
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	var other_rig := _jostle_other.get_node_or_null(^"Rig/Skeleton3D") as Skeleton3D
+	if skeleton == null or body == null or other_rig == null:
+		return
+	_fill_stance_bones()
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	var right := (to_skeleton * body.global_basis.x).normalized()
+	var forward := (to_skeleton * -body.global_basis.z).normalized()
+	var up := (to_skeleton * body.global_basis.y).normalized()
+	_sink_hips(skeleton, up, right, Tuning.JOSTLE_CROUCH_DEG * _jostle * (1.0 - _side_weight()))
+
+	var chest_bone := other_rig.find_bone(&"Chest")
+	if chest_bone < 0:
+		return
+	var chest := other_rig.global_transform * other_rig.get_bone_global_pose(chest_bone).origin
+	var toward := _jostle_other.global_position - body.global_position
+	toward.y = 0.0
+	if toward.length_squared() < 1e-4:
+		return
+	toward = toward.normalized()
+	var body_right := body.global_basis.x.normalized()
+	var body_forward := -body.global_basis.z.normalized()
+	match _jostle_spot:
+		Jostle.Spot.BEHIND:
+			for side: Array in [["Left", -1.0], ["Right", 1.0]]:
+				var at := chest - toward * CONTACT_HANDS_SURFACE + body_right * CONTACT_HANDS_SPREAD * float(side[1]) \
+					+ Vector3.UP * 0.08
+				_palm_on(skeleton, body, side[0], at, toward, _jostle)
+		Jostle.Spot.FRONT:
+			for side: Array in [["Left", -1.0], ["Right", 1.0]]:
+				var out := right * float(side[1])
+				_aim_arm(skeleton, side[0], (out * 0.65 - up * 0.65 - forward * 0.4).normalized(),
+					(out * 0.75 - up * 0.45 - forward * 0.1).normalized(), _jostle)
+		Jostle.Spot.SIDE:
+			var near := "Right" if toward.dot(body_right) > 0.0 else "Left"
+			var far := "Left" if near == "Right" else "Right"
+			var at := chest + body_forward * CONTACT_HANDS_SURFACE - toward * 0.05
+			_palm_on(skeleton, body, near, at, -body_forward, _jostle)
+			var away := right * (1.0 if far == "Right" else -1.0)
+			_aim_arm(skeleton, far, (away * 0.75 - up * 0.66).normalized(),
+				(away * 0.6 - up * 0.4 + forward * 0.5).normalized(), _jostle)
+
+
+## Bends the knees `bend_deg` and brings the hips down by what that lifts the
+## lower foot, as the shepherd stance does.
+func _sink_hips(skeleton: Skeleton3D, up: Vector3, right: Vector3, bend_deg: float) -> void:
+	if bend_deg < 0.1:
+		return
+	for bone_name: StringName in [&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"RightUpperLeg",
+			&"RightLowerLeg", &"RightFoot", &"Hips"]:
+		if int(_stance_bones[bone_name]) < 0:
+			return
+	var before := _lowest_foot(skeleton, up)
+	for side: String in ["Left", "Right"]:
+		_turn_bone(skeleton, int(_stance_bones[StringName(side + "UpperLeg")]), Quaternion(right, deg_to_rad(bend_deg)))
+		_turn_bone(skeleton, int(_stance_bones[StringName(side + "LowerLeg")]), Quaternion(right, deg_to_rad(-2.0 * bend_deg)))
+		_turn_bone(skeleton, int(_stance_bones[StringName(side + "Foot")]), Quaternion(right, deg_to_rad(bend_deg)))
+	if _hips_position_animated < 0:
+		_hips_position_animated = 1 if _position_animated(&"Hips") else 0
+	if _hips_position_animated == 1:
+		var drop := _lowest_foot(skeleton, up) - before
+		if drop > 0.0:
+			var hips := int(_stance_bones[&"Hips"])
+			skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips) - up * drop)
+
+
+## Turns one arm so the upper arm lies along `upper_aim` and the forearm along
+## `lower_aim` (skeleton space), blended in by `weight`.
+func _aim_arm(skeleton: Skeleton3D, side: String, upper_aim: Vector3, lower_aim: Vector3, weight: float) -> void:
+	var chain: Array[int] = [int(_stance_bones[StringName(side + "UpperArm")]),
+		int(_stance_bones[StringName(side + "LowerArm")]), int(_stance_bones[StringName(side + "Hand")])]
+	if chain.has(-1):
+		return
+	var aims: Array[Vector3] = [upper_aim, lower_aim]
+	for link in 2:
+		var now := skeleton.get_bone_global_pose(chain[link + 1]).origin \
+			- skeleton.get_bone_global_pose(chain[link]).origin
+		if now.length_squared() < 1e-8:
+			continue
+		_turn_bone(skeleton, chain[link], Quaternion.IDENTITY.slerp(Quaternion(now.normalized(), aims[link]), weight))
+
+
+## ── The tackle contest's pose (Tuning's "The tackle contest") ─────────
+## While PlayerController has this body in a contest (or reaching into one on a
+## Lunge's dash): the tackler's knees bent and trunk into the carrier, both
+## arms round them at the height of the grip, or laid out and dragged by a grip
+## at the thighs; the carrier's catch steps. The trunk leans of both are
+## set_press, from the controller. Post-mix, off in a ragdoll or an action clip,
+## and only on bones every locomotion clip writes (no stacking).
+var _wrap := 0.0
+var _wrap_time := 0.0
+var _wrap_other: Node3D = null
+var _wrap_grip := &""
+var _wrap_drag := 0.0
+var _wrap_drag_on := false
+var _wrap_side := 0.0
+## Physics takes the body in a tick or two: the arms come inside its limits.
+var _wrap_to_physics := false
+var _catch_step := {}
+
+
+## Call every physics tick while the arms should be going round `other`; it
+## lapses on its own. `grip` is TackleContest's (&"high", &"waist", &"low"),
+## `drag` lays this body out behind them, `side` (-1, 0, 1) tips the head away.
+func set_wrap(other: Node3D, grip: StringName, drag := false, side := 0.0,
+		to_physics := false) -> void:
+	_wrap_side = side
+	_wrap_to_physics = to_physics
+	_wrap_other = other
+	_wrap_grip = grip
+	_wrap_drag_on = drag
+	_wrap_time = 0.1
+
+
+func clear_wrap() -> void:
+	_wrap_time = 0.0
+	_catch_step = {}
+
+
+## The wrap's weight and the drag's, 0-1 (for checks).
+func wrap_amount() -> float:
+	return _wrap
+
+
+func drag_amount() -> float:
+	return _wrap_drag
+
+
+## A carrier's catch step, as TackleContest takes it: `direction` (world) and
+## `length` (m) from where the foot is, over `duration` seconds.
+func catch_step(direction: Vector3, length: float, duration: float) -> void:
+	_catch_step = {"direction": direction, "length": length, "duration": maxf(duration, 0.05), "t": 0.0}
+
+
+func _apply_wrap_body(delta: float) -> void:
+	var live := not ragdoll_active and current_state() == LOCOMOTION_STATE
+	_wrap_time = maxf(0.0, _wrap_time - delta)
+	var on := _wrap_time > 0.0 and is_instance_valid(_wrap_other)
+	var ease := 1.0 - exp(-Tuning.TACKLE_CONTEST_WRAP_RATE * delta)
+	_wrap = lerpf(_wrap, 1.0 if on else 0.0, ease) if live else 0.0
+	_wrap_drag = lerpf(_wrap_drag, 1.0 if on and _wrap_drag_on else 0.0, ease) if live else 0.0
+	if _wrap < 0.01 or _rig == null:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or body == null:
+		return
+	_fill_stance_bones()
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	var right := (to_skeleton * body.global_basis.x).normalized()
+	var up := (to_skeleton * body.global_basis.y).normalized()
+	var crouch := float(Tuning.TACKLE_CONTEST_CROUCH_DEG.get(_wrap_grip, 0.0))
+	_sink_hips(skeleton, up, right, crouch * _wrap * (1.0 - _wrap_drag))
+	var head := skeleton.find_bone(&"head")
+	if head < 0:
+		head = skeleton.find_bone(&"Head")
+	if head >= 0 and _wrap_side != 0.0:
+		var forward := (to_skeleton * -body.global_basis.z).normalized()
+		_turn_bone(skeleton, head,
+			Quaternion(forward, deg_to_rad(Tuning.TACKLE_CONTEST_HEAD_TILT_DEG * _wrap_side * _wrap)))
+	var hips := int(_stance_bones[&"Hips"])
+	if _wrap_drag < 0.01 or hips < 0:
+		return
+	if _hips_position_animated < 0:
+		_hips_position_animated = 1 if _position_animated(&"Hips") else 0
+	if _hips_position_animated != 1:
+		return
+	# Laid out: the whole body tips forward at the hips, which come down, so
+	# the legs trail behind it; the head is lifted back to look.
+	var pitch := deg_to_rad(Tuning.TACKLE_CONTEST_DRAG_PITCH_DEG * _wrap_drag)
+	_turn_bone(skeleton, hips, Quaternion(right, -pitch))
+	var scale := maxf(skeleton.global_basis.get_scale().y, 0.001)
+	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips)
+		- up * Tuning.TACKLE_CONTEST_DRAG_HIPS_DROP * _wrap_drag / scale)
+	if head >= 0:
+		_turn_bone(skeleton, head, Quaternion(right, pitch * 0.55))
+
+
+## Both wrists round the far side of the carrier, at the chest, the waist or
+## the thighs, read off their bones.
+func _apply_wrap_arms() -> void:
+	if _wrap < 0.01 or _rig == null or ragdoll_active or not is_instance_valid(_wrap_other):
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var other_rig := _wrap_other.get_node_or_null(^"Rig/Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or other_rig == null or body == null:
+		return
+	var bones: Array[StringName] = [&"Chest"]
+	if _wrap_grip == &"waist":
+		bones = [&"Spine"]
+	elif _wrap_grip == &"low":
+		bones = [&"LeftUpperLeg", &"LeftLowerLeg", &"RightUpperLeg", &"RightLowerLeg"]
+	var centre := Vector3.ZERO
+	for bone_name: StringName in bones:
+		var idx := other_rig.find_bone(bone_name)
+		if idx < 0:
+			return
+		centre += other_rig.global_transform * other_rig.get_bone_global_pose(idx).origin
+	centre /= float(bones.size())
+	var toward := centre - body.global_position
+	toward.y = 0.0
+	if toward.length_squared() < 1e-4:
+		return
+	toward = toward.normalized()
+	var across := toward.cross(Vector3.UP).normalized()
+	var to_skeleton := skeleton.global_transform.affine_inverse()
+	var to_basis := skeleton.global_basis.orthonormalized().inverse()
+	_fill_stance_bones()
+	for side: Array in [["Left", -1.0], ["Right", 1.0]]:
+		var upper := int(_stance_bones[StringName(String(side[0]) + "UpperArm")])
+		var lower := int(_stance_bones[StringName(String(side[0]) + "LowerArm")])
+		var hand := int(_stance_bones[StringName(String(side[0]) + "Hand")])
+		if upper < 0 or lower < 0 or hand < 0:
+			continue
+		var s := float(side[1])
+		var at := centre + toward * Tuning.TACKLE_CONTEST_WRAP_BEHIND \
+			+ across * s * Tuning.TACKLE_CONTEST_WRAP_HAND_SPREAD
+		var pole := to_basis * (across * s * 0.4 + Vector3.DOWN)
+		ArmIK.solve(skeleton, upper, lower, hand, to_skeleton * at, pole.normalized(), _wrap)
+		# Dragged, the arms reach past the head for the thighs, beyond the
+		# ragdoll's shoulder; that is only brought in as physics takes them.
+		if _wrap_drag < 0.5 or _wrap_to_physics:
+			_keep_arm_in_limit(skeleton, upper, lower)
+
+
+## Swings an upper arm back to inside the ragdoll's shoulder limit (against
+## the chest). An arm posed past it is flung out sideways on the tick physics
+## takes the body, which is what a hug going to ground did.
+func _keep_arm_in_limit(skeleton: Skeleton3D, upper: int, lower: int) -> void:
+	var chest := skeleton.find_bone(&"Chest")
+	if chest < 0:
+		return
+	var turned := skeleton.get_bone_global_pose(chest).basis.get_rotation_quaternion() \
+		* skeleton.get_bone_global_rest(chest).basis.get_rotation_quaternion().inverse()
+	var rest := (turned * (skeleton.get_bone_global_rest(lower).origin
+		- skeleton.get_bone_global_rest(upper).origin)).normalized()
+	var now := (skeleton.get_bone_global_pose(lower).origin
+		- skeleton.get_bone_global_pose(upper).origin).normalized()
+	var excess := now.angle_to(rest) - deg_to_rad(Tuning.TACKLE_CONTEST_ARM_MAX_DEG)
+	var axis := now.cross(rest)
+	if excess <= 0.0 or axis.length_squared() < 1e-6:
+		return
+	ArmIK.set_global_rotation(skeleton, upper, Quaternion(axis.normalized(), excess)
+		* skeleton.get_bone_global_pose(upper).basis.get_rotation_quaternion())
+
+
+## The catch step's foot: from where it was, `length` along `direction`, up and
+## down, then handed back to the gait.
+func _apply_catch_step(delta: float) -> void:
+	if _catch_step.is_empty():
+		return
+	if ragdoll_active or _rig == null or current_state() != LOCOMOTION_STATE:
+		_catch_step = {}
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or body == null:
+		return
+	_catch_step.t = float(_catch_step.t) + delta
+	var k := float(_catch_step.t) / float(_catch_step.duration)
+	if k > 1.6:
+		_catch_step = {}
+		return
+	var direction: Vector3 = _catch_step.direction
+	var ankles: Array[Vector3] = []
+	for foot: StringName in [&"LeftFoot", &"RightFoot"]:
+		var idx := skeleton.find_bone(foot)
+		if idx < 0:
+			_catch_step = {}
+			return
+		ankles.append(skeleton.global_transform * skeleton.get_bone_global_pose(idx).origin)
+	if not _catch_step.has("leg"):
+		# The foot left behind is the one that comes through.
+		var leg := 0 if ankles[0].dot(direction) <= ankles[1].dot(direction) else 1
+		_catch_step.leg = leg
+		_catch_step.from = ankles[leg] - body.global_position
+	var leg_index: int = _catch_step.leg
+	var s := smoothstep(0.0, 1.0, clampf(k, 0.0, 1.0))
+	var at: Vector3 = body.global_position + (_catch_step.from as Vector3) \
+		+ direction * float(_catch_step.length) * s \
+		+ Vector3.UP * sin(PI * clampf(k, 0.0, 1.0)) * Tuning.TACKLE_CONTEST_STEP_LIFT
+	var weight := 1.0 if k <= 1.0 else 1.0 - (k - 1.0) / 0.6
+	if _planter == null:
+		_planter = FootPlanter.new()
+	_planter.place_ankle(skeleton, leg_index, ankles[leg_index].lerp(at, weight))
+
+
+## A palm laid on `at` (world) facing `into` (world), fingers up, the arm solved
+## to it (ArmIK) and blended in by `weight`.
+func _palm_on(skeleton: Skeleton3D, body: Node3D, side: String, at: Vector3, into: Vector3, weight: float) -> void:
+	var upper := int(_stance_bones[StringName(side + "UpperArm")])
+	var lower := int(_stance_bones[StringName(side + "LowerArm")])
+	var hand_name := StringName(side + "Hand")
+	var hand := int(_stance_bones[hand_name])
+	if upper < 0 or lower < 0 or hand < 0:
+		return
+	var to_skeleton := skeleton.global_transform.affine_inverse()
+	var to_basis := skeleton.global_basis.orthonormalized().inverse()
+	var wrist := to_skeleton * (at - into * 0.08)
+	var turned := Basis.IDENTITY
+	var flat_palm := _grip.has(hand_name)
+	if flat_palm:
+		var centre: Vector3 = (_grip[hand_name] as Dictionary).centre
+		turned = CatchReach.palm_basis(centre, to_basis * into, to_basis * Vector3.UP)
+		wrist = to_skeleton * at - turned * (Vector3(0.0, CatchReach.PALM_REACH, 0.0)
+			+ CatchReach.palm_normal_local(centre) * Tuning.FEND_PALM_THICK)
+	var outward := body.global_basis.x.normalized() * (-1.0 if side == "Left" else 1.0)
+	ArmIK.solve(skeleton, upper, lower, hand, wrist, (to_basis * (outward * 0.6 + Vector3.DOWN)).normalized(), weight)
+	if flat_palm:
+		var now := skeleton.get_bone_global_pose(hand).basis.get_rotation_quaternion()
+		ArmIK.set_global_rotation(skeleton, hand, now.slerp(turned.get_rotation_quaternion(), weight))
+
+
+## The bones the stance, and the jostle after it, turn.
+func _fill_stance_bones() -> void:
+	if not _stance_bones.is_empty():
+		return
+	for bone_name: StringName in [&"Hips", &"Spine", &"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot",
+			&"RightUpperLeg", &"RightLowerLeg", &"RightFoot", &"LeftUpperArm", &"RightUpperArm",
+			&"LeftLowerArm", &"RightLowerArm", &"LeftHand", &"RightHand"]:
+		_stance_bones[bone_name] = _find_animated_bone(bone_name)
+
+
 func set_intercept(on: bool) -> void:
 	_intercept_on = on
 
@@ -1682,11 +2546,7 @@ func _apply_stance_pose(delta: float) -> void:
 	var body := get_parent() as Node3D
 	if skeleton == null or body == null:
 		return
-	if _stance_bones.is_empty():
-		for bone_name: StringName in [&"Hips", &"Spine", &"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot",
-				&"RightUpperLeg", &"RightLowerLeg", &"RightFoot", &"LeftUpperArm", &"RightUpperArm",
-				&"LeftLowerArm", &"RightLowerArm", &"LeftHand", &"RightHand"]:
-			_stance_bones[bone_name] = _find_animated_bone(bone_name)
+	_fill_stance_bones()
 	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
 	var right := (to_skeleton * body.global_basis.x).normalized()
 	var forward := (to_skeleton * -body.global_basis.z).normalized()
@@ -1904,7 +2764,7 @@ func limb_motion() -> Dictionary:
 func _plant_feet(controller: PlayerController, delta: float) -> void:
 	var live := plant_feet and Tuning.FOOT_PLANT_ENABLED and controller != null and _rig != null \
 		and not ragdoll_active and not _lod_manual and current_state() == LOCOMOTION_STATE \
-		and not controller.is_ragdolled() and not _spin_yaw_set \
+		and not controller.is_ragdolled() and not _spin_yaw_set and _wrap_drag < 0.5 \
 		and (_side_gaits or (not _blend.y < -absf(_blend.x) and not controller.is_backpedaling() and not _going_back(controller))) \
 		and Tuning.FOOT_PLANT_MODELS.has(_model_key())
 	if not live:
@@ -2106,6 +2966,163 @@ func note_catch(world_position: Vector3, ball_velocity := Vector3.ZERO, ball_bas
 	_catch_max_time = CATCH_FLIGHT_MAX_TIME
 
 
+## ── Juke step ───────────────────────────────────────────────────────
+## The carrier's juke (PlayerController._update_evade) as a step (Tuning's "The
+## juke as a step"): the cut's path and timing are the controller's and are not
+## touched, this is how the body shows it. The foot on the cut side lifts, goes
+## JUKE_STEP_OUT m out across the line of the run and plants; the foot is held
+## there in the world while the hips sink and shift over it and the trunk banks
+## and tips into the cut; then it lets go and the leg comes back to the clip, the
+## push-off. After the foot planter and the brake, like them: the hips' position
+## (the one position the clips key) and both ankles re-solved. Models in
+## Tuning.JUKE_STEP_MODELS.
+var _jk_t := -1.0              ## seconds since the cut began; < 0 when none
+var _jk_side := 0.0            ## +1 the cut is to the left of the run, -1 the right
+var _jk_run := Vector3.FORWARD
+var _jk_plant := Vector3.INF   ## world: where the planted ankle came down
+var _jk_model := -1
+## For checks: the step's weight now, the widest the planted ankle got across
+## the run (m, measured on the solved pose), the hips' deepest drop (m).
+var juke_step_weight := 0.0
+var juke_step_foot_out := 0.0
+var juke_step_hip_drop := 0.0
+## Ankle height above the turf with the boot flat (FootPlanter's heel and ball
+## clearances put it at about this).
+const JUKE_ANKLE_FLAT := 0.09
+
+
+func _juke_model_ok() -> bool:
+	if _jk_model < 0:
+		_jk_model = 1 if Tuning.JUKE_STEP_MODELS.has(_model_key()) else 0
+	return _jk_model == 1
+
+
+## Whether this body's model plays the juke as a step (Tuning.JUKE_STEP_MODELS).
+## The controller asks, because JUKE_SIDESTEP only changes the cut's path for a
+## body that has the stepping foot to show for it: a Build 7 keeps the old turn.
+func juke_step_model() -> bool:
+	return Tuning.JUKE_STEP and _rig != null and _juke_model_ok()
+
+
+func juke_step_active() -> bool:
+	return _jk_t >= 0.0
+
+
+func _apply_juke_step(controller: PlayerController, delta: float) -> void:
+	juke_step_weight = 0.0
+	var progress := -1.0
+	if Tuning.JUKE_STEP and controller != null and _rig != null and not ragdoll_active and _juke_model_ok():
+		progress = controller.evade_progress()
+	var dur := Tuning.EVADE_DURATION
+	var t_push := Tuning.JUKE_STEP_PUSH * dur
+	if progress >= 0.0:
+		if _jk_t < 0.0:
+			_jk_t = 0.0
+			_jk_side = controller.evade_cut_side()
+			_jk_run = controller.evade_run()
+			_jk_plant = Vector3.INF
+			juke_step_foot_out = 0.0
+			juke_step_hip_drop = 0.0
+		else:
+			_jk_t += delta
+	elif _jk_t >= 0.0:
+		# The cut is over, or was cut short by a hit or a disposal: the foot lets
+		# go from here (never before the push, so a short one still settles).
+		_jk_t = maxf(_jk_t + delta, t_push)
+	if _jk_t < 0.0:
+		return
+	var t_end := dur + Tuning.JUKE_STEP_TAIL
+	if _jk_t >= t_end or ragdoll_active or _rig == null:
+		_jk_t = -1.0
+		_jk_plant = Vector3.INF
+		return
+	var sidestep := Tuning.JUKE_SIDESTEP
+	var t_land := (Tuning.JUKE_STEP_PLANT if sidestep else Tuning.JUKE_STEP_LAND) * dur
+	var w := smoothstep(0.0, t_land * 0.7, _jk_t) * (1.0 - smoothstep(t_push, t_end, _jk_t))
+	var foot_w := 1.0 - smoothstep(t_push, t_end, _jk_t)
+	juke_step_weight = w
+	if w < 0.005 and _jk_t > t_land:
+		return
+	var skeleton := _rig.get_node_or_null(^"Skeleton3D") as Skeleton3D
+	var body := get_parent() as Node3D
+	if skeleton == null or body == null:
+		return
+	if _hips_position_animated < 0:
+		_hips_position_animated = 1 if _position_animated(&"Hips") else 0
+	var hips := skeleton.find_bone(&"Hips")
+	if _hips_position_animated != 1 or hips < 0 or skeleton.get_bone_parent(hips) >= 0:
+		return
+	var to_skeleton := skeleton.global_basis.orthonormalized().inverse()
+	var right := (to_skeleton * body.global_basis.x).normalized()
+	var up := (to_skeleton * body.global_basis.y).normalized()
+	var base := body.global_position
+	var run := Vector3(_jk_run.x, 0.0, _jk_run.z)
+	run = run.normalized() if run.length_squared() > 0.0001 else -body.global_basis.z
+	# JUKE_SIDESTEP plants on the side OPPOSITE the cut (the foot pushes the body
+	# away from it); the old step planted on the cut's own side. `lat` points at the
+	# plant, `cut_lat` at where the body is going.
+	var plant_dir := -_jk_side if sidestep else _jk_side
+	var lat := run.rotated(Vector3.UP, plant_dir * PI * 0.5)
+	var cut_lat := run.rotated(Vector3.UP, _jk_side * PI * 0.5)
+	var ankles: Array[Vector3] = []
+	for foot: StringName in [&"LeftFoot", &"RightFoot"]:
+		var idx := skeleton.find_bone(foot)
+		if idx < 0:
+			return
+		ankles.append(skeleton.global_transform * skeleton.get_bone_global_pose(idx).origin)
+	# Leg 0 is the left, and goes out when the plant is on the left.
+	var leg := 0 if plant_dir > 0.0 else 1
+	var out_m := Tuning.JUKE_SIDESTEP_OUT if sidestep else Tuning.JUKE_STEP_OUT
+	var wide := base + lat * out_m + run * Tuning.JUKE_STEP_AHEAD
+	wide.y = base.y + JUKE_ANKLE_FLAT
+	var target := ankles[leg]
+	if _jk_t < t_land:
+		var e := smoothstep(0.0, 1.0, _jk_t / t_land)
+		target = ankles[leg].lerp(wide, e) + Vector3.UP * Tuning.JUKE_STEP_LIFT * sin(PI * e)
+	else:
+		if not _jk_plant.is_finite():
+			_jk_plant = wide
+		# The push-off ends when the body has gone over the foot and left it
+		# behind (the hips past the plant along the cut), however fast that is: a
+		# sprinting cut clears it in ~0.1 s, a jog's takes the whole step.
+		var past := maxf((base - _jk_plant).dot(cut_lat), 0.0)
+		var let_go := Tuning.JUKE_SIDESTEP_LET_GO if sidestep else Tuning.JUKE_STEP_LET_GO
+		foot_w = minf(foot_w, 1.0 - smoothstep(let_go.x, let_go.y, past))
+		target = ankles[leg].lerp(_jk_plant, foot_w) if foot_w < 1.0 else _jk_plant
+	var lat_s := (to_skeleton * lat).normalized()
+	var drop := (Tuning.JUKE_SIDESTEP_DROP if sidestep else Tuning.JUKE_STEP_DROP) * w
+	var shift := Tuning.JUKE_SIDESTEP_SHIFT if sidestep else Tuning.JUKE_STEP_SHIFT
+	skeleton.set_bone_pose_position(hips, skeleton.get_bone_pose_position(hips)
+		- up * drop + lat_s * shift * w)
+	juke_step_hip_drop = maxf(juke_step_hip_drop, drop)
+	if _planter == null:
+		_planter = FootPlanter.new()
+	var placed: Array[Vector3] = [ankles[0], ankles[1]]
+	placed[leg] = target
+	for i in 2:
+		_planter.place_ankle(skeleton, i, placed[i])
+	var solved_idx := skeleton.find_bone(&"LeftFoot" if leg == 0 else &"RightFoot")
+	var solved := skeleton.global_transform * skeleton.get_bone_global_pose(solved_idx).origin
+	juke_step_foot_out = maxf(juke_step_foot_out, (solved - base).dot(lat))
+	# Tipped into the cut, banked over the planted foot; the head takes most of
+	# the bank back out so the eyes stay level.
+	if _lean_bone >= 0:
+		var bank_axis := up.cross(lat_s).normalized()
+		# The side step stays square: the trunk only dips toward the foot it is
+		# loading, and that comes back out as the push starts. The old step banked
+		# into the cut.
+		var bank_deg := Tuning.JUKE_SIDESTEP_BANK_DEG if sidestep else Tuning.JUKE_STEP_BANK_DEG
+		var bank_w := w * (1.0 - smoothstep(t_land, t_land + 0.08, _jk_t)) if sidestep else w
+		var lean_deg := Tuning.JUKE_SIDESTEP_LEAN_DEG if sidestep else Tuning.JUKE_STEP_LEAN_DEG
+		_turn_bone(skeleton, _lean_bone, Quaternion(bank_axis, deg_to_rad(bank_deg) * bank_w)
+			* Quaternion(right, -deg_to_rad(lean_deg) * w))
+		var head := skeleton.find_bone(&"head")
+		if head < 0:
+			head = skeleton.find_bone(&"Head")
+		if head >= 0:
+			_turn_bone(skeleton, head, Quaternion(bank_axis, -deg_to_rad(bank_deg) * 0.6 * bank_w))
+
+
 ## ── Gather scoop ────────────────────────────────────────────────────
 ## A ball taken off the turf (PlayerController._try_gather and
 ## _update_ground_pickup call note_gather just before the take). The take is
@@ -2244,7 +3261,8 @@ func _hands_hold(skeleton: Skeleton3D, to_body: Transform3D, state: StringName) 
 	var from_right := to_body * (skeleton.get_bone_global_pose(int(right.bone)) * (right.centre as Vector3))
 	var keeper: StringName = ONE_HAND_STATES.get(state, &"")
 	if _fend > 0.01:
-		keeper = &"RightHand"   # the left is out fending (6Y)
+		# The fending hand is out (6Y); the ball stays in the other.
+		keeper = &"LeftHand" if _fend_hand_side() > 0.0 else &"RightHand"
 	var one := from_left
 	if keeper == &"RightHand" or (keeper == &"" \
 			and from_right.distance_squared_to(_last_hold) < from_left.distance_squared_to(_last_hold)):
@@ -2275,6 +3293,7 @@ func play_action(action: Tuning.Action) -> void:
 	match action:
 		Tuning.Action.MARK_SAFE, Tuning.Action.MARK_RUNNING, Tuning.Action.MARK_AGGRESSIVE:
 			state = _select_mark_state(action, state)
+	_lod_wake()
 	_mark_context = {}
 	if _wrestle_layers.has(state):
 		_wrestle_clock = 0.0
@@ -2294,6 +3313,7 @@ func play_action(action: Tuning.Action) -> void:
 func play_state(state: StringName) -> bool:
 	if _playback == null or _player == null or not _player.has_animation(state):
 		return false
+	_lod_wake()
 	_playback.travel(state)
 	return true
 
@@ -2437,6 +3457,7 @@ func getup_info(state: StringName) -> Dictionary:
 func play_getup(state: StringName) -> bool:
 	if _playback == null or not _getups.has(state):
 		return false
+	_lod_wake()
 	_playback.start(state)
 	return true
 
@@ -2580,8 +3601,17 @@ func _measure_grip() -> Dictionary:
 			poses[hand] = pose
 			centre += (pose.origin + pose.basis.y.normalized() * PALM_REACH) * 0.5
 		var grip := {}
+		var fit := Tuning.BALL_GRIP_FIT and Tuning.BALL_GRIP_FIT_MODELS.has(key)
 		for hand: StringName in hands:
 			grip[hand] = (poses[hand] as Transform3D).affine_inverse() * centre
+			if fit:
+				# Out from the bone to the ball's half width (Tuning's BALL_GRIP_OFF),
+				# the same direction: the ball beside the palm, not through it.
+				var c: Vector3 = grip[hand]
+				var side := Vector3(c.x, 0.0, c.z)
+				if side.length() > 0.001 and side.length() < Tuning.BALL_GRIP_OFF:
+					side = side.normalized() * Tuning.BALL_GRIP_OFF
+					grip[hand] = Vector3(side.x, c.y, side.z)
 		# Where the carry holds the ball, on the chest (see "Catch reach").
 		var chest := skeleton.find_bone(&"Chest")
 		if chest >= 0:

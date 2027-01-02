@@ -44,6 +44,7 @@ enum Phase { WAITING, HOLDING, DONE }
 
 const WAIST := &"Spine"
 const CHEST := &"Chest"
+const HIPS := &"Hips"
 ## forearm -> its upper arm.
 const ARMS := {&"LeftLowerArm": &"LeftUpperArm", &"RightLowerArm": &"RightUpperArm"}
 ## The most the reach bends an elbow (deg, 0 = straight). PhysicsRagdoll's
@@ -69,9 +70,27 @@ var last_gaps := {}
 var held_time := 0.0
 
 
-func _init(tackler: PlayerRagdoll, target: PlayerRagdoll) -> void:
+## The carrier's body the arms go round: the waist, unless the tackle's grip
+## was higher or lower (TackleContest's &"high" / &"low").
+var _hold_bone := WAIST
+## How far below that bone the arms go (m at rig scale 1), and whether the
+## chests are hugged together. Not for a grip at the thighs: pulling the
+## tackler's chest toward the carrier there either lifted the dragged tackler
+## upright or sat the carrier back down on them, where legs caught from behind
+## should send them forward.
+var _drop := 0.0
+var _hug := true
+
+
+func _init(tackler: PlayerRagdoll, target: PlayerRagdoll, grip := &"") -> void:
 	_tackler = tackler
 	_target = target
+	if grip == &"high":
+		_hold_bone = CHEST
+	elif grip == &"low":
+		_hold_bone = HIPS
+		_hug = false
+		_drop = Tuning.TACKLE_CONTEST_LOW_HOLD_DROP
 
 
 func is_done() -> bool:
@@ -124,7 +143,7 @@ func _both(p: PlayerRagdoll.Phase) -> bool:
 func _bind() -> void:
 	var tackler := _tackler.ragdoll()
 	var target := _target.ragdoll()
-	var waist := target.body(WAIST)
+	var waist := target.body(_hold_bone)
 	var to_waist := waist.global_transform.affine_inverse()
 	var line := waist.global_position - tackler.body(CHEST).global_position
 	line.y = 0.0
@@ -132,7 +151,7 @@ func _bind() -> void:
 	var left := Vector3.UP.cross(line).normalized()
 	var scale := target.rig_scale()
 	var radius := Tuning.TACKLE_WRAP_TORSO_RADIUS * scale
-	var centre := waist.global_position
+	var centre := waist.global_position + Vector3.DOWN * _drop * scale
 	# Whichever arm's shoulder is further to the tackler's left takes the
 	# left side, so it doesn't hang on which way the rig names its arms.
 	var forearms: Array = ARMS.keys()
@@ -154,7 +173,7 @@ func _bind() -> void:
 func _hold(delta: float) -> void:
 	var tackler := _tackler.ragdoll()
 	var target := _target.ragdoll()
-	var waist := target.body(WAIST)
+	var waist := target.body(_hold_bone)
 	var xf := waist.global_transform
 	var line := (xf.basis * _line_local).normalized()
 	# The grip comes on over TACKLE_WRAP_GRIP_RAMP. At the bind the wrist is
@@ -190,9 +209,9 @@ func _hold(delta: float) -> void:
 		var down := tackler.is_down()
 		var slack := Tuning.TACKLE_WRAP_DOWN_DEADZONE * target.rig_scale() if down else 0.0
 		var change := _closing_change(wrist, goal, tackler.point_velocity(forearm, wrist),
-			target.point_velocity(WAIST, goal), slack)
+			target.point_velocity(_hold_bone, goal), slack)
 		var mass := 1.0 / (1.0 / tackler.point_mass(forearm, wrist, change)
-			+ 1.0 / target.point_mass(WAIST, goal, change))
+			+ 1.0 / target.point_mass(_hold_bone, goal, change))
 		var j := (change * mass).limit_length(cap * (Tuning.TACKLE_WRAP_DOWN_GRIP if down else 1.0))
 		fore.apply_impulse(j, wrist - fore.global_position)
 		waist.apply_impulse(-j, goal - waist.global_position)
@@ -202,7 +221,7 @@ func _hold(delta: float) -> void:
 	var gap := chest_c.global_position - chest_t.global_position
 	last_gaps[&"chest"] = gap.length()
 	var reach := Tuning.TACKLE_WRAP_HUG_DISTANCE * target.rig_scale()
-	if gap.length() > reach:
+	if _hug and gap.length() > reach:
 		var goal := chest_t.global_position + gap.normalized() * (gap.length() - reach)
 		var j := (_closing_change(chest_t.global_position, goal, chest_t.linear_velocity,
 			chest_c.linear_velocity) / (1.0 / chest_t.mass + 1.0 / chest_c.mass)).limit_length(cap)

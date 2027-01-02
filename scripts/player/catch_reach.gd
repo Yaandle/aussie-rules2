@@ -76,6 +76,25 @@ static func apply(skeleton: Skeleton3D, grip: Dictionary, target: Vector3,
 	return true
 
 
+## The palm's normal in the hand's own frame, for a palm laid flat on something (the fend,
+## PlayerAnimation._fend_arm). The grip's ball centre sits beside the palm, out along the fingers
+## a little too (the ball is gripped over the knuckles), so its direction from the palm is a
+## diagonal; the palm's own normal is that with the along-the-fingers part taken out (the hand's
+## +Y runs down the fingers). Measured (fend_contact_probe): the hand's +X on the left, -X on the right.
+static func palm_normal_local(centre: Vector3) -> Vector3:
+	var n := Vector3(centre.x, 0.0, centre.z)
+	return n.normalized() if n.length_squared() > 1e-8 else Vector3.RIGHT
+
+
+## The hand's rotation (skeleton space) with its palm facing `normal` and its fingers up the
+## `fingers` side (a palm on a chest: normal at him, fingers up). Exact for the normal, which is
+## square to the fingers' axis, and as close as the hand allows for the fingers.
+static func palm_basis(centre: Vector3, normal: Vector3, fingers: Vector3) -> Basis:
+	var local := _frame(palm_normal_local(centre), Vector3.UP)
+	var world := _frame(normal, fingers)
+	return world * local.inverse()
+
+
 ## The hand's rotation (skeleton space) that sends its palm-to-ball direction
 ## (`centre` in the hand's frame, less the palm point along the hand) onto
 ## `inward` and its length onto `fingers`: a two-vector fit, exact for the

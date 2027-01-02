@@ -53,6 +53,11 @@ var press_intensity := 1.0
 ## ai_reaction_scale()); 1.0 everywhere else, this file's original timing.
 var reaction_scale := 1.0
 
+## How keen this brain is to have a shot, a Settings.Difficulty (it indexes
+## Tuning's AI_SHOT_* arrays). FullGame._configure_ai_brain sets it; NORMAL for
+## a brain nobody configures.
+var shot_level: int = Settings.Difficulty.NORMAL
+
 ## Drill-only dial: multiplies the gait a carrying brain runs for goal at
 ## in _think_carrying (1.0 is this file's original un-tuned behaviour).
 ## Added for the old chase-from-behind tackling drill — a straight foot
@@ -126,6 +131,9 @@ var _ball_was_held := true
 var _ruck_me: PlayerController = null
 var _ruck_tapped := false
 var _ruck_seen_at := -1
+## Where this ruckman was put when he was nominated into a contest (FullGame places the
+## two either side of the spot), held until the contest is over. Vector3.INF = none.
+var _ruck_stand := Vector3.INF
 var _reaction_timer := 0.0
 
 ## An aimed disposal winding up — the receiver, how many physics frames of
@@ -163,7 +171,7 @@ static var effort_runs := Tuning.AI_EFFORT_RUNS
 ## for both teams; per brain, two sides can play differently. The defaults are
 ## those numbers, so a brain nobody gives a plan plays exactly as before.
 ## lateral_bias and press_intensity above are the other two knobs.
-## CoachGamePlan.apply_knobs is what sets them; nothing in a match does yet.
+## CoachGamePlan.apply_knobs is what sets them (FullGame._configure_ai_brain).
 var shot_range := Tuning.AI_KICK_RANGE
 var handball_max := Tuning.AI_HANDBALL_MAX
 var kick_max := Tuning.AI_KICK_MAX
@@ -176,6 +184,28 @@ var support_pull := Tuning.AI_SUPPORT_PULL
 var zone_pull := flow_zone_pull
 var carrier_pull := flow_carrier_pull
 var man_on_man := flow_matchups
+var handball_free := flow_handball_free
+## Tuning's COACH TACTICS. formation_lean: -1 defensive, 0 balanced, 1 attacking.
+var formation_lean := 0.0
+var run_carry := 0.0
+var effort_eager := 1.0
+var second_press := false
+var press_delay_scale := 1.0
+## How far the plan moved Ball Movement from the standard: below 0 corridor,
+## above 0 boundary, as a share of the way to that end.
+var width_pref := 0.0
+## How far behind him a pass may go when he isn't pressured (a dot product with
+## the way to goal).
+var min_forward := Tuning.AI_DISPOSAL_MIN_FORWARD
+## Where this carrier got the ball, for run_carry. INF while he hasn't got it.
+var _carry_from := Vector3.INF
+## Learned positioning (docs/DQL_PLAN.md): a policy that may correct where this
+## brain sends an off-ball player (_learned_run). null, which is every match
+## today, is the AI in this file, untouched.
+var policy: DqlPolicy = null
+var _dql_choice := 0
+var _dql_next_frame := 0
+var _dql_holder: Node = null   ## who had the ball when a lead was chosen
 ## Off-ball flow state (Tuning.AI_OFFBALL_FLOW). `_look` is this frame's body
 ## facing for PlayerBrain.look_direction (ZERO: face the heading), `_looking`
 ## the hysteresis of _face_ball, `_sway` seconds of pacing for _hold, and
@@ -242,6 +272,7 @@ func update(controller: PlayerController, delta: float) -> void:
 		_call_charge = -1.0
 		_kick_receiver = null
 		_shot_frames = 0
+		_carry_from = Vector3.INF
 
 	var pos := controller.global_position
 	var team := controller.team
@@ -249,6 +280,18 @@ func update(controller: PlayerController, delta: float) -> void:
 	if controller.is_carrying():
 		_ball_was_held = true
 		_think_carrying(controller, delta, pos)
+		return
+
+	if not controller.is_ruck_contestant():
+		# Between contests, every frame: wants_hit_out is only asked while he IS one, so
+		# its own reset never ran and _ruck_tapped stayed true after the first tap of
+		# the match. From then on the AI ruckman never leapt again (2026-12-28 playtest:
+		# "the opposition ruckman is not really competing for the ruck tap").
+		_ruck_stand = Vector3.INF
+		_ruck_tapped = false
+		_ruck_seen_at = -1
+	elif Tuning.AI_RUCK_HOLDS_SPOT:
+		_think_ruck_contest(controller, pos)
 		return
 
 	var holder := ball.holder() as PlayerController
@@ -349,9 +392,49 @@ func look_direction(_controller: PlayerController) -> Vector3:
 	return _look
 
 
+## One of the two nominated ruckmen, from the moment he is placed at the contest until it
+## is over (a tap connects, or the window lapses): stand where he was put and face the
+## ball, whatever the ball is doing. Playtest 2026-12-28: "the opposition ruckman does not
+## compete for the ruck tap, it just goes for the ball/player". He used to be handled like
+## any other man: while the umpire held the ball he walked back toward his kickoff slot, and
+## the moment it was thrown up the ball was loose and he chased it, so he was 4-5 m from it,
+## out of leap range (RUCK_CONTEST_JUMP_RANGE), when it topped out, and jumped (if at all)
+## as it fell past him. A ruckman stays under it and goes up for it (wants_hit_out times
+## the leap, PlayerController._ruck_reach carries him under the ball while he is in the air).
+func _think_ruck_contest(controller: PlayerController, pos: Vector3) -> void:
+	if not _ruck_stand.is_finite():
+		_ruck_stand = pos
+	var under := _ruck_stand
+	if ball.is_airborne() and not ball.is_held and controller.current_action() != Tuning.Action.HIT_OUT:
+		# The toss is up: step in under where it will top out (at most AI_RUCK_STEP of the
+		# way from where he was put), so the leap's reach (PlayerController._ruck_reach) has
+		# the ball to close on, not a ball a metre and a half off his shoulder.
+		var top := ball.global_position + ball.linear_velocity \
+			* (maxf(ball.linear_velocity.y, 0.0) / Tuning.GRAVITY)
+		var flat := Vector3(top.x, _ruck_stand.y, top.z) - _ruck_stand
+		under = _ruck_stand + flat.limit_length(Tuning.AI_RUCK_STEP)
+		_move_toward(under, pos, 0.7)
+	else:
+		_move_toward(under, pos, 0.5)
+	# Facing the other ruckman across the spot, as they stand at a real ball-up (Tuning's
+	# RUCK_FACE_EACH_OTHER): the ball is between them, so it is still in front of him.
+	var watched := ball.global_position
+	if Tuning.RUCK_FACE_EACH_OTHER:
+		var rival := controller.ruck_rival()
+		if rival != null:
+			watched = rival.global_position
+	var to_ball := watched - pos
+	to_ball.y = 0.0
+	if to_ball.length() > 0.3:
+		_look = to_ball.normalized()
+	else:
+		_look = Vector3.ZERO
+
+
 ## A ruckman reads the toss: once the ball is in the air in his reach he taps, after
 ## a reaction time (AI_RUCK_REACTION_*, scaled by reaction_scale like the loose-ball
-## one). PlayerController._update_ruck_contest latches it and leaps at the ball's
+## one), and not before the ball is no more than the leap's own length (HIT_OUT's
+## contact) from topping out, so his palm arrives as the ball does. PlayerController._update_ruck_contest latches it and leaps at the ball's
 ## peak, exactly as it does for a human's RB; the contact is the same palm-and-ball
 ## geometry, so who wins is timing and reach, never a roll.
 func wants_hit_out() -> bool:
@@ -365,6 +448,11 @@ func wants_hit_out() -> bool:
 	var frame := Engine.get_physics_frames()
 	if _ruck_seen_at < 0:
 		_ruck_seen_at = frame
+	# A higher toss than the usual one is gone up for later: contact is a fixed
+	# HIT_OUT_CONTACT after the press, so press that long before the ball's top.
+	var to_top := maxf(ball.linear_velocity.y, 0.0) / Tuning.GRAVITY
+	if Tuning.AI_RUCK_TIMES_THE_TOP and to_top > Tuning.action_contact_time(Tuning.Action.HIT_OUT):
+		return false
 	var wait := Tuning.AI_RUCK_REACTION * reaction_scale * Engine.physics_ticks_per_second
 	if frame - _ruck_seen_at < wait:
 		return false
@@ -498,21 +586,39 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 			_kick_aim_point = controller.kick_lead_point(_kick_receiver,
 				_kick_charge_planned, maxf(_kick_hold_timer, 0.0))
 		_move_toward(_kick_aim_point, pos, _kick_hold_gait)
+		_kick_pressed = true
+		# The hold counts only while the stance can run. Through a stun or an
+		# action it waits, or the boot gets just what is left of the planned
+		# charge and the kick dribbles out short.
+		if controller.is_disposal_held_up():
+			return
 		if _kick_hold_timer > 0.0:
-			_kick_pressed = true
 			_kick_hold_timer -= delta
 		else:
 			# Stay "in stance" one last tick and pulse execute together, so
 			# PlayerController sees wants_kick() and wants_kick_execute()
 			# true on the same frame, as a human holding LT and tapping RT
 			# would land it.
-			_kick_pressed = true
 			_kick_execute_pressed = true
 			_kick_committed = false
 		return
 
+	# Through his own kick or handball he holds the line and pace he struck it
+	# on. Turning to run at goal there put that pace into the ball, and the kick
+	# sailed past the man (mark_pass_check: released at 2.9 m/s, not 0.6).
+	var action := controller.current_action()
+	if action == Tuning.Action.KICK or action == Tuning.Action.HANDBALL:
+		return
+
 	var goal_point := _goal_point(pos)
-	_move_toward(goal_point, pos, carry_gait_scale)
+	# The walk-back owns his feet; through anything else he keeps running.
+	_move_toward(goal_point, pos, 0.0 if controller.is_retreating_from_mark() else carry_gait_scale)
+	# Nothing can be started while the catch is still playing, he's stunned or
+	# he's walking back off a mark, so nothing is decided until he's free, and then
+	# on where everyone is by then. A kick committed early used to run its hold
+	# timer anyway and dribbled out short (mark_pass_check).
+	if controller.is_disposal_held_up():
+		return
 
 	# Straight-line distance to the goal LINE, not to the (possibly
 	# lateral-biased) aim point — otherwise a strong boundary bias would
@@ -529,18 +635,53 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	var pressure_radius := Tuning.AI_PRESSURE_RADIUS
 	if offball_flow:
 		pressure_radius = minf(pressure_radius, flow_pressure_radius)
-	var pressured := _nearest_opponent_distance(controller, pos) < pressure_radius
-	var shot_charge := _shot_charge(controller, pos) if dist <= shot_range * 1.4 else 1.5
+	# A man with a mark or a free can't be tackled, so nobody is pressuring him
+	# however close they stand (he was passing off set shots for the man beside him).
+	var nearest := _nearest_opponent_distance(controller, pos)
+	if controller.is_protected():
+		nearest = INF
+	var pressured := nearest < pressure_radius
+	if _carry_from == Vector3.INF:
+		_carry_from = pos
+	var range_now := shot_range + Tuning.AI_SHOT_RANGE_EXTRA[shot_level]
+	# A set shot is judged from the mark and kicked from the end of the walk-back.
+	if controller.holds_set_shot_mark(Tuning.FIELD_LENGTH):
+		range_now += Tuning.MARK_RETREAT_DISTANCE
+	var shot_charge := _shot_charge(controller, pos) if dist <= range_now * 1.4 else 1.5
+	var mouth := _shot_mouth_deg(pos)
+	var angle_ok := mouth >= Tuning.AI_SHOT_MIN_MOUTH_DEG[shot_level]
 
-	# A runnable, unpressured shot still beats going looking for a pass, if
-	# it's one this player can reach (past full charge it falls short).
-	# Square up to the goal first (_shot_frames), then charge at a jog.
-	var angle_ok := _shot_mouth_deg(pos) >= Tuning.AI_SHOT_MIN_MOUTH_DEG
-	if dist <= shot_range and not pressured and shot_charge <= 1.0 and angle_ok:
-		_shot_frames = Tuning.AI_SHOT_TURN_FRAMES
-		_shot_charge_planned = shot_charge
-		_shot_aim_planned = _shot_aim(controller, pos, false)
-		_move_toward(_shot_point(), pos, Tuning.AI_SHOT_HOLD_GAIT)
+	# A shot in range that this player can reach (past full charge it falls
+	# short) beats going looking for a pass. A hard one (tight, long or closed
+	# down) is centred to someone clearly better placed if there is one.
+	# Otherwise square up to the goal (_shot_frames) and charge at a jog, or,
+	# closed down, snap it. Past shot_range only a leg with something to spare
+	# tries (charge under full).
+	var long_shot := dist > shot_range
+	if dist <= range_now and shot_charge <= 1.0 and angle_ok \
+			and not (long_shot and shot_charge >= 0.999):
+		var closed := nearest < minf(pressure_radius, Tuning.AI_SHOT_CLOSED_RADIUS[shot_level])
+		var centre: PlayerController = null
+		if closed or long_shot or mouth < Tuning.AI_SHOT_TIGHT_MOUTH_DEG:
+			centre = _centre_option(controller, pos)
+		if centre != null:
+			_pass_to(centre, pos.distance_to(centre.global_position) >= Tuning.AI_KICK_MIN)
+			return
+		if not closed:
+			_shot_frames = Tuning.AI_SHOT_TURN_FRAMES
+			_shot_charge_planned = shot_charge
+			_shot_aim_planned = _shot_aim(controller, pos, false)
+			_move_toward(_shot_point(), pos, Tuning.AI_SHOT_HOLD_GAIT)
+			return
+		if pos.distance_to(_shot_point()) <= Tuning.AI_SNAP_RANGE[shot_level]:
+			_commit_kick(shot_charge, _shot_aim(controller, pos, true), carry_gait_scale)
+			return
+
+	# A run-and-carry side takes the ground in front of it first (the shot above
+	# still comes before this, and a man closing ends the run).
+	if run_carry > 0.0 and not controller.is_protected() \
+			and nearest >= Tuning.COACH_CARRY_SPACE \
+			and pos.distance_to(_carry_from) < run_carry:
 		return
 
 	# Otherwise look for the best teammate to give it to (see
@@ -553,7 +694,7 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 		# them a kick, against the real 0.5).
 		var hand_max := handball_max
 		if offball_flow and not pressured:
-			hand_max = minf(hand_max, flow_handball_free)
+			hand_max = minf(hand_max, handball_free)
 		# A kick shorter than AI_KICK_MIN is no kick at all (2026-12-23 playtest: "the CPU
 		# is kicking it too short, or into me"): under 15 m it is not even a mark, so
 		# the unpressured carrier's 10-17 m "kicks" became a short ball at a man's
@@ -568,7 +709,7 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 	# the charge for the distance (it was a 0.4 charge down the carry line,
 	# which dribbled out short from anywhere past ~25 m).
 	if pressured:
-		if dist <= shot_range * 1.4 and angle_ok:
+		if dist <= range_now * 1.4 and angle_ok:
 			_commit_kick(minf(shot_charge, 1.0), _shot_aim(controller, pos, true), carry_gait_scale)
 		else:
 			_handball_pressed = true
@@ -703,19 +844,23 @@ func _think_support(controller: PlayerController, holder: PlayerController, pos:
 		if _lead_runner:
 			var run_to := _lead_run_target(controller, holder, pos)
 			run_to += _spacing_push(controller, pos) * 0.5
+			if _learned_run(controller, pos, run_to):
+				return
 			_move_toward(run_to, pos, Tuning.AI_LEAD_GAIT)
 			return
 	else:
 		_lead_runner = false
-	var target := home_position.lerp(ball.global_position, support_pull)
+	var target := _take_side(controller, _pulled(support_pull))
 	# Half-weighted, not a full lean onto _lateral_target_z(pos) — a
 	# support run is already anchored between home_position and the ball;
 	# fully overriding its own Z with the boundary lean would fight that
 	# anchor rather than just colouring it toward the team's preference.
-	target.z = lerpf(target.z, _lateral_target_z(pos), 0.5)
+	target.z = lerpf(target.z, _lateral_target_z(pos), minf(0.5 + absf(width_pref), 0.9))
 	# Audit point 4: spread off the nearest teammate so support runs don't
 	# stack onto the same point.
 	target += _spacing_push(controller, pos)
+	if _learned_run(controller, pos, _inside_ground(target)):
+		return
 	if offball_flow:
 		_hold(controller, _inside_ground(target), pos, 0.6)
 	else:
@@ -775,6 +920,11 @@ func _lead_run_target(controller: PlayerController, holder: PlayerController, po
 	var target := Vector3(zone.x, 0.0, zone.z + side * Tuning.AI_LEAD_LATERAL)
 	if _nearest_opponent_distance_to(controller, target) < Tuning.AI_PRESSURE_RADIUS:
 		target.z += side * Tuning.AI_LEAD_OPEN_SHIFT
+	if width_pref < 0.0:
+		target.z = lerpf(target.z, 0.0, -width_pref * Tuning.COACH_WIDTH_PULL)
+	elif width_pref > 0.0:
+		target.z = lerpf(target.z, side * Tuning.FIELD_HALF_WIDTH * Tuning.COACH_WIDE_LANE,
+			width_pref * Tuning.COACH_WIDTH_PULL)
 	target.x = clampf(target.x, -Tuning.FIELD_HALF_LENGTH + 6.0, Tuning.FIELD_HALF_LENGTH - 6.0)
 	target.z = clampf(target.z, -Tuning.FIELD_HALF_WIDTH + 5.0, Tuning.FIELD_HALF_WIDTH - 5.0)
 	return target
@@ -797,10 +947,16 @@ func _think_defend(controller: PlayerController, holder: PlayerController, pos: 
 		if offball_flow:
 			if holder != _press_holder:
 				_press_holder = holder
-				_press_wait = flow_press_delay * reaction_scale * randf_range(0.75, 1.25)
+				_press_wait = flow_press_delay * reaction_scale * press_delay_scale \
+				* randf_range(0.75, 1.25)
 			_press_wait = maxf(_press_wait - 1.0 / Engine.physics_ticks_per_second, 0.0)
 			keeping_up = keeping_up and _press_wait <= 0.0
 		_tackle_wanted = in_range and keeping_up
+	elif second_press and pos.distance_to(holder.global_position) <= Tuning.COACH_SECOND_PRESS_RANGE \
+			and SpatialQuery.rank_on_team(controller, controller.team, holder.global_position) == 1:
+		_decision_committed = true
+		_move_toward(holder.global_position, pos, 1.0)
+		_tackle_wanted = pos.distance_to(holder.global_position) <= Tuning.TACKLE_RADIUS * 1.2
 	elif offball_flow:
 		_shadow_or_zone(controller, pos, holder)
 	else:
@@ -845,7 +1001,7 @@ func _shot_point() -> Vector3:
 
 ## The angle the goal mouth (between the two goal posts) fills from `pos`,
 ## degrees: ~10 from 35 m straight in front, under 4 from deep in a pocket.
-## A shot needs Tuning.AI_SHOT_MIN_MOUTH_DEG of it. The range check alone
+## A shot needs Tuning.AI_SHOT_MIN_MOUTH_DEG of it (by shot_level). The range check alone
 ## measures down the ground, so the AI shot from anywhere near the line,
 ## the boundary included.
 func _shot_mouth_deg(pos: Vector3) -> float:
@@ -857,6 +1013,30 @@ func _shot_mouth_deg(pos: Vector3) -> float:
 	if a.length_squared() < 0.01 or b.length_squared() < 0.01:
 		return 180.0
 	return rad_to_deg(a.angle_to(b))
+
+
+## The teammate to centre it to instead of having a hard shot: clearly better
+## placed (a wider view of the goal, Tuning's AI_CENTRE_*), free, with a clear
+## lane. The widest view wins. null when nobody is, and then he has the shot.
+func _centre_option(controller: PlayerController, pos: Vector3) -> PlayerController:
+	var best: PlayerController = null
+	var best_mouth := maxf(_shot_mouth_deg(pos) * Tuning.AI_CENTRE_BETTER,
+		Tuning.AI_CENTRE_MIN_MOUTH_DEG)
+	for mate in PlayerRegistry.all():
+		if mate == controller or mate.team != controller.team:
+			continue
+		var at := mate.global_position
+		var d := Vector2(at.x - pos.x, at.z - pos.z).length()
+		if d < Tuning.AI_DISPOSAL_MIN or d > kick_max:
+			continue
+		var mouth := _shot_mouth_deg(at)
+		if mouth <= best_mouth \
+				or _nearest_opponent_distance_to(controller, at) < Tuning.AI_CENTRE_FREE \
+				or _lane_blocked(controller, pos, at):
+			continue
+		best = mate
+		best_mouth = mouth
+	return best
 
 
 ## Where this shot really goes: the goal's centre moved along the line by
@@ -952,7 +1132,7 @@ func _best_disposal_target(controller: PlayerController, pos: Vector3,
 		if d < Tuning.AI_DISPOSAL_MIN or d > kick_max:
 			continue
 		var forwardness := (to_mate / d).dot(to_goal)
-		if forwardness < Tuning.AI_DISPOSAL_MIN_FORWARD and not pressured:
+		if forwardness < min_forward and not pressured:
 			continue
 		if _lane_blocked(controller, pos, mate.global_position):
 			continue
@@ -961,8 +1141,9 @@ func _best_disposal_target(controller: PlayerController, pos: Vector3,
 			/ (Tuning.AI_PRESSURE_RADIUS * 2.0), 0.0, 1.0)
 		var dist_term := clampf(1.0 - (d - Tuning.AI_DISPOSAL_MIN) \
 			/ (kick_max - Tuning.AI_DISPOSAL_MIN), 0.0, 1.0)
-		var score := disposal_w_forward * maxf(forwardness, 0.0) \
-			+ disposal_w_open * openness \
+		var lean_weight := Tuning.COACH_ATTACK_FORWARD_WEIGHT * maxf(formation_lean, 0.0)
+		var score := (disposal_w_forward + lean_weight) * maxf(forwardness, 0.0) \
+			+ (disposal_w_open - lean_weight) * openness \
 			+ Tuning.AI_DISPOSAL_W_DIST * dist_term
 		if score > best_score:
 			best_score = score
@@ -982,12 +1163,12 @@ func _lane_blocked(controller: PlayerController, from: Vector3, to: Vector3) -> 
 # ── Off-ball flow (Tuning.AI_OFFBALL_FLOW) ───────────────────────────
 
 ## What a player with no ball to chase and no ball to support does: shadow his
-## man if the man is in the play (Tuning.AI_FLOW_MATCHUPS, off by default), else
-## hold his zone. `holder` is the opposing
+## man if the man is in the play (Tuning.AI_FLOW_MATCHUPS, off by default, or a
+## side set up attacking or defensive), else hold his zone. `holder` is the opposing
 ## carrier, or null (a loose ball, a stoppage); the carrier himself is the
 ## nearest teammate's to press, so he is never a man here.
 func _shadow_or_zone(controller: PlayerController, pos: Vector3, holder: PlayerController) -> void:
-	var man := _matchup_for(controller) if man_on_man else null
+	var man := _matchup_for(controller) if man_on_man or formation_lean != 0.0 else null
 	if man != null and man != holder and not man.is_ragdolled():
 		var from_ball := Vector2(man.global_position.x - ball.global_position.x,
 			man.global_position.z - ball.global_position.z).length()
@@ -995,7 +1176,10 @@ func _shadow_or_zone(controller: PlayerController, pos: Vector3, holder: PlayerC
 			_shadow(controller, man, pos)
 			return
 	var pull := carrier_pull if holder != null else zone_pull
-	_hold(controller, _zone_anchor(pull) + _spacing_push(controller, pos), pos, 0.5)
+	var spot := _take_side(controller, _zone_anchor(pull)) + _spacing_push(controller, pos)
+	if _learned_run(controller, pos, spot):
+		return
+	_hold(controller, spot, pos, 0.5)
 
 
 ## The opposite number this player shadows (TeamFormation.mirror_roster_index),
@@ -1017,11 +1201,16 @@ func _matchup_for(controller: PlayerController) -> PlayerController:
 
 
 ## Stand AI_FLOW_MARK_GAP (looser or tighter with press_intensity) on the goal
-## side of `man`, the side he is attacking, and stay there as he moves: at his
+## side of `man`, the side he is attacking (an attacking formation takes the
+## other side, in front of him), and stay there as he moves: at his
 ## own pace plus AI_FLOW_CATCHUP per metre of lag, pacing while he is still.
 func _shadow(controller: PlayerController, man: PlayerController, pos: Vector3) -> void:
-	var gap := flow_mark_gap / maxf(press_intensity, 0.5)
-	var spot := _inside_ground(man.global_position - Vector3(attack_direction, 0.0, 0.0) * gap)
+	var gap := Tuning.COACH_SIDE_GAP if formation_lean != 0.0 \
+		else flow_mark_gap / maxf(press_intensity, 0.5)
+	var side := 1.0 if formation_lean > 0.0 else -1.0
+	var spot := _inside_ground(man.global_position + Vector3(side * attack_direction, 0.0, 0.0) * gap)
+	if _learned_run(controller, pos, spot):
+		return
 	var lag := Vector2(spot.x - pos.x, spot.z - pos.z).length()
 	var man_speed := man.speed()
 	if man_speed < Tuning.AI_FLOW_LOOK_SPEED and lag <= Tuning.AI_FLOW_HOLD_RADIUS * 1.5:
@@ -1048,11 +1237,85 @@ func _loose_flow(controller: PlayerController, pos: Vector3, team: Tuning.Team,
 	_shadow_or_zone(controller, pos, null)
 
 
+## Learned positioning: true when the policy has taken this frame's off-ball run
+## over from `base`, the spot today's AI was about to send him to. False, having
+## done nothing, when there's no policy, when play isn't live, for a ruckman, or
+## when the choice is KEEP. It decides every AI_DQL_INTERVAL and holds the
+## choice between; the spot it means is worked out afresh each frame.
+## Chasing the ball, pressing the carrier, marking and tackling never come here.
+func _learned_run(controller: PlayerController, pos: Vector3, base: Vector3) -> bool:
+	if policy == null or GameState.phase != GameState.Phase.PLAY \
+			or controller.is_ruck_contestant() or controller.ruck_contest_locked():
+		return false
+	if policy.leading:
+		# A new man on the ball, or none he can lead for: he chooses afresh.
+		var holder := ball.holder()
+		if holder != _dql_holder or not _can_lead(controller, pos):
+			_dql_holder = holder
+			_dql_next_frame = 0
+		if not _can_lead(controller, pos):
+			return false
+	var frame := Engine.get_physics_frames()
+	if frame >= _dql_next_frame:
+		# The first wait is shortened by his number, so 36 players don't all think
+		# on one frame from then on.
+		var stagger := 0 if _dql_next_frame > 0 else maxi(controller.formation_index, 0)
+		_dql_next_frame = frame + policy.interval_frames - stagger % policy.interval_frames
+		_dql_choice = policy.choose(controller,
+			DqlState.build(controller, ball, attack_direction, home_position, base))
+	if _dql_choice == DqlState.Choice.KEEP:
+		return false
+	var target := DqlState.target_for(_dql_choice, controller, ball, attack_direction, base)
+	# A leading run is run as hard as today's leads are.
+	var gait := Tuning.AI_LEAD_GAIT if policy.leading else Tuning.AI_DQL_GAIT
+	_move_toward(target, pos, _effort(controller, gait,
+		Vector2(target.x - pos.x, target.z - pos.z).length()))
+	_face_ball(controller, pos)
+	return true
+
+
+## A teammate has the ball and this player is near enough to be kicked to.
+func _can_lead(controller: PlayerController, pos: Vector3) -> bool:
+	var holder := ball.holder() as PlayerController
+	return holder != null and holder != controller and holder.team == controller.team \
+		and pos.distance_to(holder.global_position) <= Tuning.AI_DQL_LEAD_RANGE
+
+
 ## Where a player with no man stands: his formation slot pulled `pull` of the
 ## way to the ball, so a side's shape follows the ball instead of snapping back
 ## to the kickoff layout the moment the other team has it.
 func _zone_anchor(pull: float) -> Vector3:
-	return _inside_ground(home_position.lerp(ball.global_position, pull))
+	return _inside_ground(_pulled(pull))
+
+
+## home_position pulled `pull` of the way to the ball. A side that leans
+## (formation_lean) goes up or down the ground unevenly: see Tuning's COACH
+## TACTICS.
+func _pulled(pull: float) -> Vector3:
+	var out := home_position.lerp(ball.global_position, pull)
+	if formation_lean != 0.0:
+		var ahead := ball.global_position.x - home_position.x
+		var eager := (ahead * attack_direction > 0.0) == (formation_lean > 0.0)
+		var factor := lerpf(1.0, Tuning.COACH_LEAN_EAGER if eager \
+			else Tuning.COACH_LEAN_RELUCTANT, absf(formation_lean))
+		out.x = home_position.x + ahead * pull * factor
+	return out
+
+
+## `spot`, moved to this side's side of the opposite number if he is near it:
+## in front of him (attacking) or between him and the goal we defend (defensive).
+func _take_side(controller: PlayerController, spot: Vector3) -> Vector3:
+	if formation_lean == 0.0 or not offball_flow:
+		return spot
+	var man := _matchup_for(controller)
+	if man == null or man.is_ragdolled() or Vector2(man.global_position.x - spot.x,
+			man.global_position.z - spot.z).length() > Tuning.COACH_SIDE_RANGE:
+		return spot
+	var side := signf(formation_lean) * attack_direction
+	var gap := Tuning.COACH_SIDE_GAP * absf(formation_lean)
+	if (spot.x - man.global_position.x) * side < gap:
+		spot.x = man.global_position.x + side * gap
+	return _inside_ground(spot)
 
 
 ## `p` on the turf, kept a few metres inside the boundary.
@@ -1090,7 +1353,8 @@ func _hold(controller: PlayerController, target: Vector3, pos: Vector3, gait_val
 func _effort(controller: PlayerController, gait_value: float, distance: float) -> float:
 	if not effort_runs or GameState.phase != GameState.Phase.PLAY:
 		return gait_value
-	var urgency := smoothstep(Tuning.AI_EFFORT_NEAR, Tuning.AI_EFFORT_FAR, distance) \
+	var urgency := smoothstep(Tuning.AI_EFFORT_NEAR, Tuning.AI_EFFORT_FAR,
+		distance * effort_eager) \
 		* smoothstep(Tuning.AI_EFFORT_SPENT, Tuning.AI_EFFORT_FRESH, controller.stamina)
 	return lerpf(gait_value, maxf(gait_value, 1.0), urgency)
 

@@ -19,9 +19,9 @@ extends Node3D
 ## so some go through, some miss and some are smothered. Nothing about the
 ## outcome is scripted. A run that staged anything says `match.mode: "staged"`.
 ##
-## Run WINDOWED (exports need a real renderer) with a fixed frame rate: the
-## recorder samples each rendered frame and the replay assumes they're evenly
-## spaced, so a variable-rate run would play back sped up and slowed down.
+## Run WINDOWED (exports need a real renderer). --fixed-fps 60 is one physics
+## tick a frame, the same match for the same seed; the recorder samples on the
+## physics clock (2026-12-31), so another rate still plays back at speed.
 ##
 ##   Godot.exe --path . res://scenes/dev/highlight_generator.tscn --fixed-fps 60 -- --quarters=2
 ##
@@ -67,7 +67,6 @@ var _sim := 0.0
 var _next_report := 30.0
 var _checked := 0.0
 var _finishing := false
-var _fps_warned := false
 ## Set shots still to stage, game seconds until the next, and how many were.
 var _staged_left := 8
 var _stage_in := 12.0
@@ -138,9 +137,6 @@ func _start_match() -> void:
 func _process(delta: float) -> void:
 	if _game == null or _finishing:
 		return
-	if not _fps_warned and absf(delta - 1.0 / 60.0) > 0.003 and _sim > 2.0:
-		_fps_warned = true
-		push_warning("GENERATOR: frame time is %.1f ms, not a steady 16.7 ms. Run with --fixed-fps 60 or the clips' timing will be off." % (delta * 1000.0))
 	_sim += delta
 	_stage_in -= delta
 	if _staged_left > 0 and _stage_in <= 0.0:

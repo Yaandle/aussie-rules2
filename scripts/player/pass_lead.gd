@@ -54,8 +54,9 @@ static func lead_point(from: Vector3, receiver_pos: Vector3, receiver_vel: Vecto
 ## a body moving at `carried` (the velocity the throw inherits,
 ## DISPOSAL_MOMENTUM_TRANSFER of the carrier's). Flat and fast, so drag is
 ## ignored.
-static func handball_time(distance: float, dir: Vector3, carried: Vector3) -> float:
-	var along := Tuning.HANDBALL_SPEED * cos(deg_to_rad(Tuning.HANDBALL_ANGLE)) \
+static func handball_time(distance: float, dir: Vector3, carried: Vector3,
+		speed := Tuning.HANDBALL_SPEED, angle := Tuning.HANDBALL_ANGLE) -> float:
+	var along := speed * cos(deg_to_rad(angle)) \
 		+ carried.dot(Vector3(dir.x, 0.0, dir.z).normalized())
 	return distance / maxf(along, 4.0)
 
