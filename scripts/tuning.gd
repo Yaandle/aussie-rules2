@@ -2501,6 +2501,7 @@ const MARK_STAND_WALK_WITHIN := 6.0        # m; further than this they jog first
 # are up, up to RESTART_WAIT_MAX past its usual length, and within
 # RESTART_WALK_MAX of the spot they walk onto it. Further (a 50 m penalty)
 # they are placed on it once up.
+const MARK_STAND_UP_GRACE := 2.5           # s the man on the mark still has once up
 const RESTART_WALK_MAX := 9.0              # m
 const RESTART_WAIT_MAX := 5.0              # s
 

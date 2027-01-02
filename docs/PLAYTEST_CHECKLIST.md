@@ -83,6 +83,8 @@ About 110 minutes in the order below.
 - [ ] Downed player: after a tackle the ball bounces off the lying body, a leaping marker or a runner's upper body isn't stopped over them, you still can't run through them at ground level, and nobody sinks into a lying player or pops at the get-up's end.
 - [ ] LT shepherd: hold LT without the ball for a T-pose, elbows straight, feet wider while moving, the body facing one way as you move any direction (no flip), 4.2 m/s, feet on the turf; a tap of LT still spoils a ball in reach (keyboard has no spoil key yet).
 - [ ] After a kick, handball, miss or hit-out the arms come back down beside the body with no swing out to the sides; elbows never bend backwards or twist in handballs, kicks, hit-outs and tackles; there is no hop as the player steps into a kick.
+- [ ] Get up, then walk (2027-01-02, `PlayerController.is_on_own_feet`, `Tuning` "MARK_STAND_WALK_*", "RESTART_*"): after a tackle and a free kick, nobody should slide to the mark while lying down or getting up; they stand, then walk onto it. The free kick now waits (up to 5 s extra) for a taker who is still down. Does any stoppage feel too long?
+
 
 ## Switching (about 12 min)
 

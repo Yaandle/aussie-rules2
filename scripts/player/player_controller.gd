@@ -1021,9 +1021,10 @@ func _update_locomotion(delta: float) -> void:
 	# retired at the intended rate rather than by measured displacement,
 	# so being blocked by the fence or another body can't leave the
 	# retreat running forever.
-	if _mark_retreat_remaining > 0.0 and _mark_retreat_hold > 0.0:
+	if _mark_retreat_remaining > 0.0 and (_mark_retreat_hold > 0.0 or not is_on_own_feet()):
 		# Down on a knee, or lying after a dive: he stays put for the clip, then
-		# walks back. No sprint-cancel until he's up either.
+		# walks back. No sprint-cancel until he's up either. A free kick's taker
+		# still getting up from the tackle that won it waits the same way.
 		_mark_retreat_hold = _tick_down(_mark_retreat_hold, delta)
 		_speed = 0.0
 		velocity.x = 0.0
@@ -1163,11 +1164,24 @@ func _update_locomotion(delta: float) -> void:
 		# exactly. The 10m retreat crowd has no anchor and just stops where
 		# they are, so all of this is skipped for them.
 		if _frozen_anchor.is_finite():
+			if not is_on_own_feet():
+				# Down or getting up: nobody is slid over to the mark (playtest
+				# 2027-01-02). The body coasts to rest where it is, gets up, and
+				# then walks, with at least MARK_STAND_UP_GRACE left to do it in.
+				_frozen_timer = maxf(_frozen_timer, Tuning.MARK_STAND_UP_GRACE)
+				var brake := _stun_brake if _stun_brake > 0.0 else Tuning.ACCELERATION
+				velocity.x = move_toward(velocity.x, 0.0, brake * delta)
+				velocity.z = move_toward(velocity.z, 0.0, brake * delta)
+				_speed = Vector2(velocity.x, velocity.z).length()
+				return
 			var to_mark := Vector3(_frozen_anchor.x - global_position.x, 0.0,
 				_frozen_anchor.z - global_position.z)
-			if to_mark.length() > Tuning.MARK_STAND_ARRIVE_RADIUS:
-				_heading = to_mark.normalized()
-				_speed = Tuning.MARK_STAND_JOG_SPEED
+			var gap := to_mark.length()
+			if gap > Tuning.MARK_STAND_ARRIVE_RADIUS:
+				_heading = to_mark / gap
+				var pace := Tuning.MARK_STAND_JOG_SPEED if gap > Tuning.MARK_STAND_WALK_WITHIN \
+					else Tuning.MARK_STAND_WALK_SPEED
+				_speed = move_toward(_speed, pace, Tuning.ACCELERATION * delta)
 				velocity.x = _heading.x * _speed
 				velocity.z = _heading.z * _speed
 				return
@@ -5187,7 +5201,7 @@ func _apply_protected_zone(delta: float) -> void:
 		return
 	var holder := PlayerController._protected_holder()
 	if holder == null or holder == self or _frozen_anchor.is_finite() \
-			or is_ragdolled() or not _shove_free():
+			or not is_on_own_feet() or not _shove_free():
 		return
 	var rel := Vector3(global_position.x - holder.global_position.x, 0.0,
 		global_position.z - holder.global_position.z)
@@ -5208,6 +5222,19 @@ func _apply_protected_zone(delta: float) -> void:
 	velocity.x = flat.x
 	velocity.z = flat.z
 	_speed = flat.length()
+
+
+## Up and free to walk somewhere: not ragdolled or getting up, not held, and not
+## in a clip that has the body on the ground or in someone's arms. Restarts wait
+## for this before they move anyone (the man on the mark, FullGame's free-kick
+## taker, the protected zone's push), so nobody is slid across the grass.
+func is_on_own_feet() -> bool:
+	if is_ragdolled() or _stun_timer > 0.0 or _tackle_hold_timer > 0.0:
+		return false
+	return _action not in [Tuning.Action.TACKLED, Tuning.Action.KNOCKED_BACK,
+		Tuning.Action.TACKLE_TAKEDOWN, Tuning.Action.TACKLE_HELD, Tuning.Action.TACKLE_GRAB,
+		Tuning.Action.TACKLE_SLING, Tuning.Action.SMOTHER_DIVE, Tuning.Action.SMOTHERED,
+		Tuning.Action.MARK_SAFE_DIVE, Tuning.Action.MARK_SAFE_KNEE]
 
 
 func is_retreating_from_mark() -> bool:

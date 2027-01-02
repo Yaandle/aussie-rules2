@@ -77,6 +77,11 @@ var _ruck_contestants: Array[PlayerController] = []
 
 var _pause_timer := 0.0
 var _pause_callback := Callable()
+## The free kick's taker and spot during its stoppage (_step_restart_walk), and
+## how much longer the stoppage may still wait for them.
+var _pause_taker: PlayerController = null
+var _pause_spot := Vector3.ZERO
+var _pause_wait := 0.0
 
 ## Kick after the siren (playtest: "took a mark before the end of the
 ## quarter but couldn't take the shot"). Set when the clock runs out while
@@ -249,6 +254,7 @@ func _physics_process(delta: float) -> void:
 
 	if _pause_timer > 0.0:
 		_pause_timer = maxf(0.0, _pause_timer - delta)
+		_step_restart_walk(delta)
 		if _pause_timer <= 0.0 and _pause_callback.is_valid():
 			var callback := _pause_callback
 			_pause_callback = Callable()
@@ -1304,7 +1310,7 @@ func _on_holding_the_ball(tackler: PlayerController) -> void:
 	_scoreboard.flash("HOLDING THE BALL — FREE KICK", Tuning.CENTRE_BOUNCE_DELAY)
 	AudioManager.play_whistle()
 	_dead_ball_at(spot)
-	_start_pause(Tuning.CENTRE_BOUNCE_DELAY, _award_free_kick.bind(spot, tackler))
+	_start_pause(Tuning.CENTRE_BOUNCE_DELAY, _award_free_kick.bind(spot, tackler), tackler, spot)
 
 
 ## The whistle's gone, so nobody may play the ball until the free kick is
@@ -1348,7 +1354,8 @@ func _on_run_too_far(carrier: PlayerController) -> void:
 	_scoreboard.flash("RUNNING TOO FAR — FREE KICK", Tuning.CENTRE_BOUNCE_DELAY)
 	AudioManager.play_whistle()
 	_dead_ball_at(spot)
-	_start_pause(Tuning.CENTRE_BOUNCE_DELAY, _award_possession_at.bind(spot, receiver))
+	_start_pause(Tuning.CENTRE_BOUNCE_DELAY, _award_possession_at.bind(spot, receiver),
+		receiver, spot)
 
 
 ## A tackle or bump that wasn't allowed (PlayerController.infringed):
@@ -1372,7 +1379,8 @@ func _on_infringed(fouled: PlayerController, fifty: bool, offender: PlayerContro
 	# Dead ball for the pause, resting where the kick will be taken, while
 	# the hit itself plays out (the fouled player may be ragdolling).
 	_dead_ball_at(spot)
-	_start_pause(Tuning.INFRINGEMENT_PAUSE_DURATION, _award_infringement.bind(spot, fouled))
+	_start_pause(Tuning.INFRINGEMENT_PAUSE_DURATION, _award_infringement.bind(spot, fouled),
+		fouled, spot)
 
 
 func _award_infringement(spot: Vector3, fouled: PlayerController) -> void:
@@ -1426,6 +1434,7 @@ func _award_possession_at(spot: Vector3, receiver: PlayerController, retreat := 
 	match_event.emit(&"restart", {"source": source})
 	receiver.give_possession(_ball)
 	receiver.grant_protection(Tuning.MARK_HOLD_DURATION)
+	receiver.release_stand_the_mark()   # the walk onto the spot is over
 	if retreat:
 		# 6X: a man on the mark for a free kick too, on its exact spot and
 		# facing the kicker. Not for the goal-square kick-in (retreat false):
@@ -1621,9 +1630,33 @@ func _team_name(team: Tuning.Team) -> String:
 	return "HOME" if team == Tuning.Team.HOME else "AWAY"
 
 
-func _start_pause(duration: float, on_complete: Callable) -> void:
+func _start_pause(duration: float, on_complete: Callable, taker: PlayerController = null,
+		spot := Vector3.ZERO) -> void:
 	_pause_timer = duration
 	_pause_callback = on_complete
+	_pause_taker = taker
+	_pause_spot = spot
+	_pause_wait = Tuning.RESTART_WAIT_MAX if taker != null else 0.0
+
+
+## The free kick's taker gets up and walks to the spot during the stoppage
+## (playtest 2027-01-02: "get up then walk over") instead of being placed on it
+## when it is awarded. The stoppage waits for them, RESTART_WAIT_MAX past its
+## usual length at most. A spot further than RESTART_WALK_MAX (a 50 m penalty)
+## is not walked to: the award places them there, once they are up.
+func _step_restart_walk(delta: float) -> void:
+	if not is_instance_valid(_pause_taker):
+		return
+	var to_spot := _pause_spot - _pause_taker.global_position
+	to_spot.y = 0.0
+	var gap := to_spot.length()
+	var up := _pause_taker.is_on_own_feet()
+	var walking := gap <= Tuning.RESTART_WALK_MAX and gap > Tuning.MARK_STAND_ARRIVE_RADIUS
+	if up and walking:
+		_pause_taker.stand_the_mark(0.2, _pause_spot)
+	if (walking or not up) and _pause_wait > 0.0 and _pause_timer <= delta:
+		_pause_wait -= delta
+		_pause_timer = delta * 2.0
 
 
 # ── Ball out of bounds ───────────────────────────────────────────────
@@ -1763,13 +1796,12 @@ func _trigger_out_on_the_full(pos: Vector3, kicking_team: Tuning.Team) -> void:
 		_ball.set_unplayable(true)
 	else:
 		_ball.lock_at(spot + Vector3.UP * 0.5)
+	var taker := _nearest_player(defenders, spot)
 	_start_pause(Tuning.OUT_OF_BOUNDS_PAUSE_DURATION,
-		_award_out_on_the_full.bind(spot, defenders))
+		_award_out_on_the_full.bind(spot, taker), taker, spot)
 
 
-func _award_out_on_the_full(spot: Vector3, defenders: Array[PlayerController]) -> void:
-	var kicker := _nearest_player(defenders, spot)
-	kicker.global_position = spot
+func _award_out_on_the_full(spot: Vector3, kicker: PlayerController) -> void:
 	_award_possession_at(spot, kicker)
 
 
