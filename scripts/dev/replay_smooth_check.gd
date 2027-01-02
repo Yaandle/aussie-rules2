@@ -6,7 +6,9 @@ extends Node
 ## highlights look choppy, 2026-12-31: a far body's animation LOD skipped it and
 ## the recorder kept its old pose). Exit 1 when either team's players freeze in
 ## LIMIT or more of their running frames, played back (or, for a recording made
-## since even sampling, as saved too).
+## since even sampling, as saved too). Played back, bones held for LIMIT or more
+## of running frames fail as well: a body skating along in one pose. As saved
+## that is expected of a `lod_poses` recording, which playback fills in.
 ##
 ##   godot --headless --path . res://scenes/dev/replay_smooth_check.tscn -- \
 ##       [--src=<folder with match.replay>] [--from=N --to=N | --all] [--fps=60]
@@ -67,7 +69,8 @@ func _ready() -> void:
 	_groups = {}
 	for w in windows:
 		_as_saved(clip, times, w)
-	failures += _report("as saved", even)
+	# A lod_poses recording holds far bodies' bones on purpose: only playback counts.
+	failures += _report("as saved", even and not bool(clip.meta.get("lod_poses", false)))
 
 	_groups = {}
 	var stage := ReplayStage.new()
@@ -223,7 +226,8 @@ func _report(label: String, judged: bool) -> int:
 		var share := float(group.frozen) / running
 		var verdict := ""
 		if judged:
-			verdict = "ok" if share < LIMIT and int(group.running) > 0 else "FAIL"
+			verdict = "ok" if share < LIMIT and float(group.pose) / running < LIMIT \
+				and int(group.running) > 0 else "FAIL"
 			failures += 1 if verdict == "FAIL" else 0
 		print("SMOOTH %-22s %-4s: frozen %5.1f%% of %d running frames, longest %d frames (position held %.1f%%, pose held %.1f%%) %s" % [
 			label, team, share * 100.0, int(group.running), int(group.longest),

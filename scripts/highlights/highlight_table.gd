@@ -21,6 +21,20 @@ extends RefCounted
 ## at this rate too (EXPORT_FPS), so a clip's frames map one to one. 30 until
 ## 2026-12-31 (the user: highlights looked choppy).
 const RECORD_FPS := 60
+## The recorder takes each body's pose only as often as the animation LOD draws
+## it, and reading it back blends between those poses (ReplayClip.decode_body). Until
+## 2027-01-02 every captured frame animated all 36 in full, which cancelled the
+## LOD while playing: about 8 ms of a 26 ms frame (perf_probe --lodposes).
+## Near bodies, the carrier, the human and anyone acting are at full rate
+## either way. For a far one, measured on a full-rate recording: blending
+## across 30 Hz is out by 1 degree on its worst bone (median; p99 8.5), across
+## 15 Hz (very far or off screen) by 3 (p99 17). Where bodies stand is still
+## read every frame. A static var so the two can be compared; false is the old
+## behaviour. Unwatched: nobody has looked at a replay recorded this way.
+static var LOD_POSES := true
+## Longest hold playback reads as skipped frames and blends across; a pose
+## held longer is a body standing still.
+const LOD_FILL_MAX_S := 0.35
 ## Playing an older recording back: a body whose saved data doesn't change for
 ## up to this long is stale (its animation LOD skipped it), and is filled in
 ## from the keys either side (ReplayClip.keys_around). Longer than this it is

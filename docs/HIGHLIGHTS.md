@@ -11,10 +11,16 @@ ranking number is in `highlight_table.gd`; they are unplaytested feel guesses.
 
 Matches are recorded and exported at **60 fps** (they were 30). The recorder
 takes one frame per 1/60 s of match time on the physics clock, exactly
-(`meta.sampling` "even" in each `.replay` header): frame k is at k / fps. Each
-frame that goes into a recording has every player animated (the animation LOD
-is off for it), and where the game renders under 60 fps the frames between
-renders are interpolated. A recording is about twice the size (~500 MB a match).
+(`meta.sampling` "even" in each `.replay` header): frame k is at k / fps, and
+where the game renders under 60 fps the frames between renders are filled in. A
+recording is about twice the size (~500 MB a match).
+
+Since 2027-01-02 (`HighlightTable.LOD_POSES`, meta `lod_poses`) a far player's
+bones are only as fresh as the animation LOD drew them: the file holds the pose,
+and `ReplayClip.decode_body` blends it to the next real one, so read bones
+through `ReplayClip`, not from the frame bytes. Where they stand is still
+sampled every frame. Before, every recorded frame animated all 36 in full,
+which cost the live game about a third of its processor time per frame.
 
 A match recorded before this is 30 fps in name, sampled unevenly, and holds
 stale poses for far players. Playback (the Highlights screen and every export)
@@ -30,7 +36,7 @@ It writes `match_16x9.mp4`, `highlight.mp4` and `match_video.json` to a new
 folder under `highlights/rerender/`.
 
 `scenes/dev/replay_smooth_check.tscn` (headless; `-- --src=<folder>`) fails when
-running players freeze in 2% or more of played-back frames.
+running players freeze, or hold one pose, in 2% or more of played-back frames.
 
 ## What the screen does
 

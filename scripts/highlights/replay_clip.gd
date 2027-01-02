@@ -38,6 +38,8 @@ var frames: Array[PackedByteArray] = []
 var times := PackedFloat64Array()
 ## keys_around()'s last answer per body.
 var _spans := {}
+## pose_keys()'s, the same.
+var _pose_spans := {}
 
 
 func frame_count() -> int:
@@ -106,6 +108,42 @@ func keys_around(index: int, body: int) -> Vector2i:
 		return Vector2i(index, next)
 	_spans[body] = Vector2i(left, right)
 	return Vector2i(left, right)
+
+
+## The frames to take body `body`'s bones from at frame `index`. Where it stands
+## is fresh in every frame of an even recording, but a far body's bones are
+## only as fresh as its animation LOD drew them (meta `lod_poses`): a held pose
+## is blended from where the hold began to the first frame that differs. Any
+## other recording answers as keys_around does.
+func pose_keys(index: int, body: int) -> Vector2i:
+	if not bool(meta.get("lod_poses", false)):
+		return keys_around(index, body)
+	var last := frames.size() - 1
+	var next := mini(index + 1, last)
+	var held: Vector2i = _pose_spans.get(body, Vector2i(-1, -1))
+	if index >= held.x and index < held.y:
+		return held
+	var most := ceili(HighlightTable.LOD_FILL_MAX_S * fps()) + 1
+	var left := index
+	while left > 0 and index - left < most and _same_pose(left - 1, left, body):
+		left -= 1
+	var right := next
+	while right < last and right - index < most and _same_pose(right, index, body):
+		right += 1
+	var span := time_of(right) - time_of(left)
+	if span > HighlightTable.LOD_FILL_MAX_S \
+			or body_position(left, body).distance_to(body_position(right, body)) > HighlightRecorder.TELEPORT:
+		return Vector2i(index, next)
+	_pose_spans[body] = Vector2i(left, right)
+	return Vector2i(left, right)
+
+
+## The bones alone: a body's block starts with where it is (3×f32) and which way
+## it faces (4×i16).
+func _same_pose(a: int, b: int, body: int) -> bool:
+	var at := _offset_of(body)
+	var end := at + _body_size(body)
+	return frames[a].slice(at + 20, end) == frames[b].slice(at + 20, end)
 
 
 func _same_body(a: int, b: int, body: int) -> bool:
@@ -259,15 +297,41 @@ func decode(index: int) -> Dictionary:
 	out.ball_pos = get_vec3(buf)
 	out.ball_rot = get_quat(buf)
 	var bodies: Array = []
-	for body: Dictionary in meta.bodies:
-		bodies.append(_get_body(buf, body))
+	if bool(meta.get("lod_poses", false)):
+		for i in (meta.bodies as Array).size():
+			bodies.append(decode_body(index, i))
+	else:
+		for body: Dictionary in meta.bodies:
+			bodies.append(_get_body(buf, body))
 	out.bodies = bodies
 	return out
 
 
 ## One body of frame `index`: {pos, rot, bones: Array[Quaternion],
-## bone_pos: Array[Vector3]}.
+## bone_pos: Array[Vector3]}. Bones the LOD held are blended here (pose_keys),
+## so every reader gets them, not only ReplayStage.
 func decode_body(index: int, body: int) -> Dictionary:
+	var out := _read_body(index, body)
+	if not bool(meta.get("lod_poses", false)):
+		return out
+	var at := clampi(index, 0, frames.size() - 1)
+	var keys := pose_keys(at, body)
+	var span := time_of(keys.y) - time_of(keys.x)
+	var w := clampf((time_of(at) - time_of(keys.x)) / span, 0.0, 1.0) if span > 0.0 else 0.0
+	if w <= 0.0:
+		return out
+	var a := _read_body(keys.x, body)
+	var b := _read_body(keys.y, body)
+	var bones: Array[Quaternion] = out.bones
+	for i in bones.size():
+		bones[i] = (a.bones[i] as Quaternion).slerp(b.bones[i], w)
+	var bone_pos: Array[Vector3] = out.bone_pos
+	for i in bone_pos.size():
+		bone_pos[i] = (a.bone_pos[i] as Vector3).lerp(b.bone_pos[i], w)
+	return out
+
+
+func _read_body(index: int, body: int) -> Dictionary:
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = frames[clampi(index, 0, frames.size() - 1)]
 	buf.seek(_offset_of(body))

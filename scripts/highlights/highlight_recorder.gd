@@ -17,9 +17,10 @@ extends Node
 ## with no resampling. Each rendered frame that a sample needs is captured as a
 ## "key" (where everyone is, how they're posed), and samples are interpolated
 ## between the two keys around them: at 60 fps and up that's next to nothing,
-## below it the missing samples are filled in. On a captured frame every body
-## is animated (PlayerAnimation.record_frame), so no key holds a far player's
-## last LOD pose (it did: running players were frozen in ~70% of frames).
+## below it the missing samples are filled in. A far body's animation LOD skips
+## frames, and its pose is then held here, unblended, for playback to fill in
+## (HighlightTable.LOD_POSES, meta `lod_poses`). Held poses that nothing filled
+## in once had running players frozen in ~70% of frames.
 ##
 ## Poses are read inside each Skeleton3D's `skeleton_updated`: since Godot
 ## 4.3 the skeleton's modifiers (the leg IK, the hands, and the ragdoll's
@@ -245,6 +246,7 @@ func _build_body_table() -> void:
 	_meta = {
 		"fps": HighlightTable.RECORD_FPS,
 		"sampling": "even",
+		"lod_poses": HighlightTable.LOD_POSES,
 		"bodies": metas,
 		"teams": {"home": team_name(Tuning.Team.HOME), "away": team_name(Tuning.Team.AWAY)},
 		"field_style": int(Settings.field_style) if "field_style" in Settings else 0,
@@ -298,7 +300,9 @@ func _name_of(player: PlayerController) -> String:
 # ── Recording ───────────────────────────────────────────────────────
 
 func _on_skeleton_updated(index: int) -> void:
-	if not _capture_due:
+	# With the LOD on, take every pose that is drawn: a far body's may be drawn
+	# on a frame between two keys.
+	if not _capture_due and not HighlightTable.LOD_POSES:
 		return
 	var t0 := Time.get_ticks_usec()
 	var body := _bodies[index]
@@ -346,7 +350,8 @@ func _process(_delta: float) -> void:
 	# A key is wanted a little before a sample falls due too, so there is one
 	# just behind it to interpolate from.
 	_capture_due = _next_sample < 0.0 or now >= _next_sample - 0.6 * _ticks_per_sample()
-	PlayerAnimation.record_frame = _capture_due
+	# The old way: every body animates on a captured frame, LOD or not.
+	PlayerAnimation.record_frame = _capture_due and not HighlightTable.LOD_POSES
 	_update_evaluations()
 	_update_pending()
 
@@ -416,6 +421,13 @@ func _write_sample(sample: float) -> void:
 		var old_rots: Array[Quaternion] = body.previous_rots
 		var pos: Array[Vector3] = body.pos
 		var old_pos: Array[Vector3] = body.previous_pos
+		if HighlightTable.LOD_POSES:
+			# The nearer key's pose, untouched: a held pose has to stay the same
+			# bytes for playback to find it.
+			if pose_w < 0.5:
+				rots = old_rots
+				pos = old_pos
+			pose_w = 1.0
 		if pose_w >= 0.999:
 			for q: Quaternion in rots:
 				ReplayClip.put_quat(buf, q)

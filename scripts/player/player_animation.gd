@@ -459,6 +459,12 @@ static var record_frame := false
 ## How many times a tree has been switched between the engine's own processing and
 ## manual advance (each switch rebuilds the tree's track caches). Dev probes read it.
 static var lod_mode_flips := 0
+## Handed out one per body, so that far bodies on the same step are drawn on
+## different frames. Without it they all redrew together and the slowest frames
+## cost as much as drawing everyone (2027-01-02, once the highlight recorder
+## stopped resetting them every frame).
+static var _lod_next_phase := 0
+var _lod_phase := 0
 var _lod_manual := false
 var _lod_owed := 0.0
 ## The time the post-mix passes just run cover: this frame's delta at full rate, the whole owed run of
@@ -596,6 +602,8 @@ func _ready() -> void:
 	_rig = get_node_or_null(rig_path) as Node3D
 	_player = get_node_or_null(animation_player_path) as AnimationPlayer
 	_tree = get_node_or_null(animation_tree_path) as AnimationTree
+	_lod_phase = _lod_next_phase % 4
+	_lod_next_phase += 1
 	if _rig == null or _player == null or _tree == null:
 		push_error("PlayerAnimation: rig / AnimationPlayer / AnimationTree not found")
 		return
@@ -1357,6 +1365,7 @@ func _lod_update(controller: PlayerController, delta: float) -> bool:
 		_lod_manual = true
 		lod_mode_flips += 1
 		_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		_lod_frame = _lod_phase % step
 	_lod_owed += delta
 	_lod_frame += 1
 	if _lod_frame < step and not record_frame:

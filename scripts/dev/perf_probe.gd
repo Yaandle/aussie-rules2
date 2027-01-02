@@ -12,9 +12,9 @@ extends Node
 ##       [--field=park|bush|regional] [--mode=side|chase] [--quality=0|1|2] \
 ##       [--seconds=30] [--control=single|team] [--seed=1] [--build=<model setting>]
 ##       [--vsync=0|1|2]  (0 off, for the real cost of a frame with no 60 Hz cap)
-##       [--record=0|1] [--noanim] [--contest=0|1] [--armguard=0|1] [--recordframes=0|1]
-##       (recordframes=0 stops the highlight recorder forcing every far body to
-##       animate on the frames it captures, to see what that costs)
+##       [--record=0|1] [--noanim] [--contest=0|1] [--armguard=0|1] [--lodposes=0|1]
+##       (lodposes=0 has the highlight recorder animate every far body on the
+##       frames it captures, as it did before HighlightTable.LOD_POSES)
 ##   (windowed for the GPU numbers. Headless with --fixed-fps 60 gives the CPU
 ##   cost alone: one physics tick and one frame, as fast as they will run, in
 ##   the "PERF summary" line.)
@@ -61,6 +61,8 @@ func _ready() -> void:
 		CharacterProfile.model_id = String(_args.build)
 	if _args.has("contest"):
 		Tuning.TACKLE_CONTEST_ENABLED = String(_args.contest) != "0"
+	if _args.has("lodposes"):
+		HighlightTable.LOD_POSES = String(_args.lodposes) != "0"
 	if _args.has("armguard"):
 		Tuning.ARM_GUARD = String(_args.armguard) != "0"
 	if _args.has("mode"):
@@ -89,9 +91,6 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	# After the recorder (it runs first) and before any player's animation.
-	if String(_args.get("recordframes", "1")) == "0":
-		PlayerAnimation.record_frame = false
 	var now := Time.get_ticks_usec()
 	if _t >= 3.0 and _last_usec > 0:
 		_walls.append((now - _last_usec) / 1000.0)
