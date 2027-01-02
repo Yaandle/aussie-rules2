@@ -6087,14 +6087,23 @@ func _live_ball() -> Ball:
 ## aim_mode gates the aim cursor there too, confirmed by re-reading it —
 ## this was never meant to lose that gate); the hip-fire option itself has
 ## no P1 equivalent, it's this project's own ADS-vs-hip-fire addition.
+##
+## True while no kick, handball or bounce can be started: an action is playing
+## (the catch itself, for one), stunned, walking back off a mark, or running a
+## set shot in. _update_charge does nothing through it, so a scripted kicker
+## (AIBrain) must not count its hold down through it either.
+func is_disposal_held_up() -> bool:
+	return _action != Tuning.Action.NONE or _stun_timer > 0.0 \
+		or _mark_retreat_remaining > 0.0 or _set_shot_run_up_remaining > 0.0
+
+
 func _update_charge(delta: float) -> void:
 	# Still walking back off the mark — get off it before going at goal.
 	# Handball and simply running are untouched, so "play on" stays
 	# available the moment the retreat finishes; it's the set shot that has
 	# to wait for it (Tuning.MARK_RETREAT_DISTANCE).
 	# The same for a set shot's run-up: the kick's already been called for.
-	if _action != Tuning.Action.NONE or _stun_timer > 0.0 \
-			or _mark_retreat_remaining > 0.0 or _set_shot_run_up_remaining > 0.0:
+	if is_disposal_held_up():
 		_kick_trajectory.update_preview(false, Vector3.ZERO, Vector3.ZERO)
 		return
 

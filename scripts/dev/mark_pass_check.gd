@@ -8,7 +8,11 @@ extends Node3D
 ## time (the walk-back, the man on the mark and the protected zone as a real
 ## one) and lets the brain do what it does. --live plays the match untouched
 ## instead and follows every AI pass kick, split into those after a walk-back
-## and the rest (the control group).
+## and the rest (open play), and notes every shot at goal too.
+##
+## It also notes, for each kick, what held the stance up while the brain's hold
+## timer ran (PlayerController starts no stance through an action, a stun or a
+## walk-back): the cause of a boot with less on it than was planned.
 ##
 ## Per kick:
 ##   charge   planned by the brain / actually on the ball at release
@@ -18,9 +22,15 @@ extends Node3D
 ##            first came down or was taken (negative: past him)
 ##   miss     flat distance from him at that moment
 ##   who      receiver, another mate, opponent, or nobody in FOLLOW_TIME
+##   blocked  physics frames of the hold the stance was not live, by reason
+## A shot at goal has no receiver: "reach" against "aim" (the spot on the goal
+## line) says whether it had the legs.
 ##
 ## Switches, all as `-- --name=value`: seconds, seed, rounds, difficulty
-## (0..3, default NORMAL), live, verbose.
+## (0..3, default NORMAL), model (a HumanoidRig id, default 8thbuild), live,
+## verbose. The saved character profile is ignored: the body and the stats both
+## change how far a kick carries (a run with "10thbuild" saved released at about
+## 3 m/s, not 0.5, and overshot).
 ##
 ##   Godot_console.exe --headless --path . res://scenes/dev/mark_pass_check.tscn --fixed-fps 60 -- --rounds=3 --seed=1
 ##   Godot_console.exe --headless --path . res://scenes/dev/mark_pass_check.tscn --fixed-fps 60 -- --live --seconds=600 --seed=1
@@ -39,6 +49,7 @@ var _seconds := 600.0
 var _live := false
 var _verbose := false
 var _difficulty := 1
+var _model := "8thbuild"
 var _sim := 0.0
 var _wait := 2.0
 var _game: Node
@@ -50,6 +61,9 @@ var _kick := {}              # the pass kick in the air
 var _struck := {}            # kicker -> what his brain meant when the swing began
 var _walked := {}            # carrier -> sim time his walk-back ended (INF: still walking)
 var _commits := {}           # carrier -> pass kicks his brain has committed to this possession
+var _committed := {}         # carrier -> a kick was pending on the last frame
+var _blocked := {}           # carrier -> {reason: frames} for the kick pending
+var _shots: Array[Dictionary] = []
 var _results: Array[Dictionary] = []
 ## What a walk-back possession ended in.
 var _ends := {"pass_kick": 0, "other_kick": 0, "handball": 0, "lost": 0, "held": 0}
@@ -63,8 +77,17 @@ func _ready() -> void:
 			"seed": seed(int(kv[1]))
 			"rounds": _rounds = int(kv[1])
 			"difficulty": _difficulty = clampi(int(kv[1]), 0, Settings.Difficulty.size() - 1)
+			"model": _model = kv[1]
 			"live": _live = true
 			"verbose": _verbose = true
+	# Set, never saved: the player's own profile stays as it was.
+	CharacterProfile.model_id = _model
+	CharacterProfile.speed = Tuning.CHARACTER_SPEED_DEFAULT
+	CharacterProfile.height = Tuning.CHARACTER_HEIGHT_DEFAULT
+	CharacterProfile.kick_power = Tuning.CHARACTER_KICK_POWER_DEFAULT
+	CharacterProfile.kick_accuracy = Tuning.CHARACTER_KICK_ACCURACY_DEFAULT
+	CharacterProfile.agility = Tuning.CHARACTER_AGILITY_DEFAULT
+	CharacterProfile.jump = Tuning.CHARACTER_JUMP_DEFAULT
 	HighlightPrefs.transient = true
 	# No full-match recording: it would overwrite the player's last match.replay.
 	HighlightPrefs._ensure()
@@ -122,6 +145,7 @@ func _physics_process(delta: float) -> void:
 			_walked[p] = INF
 		elif _walked.get(p, 0.0) == INF:
 			_walked[p] = _sim
+		_watch_stance(p)
 	if not _kick.is_empty() and _sim - float(_kick.t) > FOLLOW_TIME:
 		_finish("nobody")
 	if _live:
@@ -145,6 +169,34 @@ func _physics_process(delta: float) -> void:
 		_report()
 		return
 	_stage()
+
+
+## While his brain has a kick pending, count the frames PlayerController could
+## not have been charging it.
+func _watch_stance(p: PlayerController) -> void:
+	var brain := p.brain() as AIBrain
+	if brain == null or not brain._kick_committed or not p.is_carrying():
+		_committed[p] = false
+		return
+	if not _committed.get(p, false):
+		_committed[p] = true
+		_blocked[p] = {}
+	var why := _why_blocked(p)
+	if why != "":
+		_blocked[p][why] = int(_blocked[p].get(why, 0)) + 1
+
+
+## What stops the stance running this tick (PlayerController._update_charge), or "".
+static func _why_blocked(p: PlayerController) -> String:
+	if p.is_retreating_from_mark():
+		return "walk"
+	if p.current_action() != Tuning.Action.NONE:
+		return str(Tuning.Action.find_key(p.current_action()))
+	if float(p.get("_stun_timer")) > 0.0:
+		return "stun"
+	if not p.is_kick_aiming():
+		return "no_stance"
+	return ""
 
 
 func _stage() -> void:
@@ -186,8 +238,12 @@ func _on_action(action: Tuning.Action, by: PlayerController) -> void:
 	var receiver: PlayerController = null
 	if is_instance_valid(brain._kick_receiver):
 		receiver = brain._kick_receiver
+	var aim_point := brain._kick_aim_point
+	var at_goal := absf(absf(aim_point.x) - absf(_field.goal_line_x(1))) < 0.01 and absf(aim_point.z) < 30.0
 	_struck[by] = {"receiver": receiver, "planned": brain._kick_charge_planned,
-		"aim_point": brain._kick_aim_point, "commits": int(_commits.get(by, 0))}
+		"aim_point": aim_point, "commits": int(_commits.get(by, 0)),
+		"kind": "pass" if receiver != null else ("shot" if at_goal else "other"),
+		"blocked": (_blocked.get(by, {}) as Dictionary).duplicate()}
 
 
 func _on_disposed(action: Tuning.Action, by: PlayerController) -> void:
@@ -212,11 +268,20 @@ func _on_disposed(action: Tuning.Action, by: PlayerController) -> void:
 			_ends[how] += 1
 	elif staged:
 		_end_staged("lost")
-	if receiver == null:
+	if meant.is_empty():
 		return
 	var release := _ball.global_position
 	var points: Array = by._kick_trajectory._simulate(release, _ball.linear_velocity)
 	var landing: Vector3 = points[points.size() - 1]
+	if receiver == null:
+		var shot := {"walked": walked, "kind": meant.kind, "planned": meant.planned, "charge": by.kick_charge(),
+			"aim": _flat((meant.aim_point as Vector3) - release), "reach": _flat(landing - release),
+			"blocked": meant.blocked}
+		_shots.append(shot)
+		if _verbose:
+			print("MARK_PASS %s walked=%s charge=%.2f/%.2f aim=%.1f reach=%.1f blocked=%s" % [shot.kind,
+				walked, shot.charge, shot.planned, shot.aim, shot.reach, _reasons(shot.blocked)])
+		return
 	var flat_v := Vector3(_ball.linear_velocity.x, 0.0, _ball.linear_velocity.z).normalized()
 	_kick = {
 		"by": by, "team": by.team, "receiver": receiver, "t": _sim, "release": release,
@@ -224,7 +289,7 @@ func _on_disposed(action: Tuning.Action, by: PlayerController) -> void:
 		"planned": meant.planned, "charge": by.kick_charge(),
 		"aim": _flat((meant.aim_point as Vector3) - release), "reach": _flat(landing - release),
 		"run": Vector3(by.velocity.x, 0.0, by.velocity.z).dot(flat_v),
-		"commits": meant.commits,
+		"commits": meant.commits, "blocked": meant.blocked,
 	}
 
 
@@ -273,8 +338,35 @@ func _finish(who: String) -> void:
 	k.who = who
 	_results.append(k)
 	if _verbose:
-		print("MARK_PASS kick walked=%s since_walk=%.2f commits=%d charge=%.2f/%.2f aim=%.1f reach=%.1f run=%.1f short=%.1f miss=%.1f %s" % [
-			k.walked, k.since_walk, k.commits, k.charge, k.planned, k.aim, k.reach, k.run, k.short, k.miss, who])
+		print("MARK_PASS kick walked=%s since_walk=%.2f commits=%d charge=%.2f/%.2f aim=%.1f reach=%.1f run=%.1f short=%.1f miss=%.1f %s blocked=%s" % [
+			k.walked, k.since_walk, k.commits, k.charge, k.planned, k.aim, k.reach, k.run, k.short, k.miss, who,
+			_reasons(k.blocked)])
+
+
+static func _reasons(blocked: Dictionary) -> String:
+	var parts: Array[String] = []
+	for why: String in blocked:
+		parts.append("%s:%d" % [why, blocked[why]])
+	return "-" if parts.is_empty() else ",".join(parts)
+
+
+## Of the kicks that left with less than planned, how many had their stance held
+## up, and by what; and how many on-plan ones did.
+func _cause(label: String, rows: Array) -> void:
+	var under := rows.filter(_under_plan)
+	var held := func(k: Dictionary) -> bool: return not (k.blocked as Dictionary).is_empty()
+	var by_reason := {}
+	for k: Dictionary in under:
+		for why: String in k.blocked:
+			by_reason[why] = int(by_reason.get(why, 0)) + 1
+	var rest := rows.size() - under.size()
+	print("MARK_PASS %s: n=%d under plan %d, stance held up in %d of them %s; held up in %d of the %d on plan" % [
+		label, rows.size(), under.size(), under.filter(held).size(), str(by_reason),
+		rows.filter(held).size() - under.filter(held).size(), rest])
+
+
+static func _under_plan(k: Dictionary) -> bool:
+	return float(k.charge) < float(k.planned) - 0.05
 
 
 static func _flat(v: Vector3) -> float:
@@ -320,6 +412,12 @@ func _report() -> void:
 	_finish("nobody")
 	_summary("after walk-back", _results.filter(func(k: Dictionary) -> bool: return k.walked))
 	if _live:
-		_summary("other kicks", _results.filter(func(k: Dictionary) -> bool: return not k.walked))
+		var open := _results.filter(func(k: Dictionary) -> bool: return not k.walked)
+		_summary("open play", open)
+		_cause("open play passes", open)
+		var shots := _shots.filter(func(k: Dictionary) -> bool: return k.kind == "shot")
+		_cause("shots at goal", shots)
+		print("MARK_PASS shots at goal: flying short of the goal line %d of %d" % [shots.filter(
+			func(k: Dictionary) -> bool: return float(k.reach) < float(k.aim)).size(), shots.size()])
 	print("MARK_PASS walk-back possessions ended: %s" % str(_ends))
 	get_tree().quit()

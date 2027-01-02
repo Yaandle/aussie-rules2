@@ -228,12 +228,12 @@ const CASES := [
 	["closed at 30 m, mate better placed", 30.0, 10.0, 2.0, [12.0, 0.0], false, "PPPP"],
 	["just marked, man beside him", 35.0, 0.0, 1.5, [40.0, 20.0], true, "SSSS"],
 ]
-## Still walking back off the mark: no kick can start yet, so he decides nothing.
-## [name, m down from the goal line, mate (empty = none)]: a shot, and a pass up
-## the ground.
-const WALKING_CASES := [
-	["walking back off a mark, to shoot", 30.0, []],
-	["walking back off a mark, to pass", 70.0, [40.0, 0.0]],
+## No kick can start yet, so he decides nothing. [name, what holds him up,
+## m down from the goal line, mate (empty = none)].
+const HELD_CASES := [
+	["walking back off a mark, to shoot", "walk", 30.0, []],
+	["walking back off a mark, to pass", "walk", 70.0, [40.0, 0.0]],
+	["still taking the catch, to pass", "catch", 70.0, [40.0, 0.0]],
 ]
 
 
@@ -276,19 +276,22 @@ func _run_cases() -> int:
 		var ok: bool = got == c[6]
 		failures += 0 if ok else 1
 		print("SHOT_CHOICE case %-34s EASY..ELITE %s  %s" % [c[0], got, "ok" if ok else "EXPECTED " + c[6]])
-	for w: Array in WALKING_CASES:
+	for w: Array in HELD_CASES:
 		var waits := ""
 		for level in Settings.Difficulty.size():
 			for i in home.size():
 				(home[i] as PlayerController).global_position = Vector3(-70.0, 0.0, i * 4.0 - 36.0)
 				(away[i] as PlayerController).global_position = Vector3(-62.0, 0.0, i * 4.0 - 36.0)
-			kicker.global_position = Vector3(line - float(w[1]), 0.0, 0.0)
+			kicker.global_position = Vector3(line - float(w[2]), 0.0, 0.0)
 			kicker.velocity = Vector3.ZERO
 			kicker.kick_power_scale = CASE_POWER[level]
 			kicker.set("_protected_timer", 5.0)
-			if not (w[2] as Array).is_empty():
-				mate.global_position = Vector3(line - float(w[2][0]), 0.0, float(w[2][1]))
-			kicker._begin_mark_retreat()
+			if not (w[3] as Array).is_empty():
+				mate.global_position = Vector3(line - float(w[3][0]), 0.0, float(w[3][1]))
+			if w[1] == "walk":
+				kicker._begin_mark_retreat()
+			else:
+				kicker.set("_action", Tuning.Action.MARK_SAFE)
 			var brain := AIBrain.new()
 			brain.ball = _game.get("_ball") as Ball
 			brain.attack_direction = 1.0
@@ -297,8 +300,57 @@ func _run_cases() -> int:
 			waits += "-" if brain._shot_frames == 0 and brain._call_frames == 0 \
 				and not brain._kick_committed and not brain._handball_pressed else "K"
 			kicker._end_mark_retreat()
+			kicker.set("_action", Tuning.Action.NONE)
 		failures += 0 if waits == "----" else 1
 		print("SHOT_CHOICE case %-34s EASY..ELITE %s  %s" % [w[0], waits,
 			"ok" if waits == "----" else "EXPECTED ----"])
+	failures += _hold_case(kicker, line)
+	failures += _swing_case(kicker)
 	print("SHOT_CHOICE cases: %s" % ("all as expected" if failures == 0 else "%d failed" % failures))
 	return 1 if failures > 0 else 0
+
+
+## A kick already committed when he is stunned: the hold waits with the stance
+## instead of running out under it, and is all still there afterwards.
+func _hold_case(kicker: PlayerController, line: float) -> int:
+	const CHARGE := 0.5
+	var brain := AIBrain.new()
+	brain.ball = _game.get("_ball") as Ball
+	brain.attack_direction = 1.0
+	brain._commit_kick(CHARGE, Vector3(line, 0.0, 0.0), 0.3)
+	kicker.set("_stun_timer", 1.0)
+	for i in 60:
+		brain._think_carrying(kicker, 1.0 / 60.0, kicker.global_position)
+	var waited: bool = brain._kick_committed and not brain._kick_execute_pressed
+	kicker.set("_stun_timer", 0.0)
+	var frames := 0
+	while brain._kick_committed and frames < 120:
+		brain._think_carrying(kicker, 1.0 / 60.0, kicker.global_position)
+		frames += 1
+	var hold := ceili(Tuning.KICK_CHARGE_TIME * CHARGE * 60.0)
+	var ok := waited and frames >= hold and frames <= hold + 2
+	print("SHOT_CHOICE case %-34s waited=%s then %d frames of a %d frame hold  %s" % [
+		"a committed kick through a stun", waited, frames, hold, "ok" if ok else "EXPECTED the whole hold"])
+	return 0 if ok else 1
+
+
+## Through his own kick or handball he holds the line and pace he struck it on.
+## Running at goal there put that pace into the ball and carried it past the man,
+## which nothing that only counts decisions sees.
+func _swing_case(kicker: PlayerController) -> int:
+	var line_held := Vector3(0.0, 0.0, 1.0)
+	var bad := 0
+	for action: Tuning.Action in [Tuning.Action.KICK, Tuning.Action.HANDBALL]:
+		var brain := AIBrain.new()
+		brain.ball = _game.get("_ball") as Ball
+		brain.attack_direction = 1.0
+		brain._move_dir = line_held
+		brain._gait = 0.3
+		kicker.set("_action", action)
+		brain._think_carrying(kicker, 1.0 / 60.0, kicker.global_position)
+		if not brain._move_dir.is_equal_approx(line_held) or not is_equal_approx(brain._gait, 0.3):
+			bad += 1
+	kicker.set("_action", Tuning.Action.NONE)
+	print("SHOT_CHOICE case %-34s %s" % ["holds his line through the swing",
+		"ok" if bad == 0 else "EXPECTED the same line and pace"])
+	return 0 if bad == 0 else 1

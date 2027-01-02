@@ -569,29 +569,39 @@ func _think_carrying(controller: PlayerController, delta: float, pos: Vector3) -
 			_kick_aim_point = controller.kick_lead_point(_kick_receiver,
 				_kick_charge_planned, maxf(_kick_hold_timer, 0.0))
 		_move_toward(_kick_aim_point, pos, _kick_hold_gait)
+		_kick_pressed = true
+		# The hold counts only while the stance can run. Through a stun or an
+		# action it waits, or the boot gets just what is left of the planned
+		# charge and the kick dribbles out short.
+		if controller.is_disposal_held_up():
+			return
 		if _kick_hold_timer > 0.0:
-			_kick_pressed = true
 			_kick_hold_timer -= delta
 		else:
 			# Stay "in stance" one last tick and pulse execute together, so
 			# PlayerController sees wants_kick() and wants_kick_execute()
 			# true on the same frame, as a human holding LT and tapping RT
 			# would land it.
-			_kick_pressed = true
 			_kick_execute_pressed = true
 			_kick_committed = false
 		return
 
-	var goal_point := _goal_point(pos)
-	# Walking back off a mark or a free, PlayerController starts no kick and no
-	# handball until he gets there, so nothing is decided until then. A kick
-	# committed on the way still ran its hold timer: the stance began whenever the
-	# walk ended and left only what remained of the hold to charge it, so passes
-	# and shots dribbled out short (mark_pass_check, and goal_kick_check --marked).
-	if controller.is_retreating_from_mark():
-		_move_toward(goal_point, pos, 0.0)
+	# Through his own kick or handball he holds the line and pace he struck it
+	# on. Turning to run at goal there put that pace into the ball, and the kick
+	# sailed past the man (mark_pass_check: released at 2.9 m/s, not 0.6).
+	var action := controller.current_action()
+	if action == Tuning.Action.KICK or action == Tuning.Action.HANDBALL:
 		return
-	_move_toward(goal_point, pos, carry_gait_scale)
+
+	var goal_point := _goal_point(pos)
+	# The walk-back owns his feet; through anything else he keeps running.
+	_move_toward(goal_point, pos, 0.0 if controller.is_retreating_from_mark() else carry_gait_scale)
+	# Nothing can be started while the catch is still playing, he's stunned or
+	# he's walking back off a mark, so nothing is decided until he's free, and then
+	# on where everyone is by then. A kick committed early used to run its hold
+	# timer anyway and dribbled out short (mark_pass_check).
+	if controller.is_disposal_held_up():
+		return
 
 	# Straight-line distance to the goal LINE, not to the (possibly
 	# lateral-biased) aim point — otherwise a strong boundary bias would
