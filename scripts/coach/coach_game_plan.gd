@@ -159,7 +159,9 @@ static func apply_knobs(brain: AIBrain, knobs: Dictionary,
 		var press: float = knobs["press"]
 		brain.press_intensity = press
 		brain.second_press = press >= Tuning.COACH_SECOND_PRESS_AT
-		brain.press_delay_scale = 1.0 / press
+		# Only Tight changes the wait. A longer one for Loose all but stopped
+		# its tackling (0.3 a match against 2.5): the carrier had gone.
+		brain.press_delay_scale = 1.0 / maxf(press, 1.0)
 	if "shot_range" in only:
 		brain.shot_range = knobs["shot_range"]
 	if "handball_max" in only:

@@ -21,7 +21,8 @@ and tactics dashboard like the user's AFL analysis dashboard.
 - **Headless runs give AWAY no style** unless they set
   `FullGame.club_styles_in_headless`, so dev checks, baselines and DQL
   comparisons still play today's AI.
-- **Still to do:** match numbers per tactic; the Coach save, fixture screen,
+- **Measured** in short matches (section 4, "What each tactic does").
+- **Still to do:** longer matches for the box score; the Coach save, fixture screen,
   watching a match, training in place of upgrade points, ageing; acceleration,
   tackling and strength.
 
@@ -206,13 +207,35 @@ numbers, all unplaytested):
 | `keep_ball` | off / off / full | how far backwards an unpressured pass may go |
 
 `press` at 0.85 or higher on the slider (press 1.15+) also sends a second man at
-the carrier, and the wait before tackling runs as 1 / press. The Tight card mans
+the carrier, and shortens the wait before tackling to 1 / press of it. The Tight card mans
 up too. `boundary_bias` also moves where lead runs and support runs end.
 
 Not in the styles yet: using a side's speed beyond sprinting sooner (that is the
 squad's attributes).
 
-### Do they change a match? (measured 2026-12-25)
+### What each tactic does (measured 2027-01-02)
+
+`plan_ab`, six 60 s matches a setting, the tactic on one side against a standard
+one, the same seeds with no tactic to compare. Positions and habits are solid;
+tackles, marks and score are **not** (a side makes about 2.5 tackles in 60 s, and
+every row is compared with the same six standard matches).
+
+| Setting | What showed (standard game in brackets) |
+|---|---|
+| Attacking | in front of the opposite number 94% of the time (31%); players average 13 m ahead of the ball (6 m behind) |
+| Defensive | in front 2% (31%); 20 m behind the ball (6 m) |
+| Corridor | ball carried 16% of the way to the wing (28%) |
+| Boundary | 41% of the way (28%); the weakest of the card settings, 1 standard error |
+| Loose | about half the tackles (1.2 against 2.5), after its fix |
+| Tight | opponents marked within 3 m 65% (35%); tackles no different |
+| Run and carry | runs over 8 m on 29% of disposals (9%); handballs 57% of disposals (35%) |
+| Hard at it | marking 48% (35%); handballs 19% (35%) |
+| Keep the ball | backward passes 17% (7%) |
+
+Open: Attacking and Defensive sides made about half the tackles in these matches
+(0.7 and 1.2 against 2.5). It needs longer matches to tell whether that is real.
+
+### Do the sliders change a match? (measured 2026-12-25, older AI)
 
 `scripts/dev/plan_ab.py sweep`: 128 all-AI matches of 150 s with identical
 squads, both sides drawing every slider at random (0, today, 1), 256 sides. Each
