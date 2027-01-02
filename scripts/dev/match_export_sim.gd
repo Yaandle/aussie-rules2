@@ -10,6 +10,10 @@ extends Node3D
 ## --out=<dir>   export folder, default <project>/userdata/match_exports (user:// is a
 ##                junction to it; see MatchRecorder.export_dir for why not user:// itself)
 ## --pause        pauses the tree for a while mid quarter 1 (see below)
+## --page         also writes the dashboard page with this match inside it
+## --watch        --page, and opens it in the browser. Both play the match with
+##                each club's style, as a game on screen would; --quarter=180 is
+##                a three-minute quarter
 ##
 ## Prints `MATCH_EXPORT_FILE <absolute path>` and `MATCH_EXPORT_SIM ...` when the
 ## file has landed, then quits. With --pause the sim stops the whole tree for
@@ -18,9 +22,12 @@ extends Node3D
 ## two must agree, i.e. the paused stretch is not in the file's clock.
 
 const FULL_GAME := "res://scenes/modes/full_game.tscn"
+const FULL_GAME_SCRIPT := preload("res://scripts/modes/full_game.gd")
 
 var _quarter_length := 25.0
 var _do_pause := false
+var _do_page := false
+var _do_watch := false
 var _game: Node
 var _play := {}               ## quarter -> physics seconds counted by this node
 var _closed := {}
@@ -37,6 +44,8 @@ func _ready() -> void:
 			"quarter": _quarter_length = float(kv[1])
 			"seed": seed(int(kv[1]))
 			"pause": _do_pause = true
+			"page": _do_page = true
+			"watch": _do_watch = true
 			"out": MatchRecorder.export_dir = kv[1]
 	if MatchRecorder.export_dir.begins_with("user://"):
 		MatchRecorder.export_dir = ProjectSettings.globalize_path("res://").path_join("userdata/match_exports")
@@ -45,6 +54,8 @@ func _ready() -> void:
 	GameState.career_active = false
 	Settings.player_control_mode = Settings.PlayerControlMode.SINGLE_PLAYER
 	MatchRecorder.allow_headless = true
+	if _do_page or _do_watch:
+		FULL_GAME_SCRIPT.club_styles_in_headless = true
 	_game = (load(FULL_GAME) as PackedScene).instantiate()
 	# This node never pauses (it runs the pause test); the match under it must.
 	_game.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -93,7 +104,7 @@ func _process(_delta: float) -> void:
 		MatchRecorder.poll()
 		if MatchRecorder.has_match() and not MatchRecorder.is_busy():
 			_report()
-	elif Time.get_ticks_msec() / 1000.0 - _wall_start > 900.0:
+	elif Time.get_ticks_msec() / 1000.0 - _wall_start > maxf(900.0, _quarter_length * 20.0):
 		print("MATCH_EXPORT_SIM timed out")
 		get_tree().quit(1)
 
@@ -106,6 +117,13 @@ func _report() -> void:
 		failures += 1
 	var path := MatchRecorder.absolute_path()
 	print("MATCH_EXPORT_FILE %s" % path)
+	if _do_page or _do_watch:
+		var page := MatchRecorder.write_watch_page(path)
+		print("MATCH_EXPORT_PAGE %s" % page)
+		if page == "":
+			failures += 1
+		elif _do_watch:
+			OS.shell_open(page)
 	var data: Dictionary = MatchRecorder.last_data
 	var quarters: Array = data.quarters
 	var line := "MATCH_EXPORT_SIM quarters=%d" % quarters.size()

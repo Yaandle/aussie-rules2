@@ -37,10 +37,17 @@ extends Node
 ##
 ## Not recorded in the headless dev checks that instantiate full_game.tscn
 ## (they would write a file each) unless `allow_headless` is set.
+##
+## Watching a match: write_watch_page puts the file inside a copy of the user's
+## dashboard (dashboard/ar-afl-dashboard.html, which can be replaced by a newer
+## one at any time) and watch_last opens it in the browser.
 
 const FORMAT := "ar-afl-match"
 const VERSION := 1
 const GAME := "aussie-rules2"
+## The AR Analytics dashboard, the user's own page, kept as they made it. Its
+## folder is .gdignore'd, so an exported build would need it added by hand.
+const DASHBOARD := "res://dashboard/ar-afl-dashboard.html"
 const SAMPLE_INTERVAL := 0.1
 ## A ruck tap is the source of the next possession for this long, s.
 const RUCK_WINDOW := 6.0
@@ -544,6 +551,38 @@ static func open_folder() -> Error:
 	return OS.shell_open(absolute_folder())
 
 
+## Makes a copy of the dashboard with the match inside it, beside the match
+## file, and returns its path ("" if it could not). A page opened from a folder
+## may not read the file next to it, so the match travels in the page, and the
+## added script hands it to the dashboard's own file input, as choosing the file
+## would. The dashboard needs no change for it.
+static func write_watch_page(match_path: String) -> String:
+	var page := FileAccess.get_file_as_string(DASHBOARD)
+	var data := FileAccess.get_file_as_string(match_path)
+	var end := page.rfind("</body>")
+	if data == "" or end < 0:
+		return ""
+	var added := """<script id="ar-match" type="application/json">%s</script>
+<script>(()=>{const t=new DataTransfer(),f=document.getElementById('file');t.items.add(new File([document.getElementById('ar-match').textContent],'%s',{type:'application/json'}));f.files=t.files;f.dispatchEvent(new Event('change'))})()</script>
+""" % [data.replace("</", "<\\/"), match_path.get_file().validate_filename()]
+	var out := match_path.get_basename() + ".html"
+	var file := FileAccess.open(out, FileAccess.WRITE)
+	if file == null:
+		return ""
+	file.store_string(page.insert(end, added))
+	return out if file.get_error() == OK else ""
+
+
+## Opens the finished match in the dashboard, in the default browser. Waits for
+## a write still in flight: well under a second, on the full-time screen.
+static func watch_last() -> Error:
+	wait_idle()
+	if last_path == "" or last_error != OK:
+		return ERR_DOES_NOT_EXIST
+	var page := write_watch_page(absolute_path())
+	return OS.shell_open(page) if page != "" else ERR_CANT_CREATE
+
+
 ## One line for the screen: what is happening to the file and where it is.
 static func status_line() -> String:
 	poll()
@@ -590,7 +629,7 @@ static func poll() -> void:
 		_start_job(next.snapshot, next.path)
 
 
-## Blocks until every write has landed (the sim and the self-test, never play).
+## Blocks until every write has landed (never during play).
 static func wait_idle() -> void:
 	while is_busy():
 		poll()

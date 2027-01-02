@@ -368,3 +368,4 @@ Headless confirmed the AUTO SWITCH rules; these are the hands-on and feel parts.
 - [ ] Pregame FORMATION ATTACKING: your players set up in front of their opponents and push forward, and the other side can catch you on the counter. DEFENSIVE: behind their men, holding back. Can you see the difference from BALANCED?
 - [ ] DEFENSIVE PRESSURE TIGHT sends a second man at the carrier. Is it pressure you can feel, without a pile-up on the ball?
 - [ ] Play sides with different mascots: Tigers, Blues and Lions run and handball; Demons, Swans and Power are hard at it; Hawks and Suns keep the ball and go backwards. Can you tell which you're playing without being told?
+- [ ] Finish a Full Game and pick WATCH ON DASHBOARD: the browser should open with your match playing. The team colours are the dashboard's red and blue, not your clubs'.

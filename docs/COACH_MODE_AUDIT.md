@@ -22,8 +22,11 @@ and tactics dashboard like the user's AFL analysis dashboard.
   `FullGame.club_styles_in_headless`, so dev checks, baselines and DQL
   comparisons still play today's AI.
 - **Measured** in short matches (section 4, "What each tactic does").
+- **Watching:** the user's dashboard is in `dashboard/`. The Full Game full-time
+  screen has WATCH ON DASHBOARD, and `match_export_sim -- --watch` simulates a
+  match and opens it. It replays a finished match; it is not live.
 - **Still to do:** longer matches for the box score; the Coach save, fixture screen,
-  watching a match, training in place of upgrade points, ageing; acceleration,
+  a live field view in game, training in place of upgrade points, ageing; acceleration,
   tackling and strength.
 
 ## 1. Research
@@ -339,10 +342,10 @@ gains less than the balanced one and hurts more than twice as many.
 **Dashboard.** `MatchRecorder` already writes `ar-afl-match` v1 JSON (positions at
 10 Hz; possession, disposal, tackle, score and stoppage events) and the AR
 Analytics dashboard imports it: disposals, metres gained, contested possessions
-and marks, tackles, score involvements, distance and speed, heatmaps. The newest
-copy is the user's claude.ai artifact (21 December 2026); `F:\dev\afl_dashboard.html`
-is an older mockup with demo data, and neither is in this repo. Its ANALYTICS and
-INSIGHTS pages are empty, and are the natural place for a coach report:
+and marks, tackles, score involvements, distance and speed, heatmaps. The copy in
+`dashboard/ar-afl-dashboard.html` is the user's own, kept unchanged:
+`MatchRecorder.write_watch_page` puts a match inside a copy of it. Its ANALYTICS
+and INSIGHTS pages are empty, and are the natural place for a coach report:
 
 - what the last match says to train (lost contested marks: marking; late-quarter
   speed drop: running);
@@ -360,8 +363,8 @@ possession (with mark and contested), disposal, tackle (only ones that stuck),
 score and stoppage events, the final score, the quarter length and each side's
 style and moved sliders. Not in it: the scoreboard clock (`t` is seconds of play
 from 0 each quarter), kit colours, and which way a body faces or what it is doing (jumping,
-down, tackling). Whether the dashboard needs the last two for playback is not
-known until it is in the project. Short quarters of 25 s made a 0.7 MB file.
+down, tackling). The dashboard plays it without those, in its own red and blue.
+Short quarters of 25 s made a 0.7 MB file.
 
 **Simulating takes real time.** A headless match runs at about the speed of play
 on this PC (`DQL_PLAN.md`: 32 processor seconds for 30 s), so four 3-minute
@@ -421,7 +424,7 @@ Answered by the user 2026-12-27:
 | 0 (done) | Data, budget, plan, training sim, headless check | |
 | 1 (done) | Per-brain AI fields for the plan sliders; the A/B harness; sliders measured | |
 | 2 (built) | A plan per team in the match, formation, club styles | match numbers and a playtest |
-| 3 | Watching a match: the dashboard's field view in game, fed live; tactics and clock are in the match JSON | the dashboard, to copy its view |
+| 3 (part) | Watching a match: replay on the dashboard built. Left: the dashboard's field view in game, fed live | a playtest |
 | 4 | Coach save and season loop: calendar with simulate or watch, quick scores for the round, week plan screen, training instead of upgrade points, ageing, recovery and injury joined with Career | phase 3 for watching |
 | 5 | Tactics screen with the formation board, player instructions, tag; zone or man-to-man; ruck set-ups and plays | phase 4 |
 | 6 | Dashboard coach report and plan import; in-game camera toggle while watching | phases 3 and 4 |
