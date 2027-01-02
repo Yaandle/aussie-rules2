@@ -35,7 +35,7 @@ static func contest_point(me: Vector3, ball: Ball, carrier: PlayerController) ->
 	if ball == null:
 		return null
 	if ball.is_kick_flight():
-		var drop := ball.predicted_landing_position(Tuning.JOSTLE_CONTEST_HEIGHT)
+		var drop := ball.predicted_drop(Tuning.JOSTLE_CONTEST_HEIGHT)
 		drop.y = 0.0
 		if _flat(drop - me).length() <= Tuning.JOSTLE_BALL_RADIUS:
 			return drop
